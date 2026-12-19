@@ -71,8 +71,11 @@ pub async fn run_download(
                     ev.filename = last_filename.clone();
                 } else {
                     last_filename = ev.filename.clone();
-                    // Remember the last non-temporary filename as likely output.
-                    if !ev.filename.ends_with(".part") {
+                    // Remember the last non-temporary filename as likely
+                    // output — but never intermediate streams like
+                    // "name.f137.mp4" / "name.f140.m4a" (deleted after the
+                    // merge; the [Merger] line provides the real file).
+                    if !ev.filename.ends_with(".part") && !looks_intermediate(&ev.filename) {
                         final_path = Some(ev.filename.clone());
                     }
                 }
@@ -102,26 +105,52 @@ pub async fn run_download(
         final_path
     });
 
-    // Cancellation race: kill on notify; otherwise reap when done.
+    // Cancellation race: kill on notify; otherwise reap when done and keep
+    // the exit status — a non-zero exit means the download FAILED, even
+    // though the process ended on its own (yt-dlp prints errors on stderr
+    // and exits 1; marking that "Completed" produced the silent 0 B bugs).
     let cancel_task = tokio::spawn(async move {
         tokio::select! {
             _ = cancel.notified() => {
                 let _ = child.kill().await;
                 let _ = child.wait().await;
-                false
+                (false, None)
             }
             _ = done_rx => {
-                let _ = child.wait().await;
-                true
+                let st = child.wait().await.ok();
+                (true, st)
             }
         }
     });
 
     let final_path = read_task.await.unwrap_or(None);
-    let natural = cancel_task.await.unwrap_or(true);
-    let _stderr_buf = stderr_task.await.unwrap_or_default();
+    let (natural, exit_status) = cancel_task.await.unwrap_or((true, None));
+    let stderr_buf = stderr_task.await.unwrap_or_default();
 
     if natural {
+        let success = exit_status.map(|s| s.success()).unwrap_or(false);
+        if !success {
+            let tail: String = stderr_buf
+                .lines()
+                .filter(|l| !l.trim().is_empty())
+                .rev()
+                .take(3)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect::<Vec<_>>()
+                .join(" | ");
+            return Ok(DownloadOutcome::Failed {
+                message: if tail.is_empty() {
+                    format!(
+                        "yt-dlp exited with code {}",
+                        exit_status.map(|s| s.code().unwrap_or(-1)).unwrap_or(-1)
+                    )
+                } else {
+                    format!("yt-dlp failed: {}", tail)
+                },
+            });
+        }
         if let Some(p) = final_path.clone() {
             let _ = tx
                 .send(ProgressEvent {
@@ -139,6 +168,26 @@ pub async fn run_download(
         Ok(DownloadOutcome::Failed {
             message: "cancelled".to_string(),
         })
+    }
+}
+
+/// Detect yt-dlp intermediate stream files (`name.f137.mp4`, `name.f140.m4a`):
+/// a `.f<digits>.` segment right before the extension. These are deleted
+/// after the merge and must never be recorded as the final output.
+pub fn looks_intermediate(path: &str) -> bool {
+    let name = std::path::Path::new(path)
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| path.to_string());
+    // strip the extension
+    let stem = match name.rfind('.') {
+        Some(i) => &name[..i],
+        None => return false,
+    };
+    // find ".f" + digits at the end of the stem
+    match stem.rfind(".f") {
+        Some(i) => stem[i + 2..].chars().all(|c| c.is_ascii_digit()) && i + 2 < stem.len(),
+        None => false,
     }
 }
 
@@ -239,6 +288,16 @@ mod tests {
             extract_destination("[ExtractAudio] Destination: song.mp3"),
             Some("song.mp3".to_string())
         );
+    }
+
+    #[test]
+    fn intermediate_stream_names_detected() {
+        assert!(looks_intermediate("C:\\dl\\Video [id].f137.mp4"));
+        assert!(looks_intermediate("/dl/Audio [id].f140.m4a"));
+        assert!(looks_intermediate("clip.f303.webm"));
+        assert!(!looks_intermediate("C:\\dl\\Video [id].mp4"));
+        assert!(!looks_intermediate("Movie.f2023.1080p.mp4")); // digits not at stem end
+        assert!(!looks_intermediate("song.opus"));
     }
 
     #[test]

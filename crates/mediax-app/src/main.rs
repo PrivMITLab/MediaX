@@ -87,6 +87,30 @@ fn display_title_of(req: &DownloadRequest) -> String {
     }
 }
 
+/// Play a media file directly: prefer VLC when installed (better codec
+/// support, instant open), otherwise the system default player.
+fn play_file(path: &str) {
+    if let Some(vlc) = mediax_core::platform::find_vlc() {
+        match std::process::Command::new(vlc).arg(path).spawn() {
+            Ok(_) => return,
+            Err(_) => { /* fall through to the default handler */ }
+        }
+    }
+    let _ = open::that(path);
+}
+
+/// Strip filesystem-invalid characters for a user-provided output name.
+fn sanitize_filename(name: &str) -> String {
+    name.chars()
+        .map(|c| match c {
+            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '-',
+            _ => c,
+        })
+        .collect::<String>()
+        .trim()
+        .to_string()
+}
+
 fn sync_queue_model(ui: &AppWindow, ctx: &Ctx) {
     let items: Vec<QueueItemData> = ctx
         .queue
@@ -145,6 +169,7 @@ fn sync_history_model(ui: &AppWindow, ctx: &Ctx) {
     } else {
         Some(kind.as_str())
     };
+    let dl_dir = ctx.settings.lock().unwrap().download_dir.clone();
     let rows: Vec<HistoryRowData> = ctx
         .db
         .lock()
@@ -153,13 +178,15 @@ fn sync_history_model(ui: &AppWindow, ctx: &Ctx) {
         .unwrap_or_default()
         .into_iter()
         .map(|h| {
-            let file_missing = !mediax_core::core::history::file_exists(&h);
+            // A resolved file (recorded path, or same name in the download
+            // folder) counts as present — repairs old "file moved" rows.
+            let file_missing = mediax_core::core::history::resolve_file(&h, &dl_dir).is_none();
             HistoryRowData {
                 id: h.id as i32,
                 title: h.title.into(),
                 kind: h.kind.into(),
                 size: mediax_core::models::video::human_size(h.size_bytes).into(),
-                date: h.downloaded_at.into(),
+                date: mediax_core::core::history::friendly_date(&h.downloaded_at).into(),
                 url: h.url.into(),
                 file_missing,
             }
@@ -253,6 +280,25 @@ fn sync_formats(ui: &AppWindow, ctx: &Ctx) {
             .into(),
     );
 
+    // Identify the best video + audio rows so the UI can badge them.
+    let best_v_id = info
+        .video_formats()
+        .iter()
+        .max_by_key(|f| f.height.unwrap_or(0))
+        .map(|f| f.format_id.clone())
+        .unwrap_or_default();
+    let best_a_id = info
+        .audio_formats()
+        .iter()
+        .max_by(|x, y| {
+            x.abr
+                .unwrap_or(0.0)
+                .partial_cmp(&y.abr.unwrap_or(0.0))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .map(|f| f.format_id.clone())
+        .unwrap_or_default();
+
     let vids: Vec<FormatRowData> = info
         .video_formats()
         .into_iter()
@@ -269,9 +315,17 @@ fn sync_formats(ui: &AppWindow, ctx: &Ctx) {
                 .unwrap_or_default()
                 .into(),
             size: f.size_label().into(),
-            note: match f.dynamic_range.as_deref() {
-                Some(d) if d != "SDR" => format!("HDR: {}", d),
-                _ => String::new(),
+            note: {
+                let mut parts: Vec<String> = Vec::new();
+                if f.format_id == best_v_id {
+                    parts.push("★ BEST".to_string());
+                }
+                if let Some(d) = f.dynamic_range.as_deref() {
+                    if d != "SDR" {
+                        parts.push(format!("HDR: {}", d));
+                    }
+                }
+                parts.join(" · ")
             }
             .into(),
         })
@@ -288,7 +342,12 @@ fn sync_formats(ui: &AppWindow, ctx: &Ctx) {
             acodec: f.acodec.clone().unwrap_or_default().into(),
             fps: String::new().into(),
             size: f.size_label().into(),
-            note: String::new().into(),
+            note: if f.format_id == best_a_id {
+                "★ BEST".to_string()
+            } else {
+                String::new()
+            }
+            .into(),
         })
         .collect();
 
@@ -323,6 +382,78 @@ fn sync_formats(ui: &AppWindow, ctx: &Ctx) {
         "The best source audio stream is used. Lossy targets (MP3/M4A/AAC) require FFmpeg re-encoding; WAV/FLAC keep full quality."
             .into(),
     );
+
+    // Best-quality recommendation + final merge container info, shown as
+    // highlight chips on the New Download page and Format Explorer.
+    let best_v = info
+        .video_formats()
+        .iter()
+        .max_by_key(|f| f.height.unwrap_or(0))
+        .cloned();
+    let best_a = info
+        .audio_formats()
+        .iter()
+        .max_by(|x, y| {
+            x.abr
+                .unwrap_or(0.0)
+                .partial_cmp(&y.abr.unwrap_or(0.0))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .cloned();
+    let best_video_text = match &best_v {
+        Some(f) => format!(
+            "BEST video: {} {} · {} · {}",
+            f.quality_label(),
+            f.ext,
+            f.fps.map(|v| format!("{:.0} fps", v)).unwrap_or_default(),
+            f.size_label()
+        ),
+        None => "BEST video: —".into(),
+    };
+    let best_audio_text = match &best_a {
+        Some(f) => format!(
+            "BEST audio: {} {} · {}",
+            f.quality_label(),
+            f.ext,
+            f.size_label()
+        ),
+        None => "BEST audio: —".into(),
+    };
+    ui.set_best_video_info(best_video_text.into());
+    ui.set_best_audio_info(best_audio_text.into());
+    ui.set_merge_info(match &best_v {
+        Some(f) if f.ext == "webm" => {
+            "Merge target: WebM (VP9/AV1 + Opus) — best quality; choose an MP4 format for maximum device compatibility."
+                .into()
+        }
+        Some(f) if f.ext == "mp4" => {
+            "Merge target: MP4 (H.264) — plays everywhere: phones, TVs, players."
+                .into()
+        }
+        _ => "Merge target: final container follows the selected video format.".into(),
+    });
+
+    // Duplicate-download warning from history.
+    let url = info.webpage_url.clone().unwrap_or_else(|| info.id.clone());
+    let dup = ctx.db.lock().unwrap().find_duplicate(&url).ok().flatten();
+    match dup {
+        Some(d) => {
+            ui.set_has_dup(true);
+            ui.set_dup_info(
+                format!(
+                    "Already downloaded {} — {} ({}). Downloading again creates a second copy.",
+                    mediax_core::core::history::friendly_date(&d.downloaded_at),
+                    d.kind,
+                    mediax_core::models::video::human_size(d.size_bytes)
+                )
+                .into(),
+            );
+        }
+        None => {
+            ui.set_has_dup(false);
+            ui.set_dup_info("".into());
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -466,6 +597,14 @@ fn main() {
     ui.set_diag_version(APP_VERSION.into());
     ui.set_diag_data_dir(data_dir.to_string_lossy().to_string().into());
     ui.set_diag_log_dir(logs.to_string_lossy().to_string().into());
+    // Preferred playback backend shown in Diagnostics.
+    ui.set_diag_player(
+        match mediax_core::platform::find_vlc() {
+            Some(vlc) => format!("VLC ({})", vlc.display()),
+            None => "system default player".to_string(),
+        }
+        .into(),
+    );
 
     let ctx = Arc::new(Ctx {
         ui: ui.as_weak(),
@@ -730,13 +869,41 @@ fn spawn_worker(ctx: &Arc<Ctx>, id: u64) {
                 if final_state != DownloadState::Cancelled =>
             {
                 let raw = output_path.unwrap_or_default();
-                // Record an absolute path (canonicalize keeps symlinks sane);
-                // relative paths break the library scan after app restarts.
-                let path = std::fs::canonicalize(&raw)
+                // Resolve the real file. yt-dlp-reported paths can differ
+                // from what later filesystem lookups see (separator style,
+                // verbatim prefixes, sanitised titles), so try, in order:
+                // canonicalized raw -> raw -> download_dir + basename.
+                let dl_dir = ctx.settings.lock().unwrap().download_dir.clone();
+                let mut path = std::fs::canonicalize(&raw)
                     .map(|p| p.to_string_lossy().to_string())
-                    .unwrap_or(raw);
-                let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-                ctx.queue.lock().unwrap().set_final_size(id, size);
+                    .unwrap_or_else(|_| raw.clone());
+                let mut size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+                if size == 0 && !raw.is_empty() {
+                    if let Some(name) = Path::new(&raw).file_name() {
+                        let cand = Path::new(&dl_dir).join(name);
+                        if let Ok(st) = std::fs::metadata(&cand) {
+                            size = st.len();
+                            path = cand.to_string_lossy().to_string();
+                        }
+                    }
+                }
+                // Never wipe live counters with zeros: if the file could not
+                // be stat'ed, keep the last real progress bytes.
+                if size == 0 {
+                    size = ctx
+                        .queue
+                        .lock()
+                        .unwrap()
+                        .item(id)
+                        .map(|i| {
+                            i.progress
+                                .downloaded_bytes
+                                .max(i.progress.total_bytes.unwrap_or(0))
+                        })
+                        .unwrap_or(0);
+                } else {
+                    ctx.queue.lock().unwrap().set_final_size(id, size);
+                }
                 let kind = if request.kind == DownloadKind::Audio {
                     "audio"
                 } else {
@@ -878,6 +1045,12 @@ rt.spawn(async move {
             let mut req = base_request(&ctx, &url, &info.title);
             req.kind = DownloadKind::Video;
             req.format_selector = selector;
+            // Optional user rename: fixed output name + auto extension.
+            let save_as = ui.get_save_as().to_string();
+            if !save_as.is_empty() {
+                req.output_template =
+                    format!("{}/{}.%(ext)s", s.download_dir, sanitize_filename(&save_as));
+            }
             req.subtitle_languages = s
                 .subtitle_languages
                 .split(',')
@@ -915,6 +1088,11 @@ rt.spawn(async move {
             let mut req = base_request(&ctx, &url, &info.title);
             req.kind = DownloadKind::Video;
             req.format_selector = fs::manual_merge(&v, if a.is_empty() { None } else { Some(&a) });
+            let save_as = ui.get_save_as().to_string();
+            if !save_as.is_empty() {
+                let dl_dir = ctx.settings.lock().unwrap().download_dir.clone();
+                req.output_template = format!("{}/{}.%(ext)s", dl_dir, sanitize_filename(&save_as));
+            }
             push_request(
                 &ctx,
                 req,
@@ -927,7 +1105,9 @@ rt.spawn(async move {
     // ---- audio download ---------------------------------------------------------
     {
         let ctx = ctx.clone();
+        let w = weak_ui.clone();
         ui.on_start_audio_download(move |codec_idx, bitrate| {
+            let ui = w.upgrade().expect("ui handle dropped");
             let Some(info) = ctx.metadata.lock().unwrap().clone() else {
                 return;
             };
@@ -947,6 +1127,11 @@ rt.spawn(async move {
             req.audio_bitrate = Some(bitrate.max(32) as u32);
             req.embed_metadata = true;
             req.embed_thumbnail = codec != AudioCodec::Wav;
+            let save_as = ui.get_save_as().to_string();
+            if !save_as.is_empty() {
+                let dl_dir = ctx.settings.lock().unwrap().download_dir.clone();
+                req.output_template = format!("{}/{}.%(ext)s", dl_dir, sanitize_filename(&save_as));
+            }
             push_request(
                 &ctx,
                 req,
@@ -1193,9 +1378,7 @@ rt.spawn(async move {
                 .item(id as u64)
                 .and_then(|i| i.output_path.clone());
             match path {
-                Some(p) if PathBuf::from(&p).exists() => {
-                    let _ = open::that(&p);
-                }
+                Some(p) if PathBuf::from(&p).exists() => play_file(&p),
                 _ => ui_set(ctx2.ui.clone(), |ui| {
                     toast(ui, "That file no longer exists.")
                 }),
@@ -1491,7 +1674,7 @@ rt.spawn(async move {
                 .row_data(i as usize)
                 .map(|r| r.path.to_string());
             if let Some(p) = path {
-                let _ = open::that(&p);
+                play_file(&p);
             }
         });
     }
@@ -1532,10 +1715,17 @@ rt.spawn(async move {
             let ui = w.upgrade().expect("ui handle dropped");
             let entry = find_history(&ctx2, id as i64);
             if let Some(e) = entry {
-                match mediax_core::core::history::parent_folder(&e) {
-                    Some(folder) => {
-                        let _ = open::that(folder);
-                    }
+                let dl_dir = ctx2.settings.lock().unwrap().download_dir.clone();
+                match mediax_core::core::history::resolve_file(&e, &dl_dir) {
+                    Some(path) => match std::path::Path::new(&path)
+                        .parent()
+                        .map(|p| p.to_path_buf())
+                    {
+                        Some(folder) => {
+                            let _ = open::that(folder);
+                        }
+                        None => toast(&ui, "The file has been moved or deleted."),
+                    },
                     None => toast(&ui, "The file has been moved or deleted."),
                 }
             }

@@ -51,6 +51,15 @@ export component AppWindow inherits Window {
     in-out property <bool> embed-subs;
     in-out property <bool> embed-thumb;
     in-out property <bool> embed-meta;
+    // Optional rename for the next download ("Save as" field).
+    in-out property <string> save-as;
+    // Best-format recommendation + merge container info chips.
+    in-out property <string> best-video-info;
+    in-out property <string> best-audio-info;
+    in-out property <string> merge-info;
+    // Duplicate-download warning (history already has this URL).
+    in-out property <bool> has-dup;
+    in-out property <string> dup-info;
 
     // ----- format explorer -------------------------------------------------
     in-out property <[FormatRowData]> video-formats;
@@ -128,6 +137,7 @@ export component AppWindow inherits Window {
     in-out property <string> diag-version;
     in-out property <string> diag-data-dir;
     in-out property <string> diag-log-dir;
+    in-out property <string> diag-player;
     in-out property <bool> deps-busy;
     in-out property <string> setup-status;
 
@@ -255,42 +265,54 @@ export component AppWindow inherits Window {
                         open-diagnostics => { current-page = 11; }
                         use-clipboard => { use-clipboard-url(); }
                     }
-                    if current-page == 1 : PageNewDownload {
-                        meta-title: meta-title;
-                        meta-channel: meta-channel;
-                        meta-duration: meta-duration;
-                        meta-extractor: meta-extractor;
-                        meta-description: meta-description;
-                        thumbnail: thumbnail;
-                        has-thumb: has-thumb;
-                        has-metadata: has-metadata;
-                        busy: busy;
-                        resolutions: resolutions;
-                        url-text <=> new-url-text;
-                        clipboard-url: clipboard-url;
-                        selected-resolution <=> selected-resolution;
-                        embed-subs <=> embed-subs;
-                        embed-thumb <=> embed-thumb;
-                        embed-meta <=> embed-meta;
-                        fetch-metadata(url) => { fetch-metadata(url); }
-                        start-download(idx) => { start-auto-download(idx); }
-                        watch-video() => { watch-video(); }
-                        toggle-embed-subs(v) => { toggle-embed-subs(v); }
-                        toggle-embed-thumb(v) => { toggle-embed-thumb(v); }
-                        toggle-embed-meta(v) => { toggle-embed-meta(v); }
+                    // Tall static pages get their own vertical scroll so no
+                    // section is ever clipped on small windows.
+                    if current-page == 1 : Flickable {
+                        PageNewDownload {
+                            meta-title: meta-title;
+                            meta-channel: meta-channel;
+                            meta-duration: meta-duration;
+                            meta-extractor: meta-extractor;
+                            meta-description: meta-description;
+                            thumbnail: thumbnail;
+                            has-thumb: has-thumb;
+                            has-metadata: has-metadata;
+                            busy: busy;
+                            resolutions: resolutions;
+                            url-text <=> new-url-text;
+                            clipboard-url: clipboard-url;
+                            selected-resolution <=> selected-resolution;
+                            embed-subs <=> embed-subs;
+                            embed-thumb <=> embed-thumb;
+                            embed-meta <=> embed-meta;
+                            best-video-info: best-video-info;
+                            best-audio-info: best-audio-info;
+                            merge-info: merge-info;
+                            has-dup: has-dup;
+                            dup-info: dup-info;
+                            save-as <=> save-as;
+                            fetch-metadata(url) => { fetch-metadata(url); }
+                            start-download(idx) => { start-auto-download(idx); }
+                            watch-video() => { watch-video(); }
+                            toggle-embed-subs(v) => { toggle-embed-subs(v); }
+                            toggle-embed-thumb(v) => { toggle-embed-thumb(v); }
+                            toggle-embed-meta(v) => { toggle-embed-meta(v); }
+                        }
                     }
-                    if current-page == 2 : PageFormats {
-                        has-metadata: has-metadata;
-                        video-formats: video-formats;
-                        audio-formats: audio-formats;
-                        subtitles: subtitles;
-                        picked-video-id <=> picked-video-id;
-                        picked-audio-id <=> picked-audio-id;
-                        use-video-format(id) => { picked-video-id = id; }
-                        use-audio-format(id) => { picked-audio-id = id; }
-                        toggle-sub(i) => { toggle-sub(i); }
-                        download-subtitles-only => { download-subtitles-only(); }
-                        start-manual-merge => { start-manual-merge(); }
+                    if current-page == 2 : Flickable {
+                        PageFormats {
+                            has-metadata: has-metadata;
+                            video-formats: video-formats;
+                            audio-formats: audio-formats;
+                            subtitles: subtitles;
+                            picked-video-id <=> picked-video-id;
+                            picked-audio-id <=> picked-audio-id;
+                            use-video-format(id) => { picked-video-id = id; }
+                            use-audio-format(id) => { picked-audio-id = id; }
+                            toggle-sub(i) => { toggle-sub(i); }
+                            download-subtitles-only => { download-subtitles-only(); }
+                            start-manual-merge => { start-manual-merge(); }
+                        }
                     }
                     if current-page == 3 : PageQueue {
                         queue-items: queue-items;
@@ -314,15 +336,17 @@ export component AppWindow inherits Window {
                         download-selected => { download-selected-playlist(); }
                         download-full => { download-full-playlist(); }
                     }
-                    if current-page == 5 : PageAudio {
-                        has-metadata: has-metadata;
-                        audio-formats: audio-formats;
-                        codec-index <=> audio-codec-index;
-                        bitrate <=> audio-bitrate;
-                        source-note: audio-source-note;
-                        start-audio(codec, br) => { start-audio-download(codec, br); }
-                        set-codec-index(v) => { }
-                        set-bitrate(v) => { }
+                    if current-page == 5 : Flickable {
+                        PageAudio {
+                            has-metadata: has-metadata;
+                            audio-formats: audio-formats;
+                            codec-index <=> audio-codec-index;
+                            bitrate <=> audio-bitrate;
+                            source-note: audio-source-note;
+                            start-audio(codec, br) => { start-audio-download(codec, br); }
+                            set-codec-index(v) => { }
+                            set-bitrate(v) => { }
+                        }
                     }
                     if current-page == 6 : PageConverter {
                         conv-input: conv-input;
@@ -395,6 +419,7 @@ export component AppWindow inherits Window {
                         diag-version: diag-version;
                         diag-data-dir: diag-data-dir;
                         diag-log-dir: diag-log-dir;
+                        diag-player: diag-player;
                         deps-busy: deps-busy;
                         check-dependencies => { check-dependencies(); }
                         update-engines => { update-engines(); }

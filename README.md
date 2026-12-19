@@ -13,10 +13,10 @@ built in **Rust** with a **Slint** UI, powered by **yt-dlp** and **FFmpeg**.
 [![CI](https://github.com/PrivMITLab/MediaX/actions/workflows/ci.yml/badge.svg)](https://github.com/PrivMITLab/MediaX/actions/workflows/ci.yml)
 [![Desktop builds](https://github.com/PrivMITLab/MediaX/actions/workflows/build.yml/badge.svg)](https://github.com/PrivMITLab/MediaX/actions/workflows/build.yml)
 [![Android APK](https://github.com/PrivMITLab/MediaX/actions/workflows/android.yml/badge.svg)](https://github.com/PrivMITLab/MediaX/actions/workflows/android.yml)
-[![Release](https://img.shields.io/badge/release-v0.1.2-7C3AED.svg)](../../releases/latest)
+[![Release](https://img.shields.io/badge/release-v0.1.3-7C3AED.svg)](../../releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-06B6D4.svg)
-![Tests](https://img.shields.io/badge/tests-83%20passing-22C55E.svg)
+![Tests](https://img.shields.io/badge/tests-88%20passing-22C55E.svg)
 
 [Download](#-install) · [Features](#-feature-overview) · [Build from source](#-building) · [FAQ](#-faq) · [Roadmap](#-roadmap)
 
@@ -151,6 +151,31 @@ an absolute path.
 Fixed in v0.1.2 — the window had a hard-coded size. It now opens at
 1180×760, is freely resizable, and has a 940×600 minimum.
 
+**A download showed "Completed" with 0 B and no file?**
+Fixed in v0.1.3 — the real root cause: MediaX never checked yt-dlp's exit
+code, so a failed run (format unavailable, disk/name errors) was reported as
+"Completed". Failed runs now surface yt-dlp's actual error message, and
+successful ones keep verified byte counts.
+
+**Can I rename the downloaded file?**
+Yes (v0.1.3) — "Save as" on the New Download page sets a custom name; the
+extension is added automatically. The New Download page also shows the BEST
+video and audio formats with sizes, the final merge container (MP4/WebM),
+and a warning when the URL is already in your history (duplicate detection).
+
+**Where is the readable download date?**
+v0.1.3 history rows show "Downloaded 19 Dec 2026, 09:31 AM" in your local
+timezone instead of a raw UTC timestamp.
+
+**Which player is used to open files?**
+MediaX detects VLC (Diagnostics shows the resolved path) and plays videos
+with it directly; otherwise the system default player opens the file.
+
+**Which sites are supported?**
+Everything yt-dlp supports — YouTube, YouTube Live, Instagram, Facebook, X/Twitter,
+TikTok, Twitch, SoundCloud, Dailymotion and hundreds more. Paste any URL and
+MediaX fetches its metadata.
+
 **Does it bypass DRM or paywalls?**
 No, and it never will. MediaX respects copyright and website rules; use it
 only for content you own or are authorized to download.
@@ -160,6 +185,7 @@ only for content you own or are authorized to download.
 - [x] Core engines, queue, FFmpeg studio, 12-screen UI (v0.1.0)
 - [x] One-time auto-setup, webp thumbnails, in-app player, UI animations (v0.1.1)
 - [x] Live speed/ETA/size in the queue, correct output paths, resizable window, row hover states (v0.1.2)
+- [x] Exit-code correctness (no fake "Completed"), BEST-format badges, save-as rename, duplicate warnings, friendly history dates, VLC playback backend, scrollable long pages (v0.1.3)
 - [ ] Android: Slint UI mount + SAF integration (track in [ANDROID.md](ANDROID.md))
 - [ ] Cross-platform embedded player (Linux/macOS webview)
 - [ ] Download scheduling dashboard and bandwidth throttle UI polish

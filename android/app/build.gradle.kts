@@ -12,8 +12,8 @@ android {
         applicationId = "com.privmitlab.mediax"
         minSdk = 30            // Android 11+
         targetSdk = 34
-        versionCode = 3
-        versionName = "0.1.2"
+        versionCode = 4
+        versionName = "0.1.3"
 
         ndk {
             // ARM64 primary; ARMv7 built too (see splits below).

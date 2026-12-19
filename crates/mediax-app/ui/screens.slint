@@ -117,10 +117,16 @@ export component PageNewDownload inherits Rectangle {
     in property <bool> busy;
     in property <[string]> resolutions;
     in property <string> clipboard-url;
+    in property <string> best-video-info;
+    in property <string> best-audio-info;
+    in property <string> merge-info;
+    in property <bool> has-dup;
+    in property <string> dup-info;
     in-out property <int> selected-resolution;
     in-out property <bool> embed-subs;
     in-out property <bool> embed-thumb;
     in-out property <bool> embed-meta;
+    in-out property <string> save-as;
     in-out property <string> url-text <=> url-field.text;
 
     callback fetch-metadata(string);
@@ -136,7 +142,7 @@ export component PageNewDownload inherits Rectangle {
         spacing: 16px;
         PageHeader {
             title: "New Download";
-            subtitle: "Paste one URL, fetch its metadata, choose a quality";
+            subtitle: "YouTube · Instagram · Facebook · X · TikTok & more — paste a URL, fetch, choose a quality";
         }
 
         Card {
@@ -213,7 +219,46 @@ export component PageNewDownload inherits Rectangle {
         }
 
         if root.has-metadata && !root.busy : Card {
-            height: 190px;
+            height: 108px;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    // Best-quality chips, computed from the real format list.
+                    Rectangle {
+                        border-radius: Theme.radius-sm;
+                        background: Theme.accent.with-alpha(0.16);
+                        HorizontalLayout {
+                            padding: 8px;
+                            Text { text: root.best-video-info; font-size: 12px; font-weight: 700; color: Theme.accent; vertical-alignment: center; }
+                        }
+                    }
+                    Rectangle {
+                        border-radius: Theme.radius-sm;
+                        background: Theme.success.with-alpha(0.14);
+                        HorizontalLayout {
+                            padding: 8px;
+                            Text { text: root.best-audio-info; font-size: 12px; font-weight: 700; color: Theme.success; vertical-alignment: center; }
+                        }
+                    }
+                }
+                Text { text: root.merge-info; font-size: 11px; color: Theme.text-dim; }
+            }
+        }
+
+        if root.has-dup && root.has-metadata && !root.busy : Card {
+            height: 52px;
+            HorizontalLayout {
+                padding: 12px;
+                spacing: 8px;
+                Text { text: "⚠"; font-size: 15px; color: Theme.warning; vertical-alignment: center; }
+                Text { text: root.dup-info; font-size: 12px; color: Theme.warning; vertical-alignment: center; wrap: word-wrap; overflow: elide; }
+            }
+        }
+
+        if root.has-metadata && !root.busy : Card {
+            height: 240px;
             VerticalLayout {
                 padding: 14px;
                 spacing: 10px;
@@ -228,6 +273,14 @@ export component PageNewDownload inherits Rectangle {
                     }
                     Button { text: "Download best"; clicked => { root.start-download(-1); } }
                     Button { text: "Download selected"; clicked => { root.start-download(root.selected-resolution); } }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { text: "Save as:"; vertical-alignment: center; color: Theme.text-dim; font-size: 13px; width: 90px; }
+                    save-as-field := LineEdit {
+                        text <=> root.save-as;
+                        placeholder-text: "(optional) custom file name — extension is added automatically";
+                    }
                 }
                 HorizontalLayout {
                     spacing: 24px;
@@ -333,16 +386,21 @@ export component PageFormats inherits Rectangle {
                 }
             }
 
-            HorizontalLayout {
-                spacing: 12px;
-                Text {
-                    text: "picked: video=" + root.picked-video-id + "  audio=" + root.picked-audio-id;
-                    font-size: 12px;
-                    color: Theme.text-dim;
-                    vertical-alignment: center;
-                    width: parent.width - 260px;
+            Card {
+                height: 58px;
+                HorizontalLayout {
+                    padding: 12px;
+                    spacing: 12px;
+                    Text {
+                        text: "picked: video=" + root.picked-video-id + "  audio=" + root.picked-audio-id;
+                        font-size: 12px;
+                        color: Theme.text-dim;
+                        vertical-alignment: center;
+                        width: parent.width - 270px;
+                        overflow: elide;
+                    }
+                    Button { text: "Merge selected formats (FFmpeg)"; clicked => { root.start-manual-merge(); } }
                 }
-                Button { text: "Merge selected formats (FFmpeg)"; clicked => { root.start-manual-merge(); } }
             }
 
             Text { text: "Subtitles"; font-size: 14px; font-weight: 700; color: Theme.text; }
@@ -843,26 +901,34 @@ export component PageHistory inherits Rectangle {
                 padding: 8px;
                 ListView {
                     for h in root.rows : Rectangle {
-                        height: 56px;
+                        height: 72px;
                         property <bool> hov: touch.has-hover;
                         background: hov ? Theme.surface-2.with-alpha(0.45) : transparent;
                         animate background { duration: 130ms; easing: ease-out; }
                         touch := TouchArea { mouse-cursor: default; }
                         VerticalLayout {
-                            padding: 8px;
-                            padding-left: 12px;
-                            padding-right: 12px;
-                            spacing: 4px;
+                            padding: 10px;
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 8px;
                             HorizontalLayout {
                                 spacing: 10px;
-                                Text { text: h.title; font-size: 13px; font-weight: 600; color: Theme.text; width: parent.width - 420px; overflow: elide; vertical-alignment: center; }
+                                Text { text: h.title; font-size: 13px; font-weight: 600; color: Theme.text; width: parent.width - 490px; overflow: elide; vertical-alignment: center; }
                                 StateBadge { label: h.kind; tint: h.kind == "audio" ? Theme.warning : Theme.accent; }
-                                Text { text: h.size; width: 100px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
-                                Text { text: h.date; width: 170px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; overflow: elide; }
+                                Text { text: h.size; width: 100px; font-size: 12px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                                Text {
+                                    text: "Downloaded " + h.date;
+                                    font-size: 12px;
+                                    color: Theme.text-dim;
+                                    width: 230px;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
                                 if h.file-missing : Text { text: "file moved"; font-size: 11px; color: Theme.warning; vertical-alignment: center; }
                             }
                             HorizontalLayout {
                                 spacing: 8px;
+                                Rectangle { vertical-stretch: 1; background: transparent; }
                                 Button { text: "Open folder"; clicked => { root.open-location(h.id); } }
                                 Button { text: "Copy URL"; clicked => { root.copy-url(h.id); } }
                                 Button { text: "Re-download"; clicked => { root.re-download(h.id); } }
@@ -1073,6 +1139,7 @@ export component PageDiagnostics inherits Rectangle {
     in property <string> diag-version;
     in property <string> diag-data-dir;
     in property <string> diag-log-dir;
+    in property <string> diag-player;
     in property <bool> deps-busy;
     callback check-dependencies;
     callback update-engines;
@@ -1097,6 +1164,7 @@ export component PageDiagnostics inherits Rectangle {
                     Text { text: "platform: " + root.diag-platform + "    app: " + root.diag-version; font-size: 12px; color: Theme.text-dim; }
                     Text { text: "data: " + root.diag-data-dir; font-size: 12px; color: Theme.text-dim; overflow: elide; }
                     Text { text: "logs: " + root.diag-log-dir; font-size: 12px; color: Theme.text-dim; overflow: elide; }
+                    Text { text: "player: " + root.diag-player; font-size: 12px; color: Theme.text-dim; overflow: elide; }
                 }
                 VerticalLayout {
                     alignment: center;

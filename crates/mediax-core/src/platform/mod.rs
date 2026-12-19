@@ -18,3 +18,6 @@ pub use desktop::log_dir;
 
 /// Ensure data/bin/log directories exist. Returns (data, bin, logs).
 pub use desktop::ensure_app_dirs;
+
+/// Locate an installed VLC player (preferred playback backend).
+pub use desktop::find_vlc;

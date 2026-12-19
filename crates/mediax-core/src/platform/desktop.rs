@@ -77,6 +77,39 @@ pub fn desktop_only_error(feature: &str) -> MediaxError {
     ))
 }
 
+/// Locate an installed VLC player. Windows checks the standard install
+/// locations; Unix checks well-known paths. Used as the preferred playback
+/// backend for library and queue items.
+pub fn find_vlc() -> Option<PathBuf> {
+    if cfg!(target_os = "windows") {
+        for var in ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"] {
+            if let Ok(base) = std::env::var(var) {
+                let cand = PathBuf::from(base)
+                    .join("VideoLAN")
+                    .join("VLC")
+                    .join("vlc.exe");
+                if cand.exists() {
+                    return Some(cand);
+                }
+            }
+        }
+        None
+    } else {
+        for p in [
+            "/usr/bin/vlc",
+            "/usr/local/bin/vlc",
+            "/snap/bin/vlc",
+            "/app/bin/vlc",
+        ] {
+            let cand = PathBuf::from(p);
+            if cand.exists() {
+                return Some(cand);
+            }
+        }
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

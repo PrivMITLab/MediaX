@@ -172,8 +172,12 @@ impl DownloadQueue {
     }
 
     /// Record the verified on-disk size of a finished download so the queue
-    /// and history always show real byte counts.
+    /// and history always show real byte counts. Zero sizes are rejected —
+    /// a failed stat must never erase the live counters.
     pub fn set_final_size(&mut self, id: u64, size: u64) {
+        if size == 0 {
+            return;
+        }
         if let Some(item) = self.item_mut(id) {
             item.progress.total_bytes = Some(size);
             item.progress.downloaded_bytes = size;
