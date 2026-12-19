@@ -8,6 +8,13 @@ including prerelease identifiers (`-alpha.N`, `-beta.N`, `-rc.N`).
 
 See [VERSIONING.md](VERSIONING.md) and [RELEASE_PROCESS.md](RELEASE_PROCESS.md) for the release lifecycle.
 
+## [0.2.0-alpha.1](https://github.com/PrivMITLab/MediaX/compare/v0.1.0-alpha.1...v0.2.0-alpha.1) (2026-12-19)
+
+
+### Features
+
+* MediaX v0.1.0-alpha.1 — Download. Convert. Manage. ([7ee3836](https://github.com/PrivMITLab/MediaX/commit/7ee3836e64772f582998aabe0729fc7cd04ac11c))
+
 ## [Unreleased]
 
 ### Added
