@@ -35,49 +35,51 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSION_FILE = ROOT / "VERSION"
-SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
-NUM = r"(?P<ver>\d+\.\d+\.\d+)"
+SEMVER = re.compile(
+    r"^(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)(?:-(?P<pre>(?:alpha|beta|rc)\.\d+|[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$"
+)
+VER_PAT = r"(?P<ver>\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)"
 
 # (relative path, human label, regex with named groups pre / ver / post)
 PINNED = [
     (
         ".release-please-manifest.json",
         "Release Please manifest version",
-        re.compile(r'("\."\s*:\s*")(?P<ver>\d+\.\d+\.\d+)(")'),
+        re.compile(r'("\."\s*:\s*")' + VER_PAT + r'(")'),
     ),
     (
         "Cargo.toml",
         "workspace package version",
         re.compile(
-            r"(?ms)(^\[workspace\.package\]\s*\n(?:.*\n)*?version\s*=\s*\")(?P<ver>\d+\.\d+\.\d+)(\")"
+            r"(?ms)(^\[workspace\.package\]\s*\n(?:.*\n)*?version\s*=\s*\")"
+            + VER_PAT
+            + r"(\")"
         ),
     ),
     (
         "packaging/windows/MediaX.iss",
         "Inno Setup MyAppVersion",
-        re.compile(r"(#define\s+MyAppVersion\s+[\"'])(?P<ver>\d+\.\d+\.\d+)([\"'])"),
+        re.compile(r"(#define\s+MyAppVersion\s+[\"'])" + VER_PAT + r"([\"'])"),
     ),
     (
         "README.md",
         "README release badge",
-        re.compile(r"(release-v)(?P<ver>\d+\.\d+\.\d+)(-)"),
+        re.compile(r"(release-v)" + VER_PAT + r"(-)"),
     ),
     (
         "SECURITY.md",
         "SECURITY supported-versions current line",
-        re.compile(r"(\|\s*)(?P<ver>\d+\.\d+\.\d+)(\s*\|\s*Yes\b)"),
+        re.compile(r"(\|\s*)" + VER_PAT + r"(\s*\|\s*Yes\b)"),
     ),
     (
         "docs/version.js",
         "showcase site version constant",
-        re.compile(r"(window\.MEDIAX_VERSION\s*=\s*\")(?P<ver>\d+\.\d+\.\d+)(\")"),
+        re.compile(r'(window\.MEDIAX_VERSION\s*=\s*")' + VER_PAT + r'(")'),
     ),
     (
         "docs/index.html",
         "showcase site version markers",
-        re.compile(
-            r"(data-app-version(?:\s+[^>]*)?>\s*v?)(?P<ver>\d+\.\d+\.\d+)(<)"
-        ),
+        re.compile(r"(data-app-version(?:\s+[^>]*)?>\s*v?)" + VER_PAT + r"(<)"),
     ),
 ]
 
@@ -85,14 +87,32 @@ PINNED = [
 def read_version() -> str:
     raw = VERSION_FILE.read_text(encoding="utf-8").strip()
     if not SEMVER.match(raw):
-        raise SystemExit(f"VERSION must be MAJOR.MINOR.PATCH, got: {raw!r}")
+        raise SystemExit(
+            f"VERSION must be MAJOR.MINOR.PATCH[-prerelease], got: {raw!r}"
+        )
     return raw
 
 
 def version_code(version: str) -> int:
-    """Same formula as android/app/build.gradle.kts (10_000 / 100 / 1)."""
-    major, minor, patch = (int(p) for p in version.split("."))
+    """Same formula as android/app/build.gradle.kts (10_000 / 100 / 1).
+    Strips any prerelease suffix (e.g. 0.1.0-alpha.1 -> 0.1.0 -> 100).
+    """
+    core = version.split("-", 1)[0]
+    major, minor, patch = (int(p) for p in core.split("."))
     return major * 10_000 + minor * 100 + patch
+
+
+def release_channel(version: str) -> str:
+    if "-" not in version:
+        return "stable"
+    pre = version.split("-", 1)[1].lower()
+    if pre.startswith("alpha"):
+        return "alpha"
+    if pre.startswith("beta"):
+        return "beta"
+    if pre.startswith("rc"):
+        return "rc"
+    return "prerelease"
 
 
 def check_cargo_lock(version: str, sync: bool) -> list[str]:
@@ -196,7 +216,7 @@ def check(sync: bool = False) -> int:
         return 1
     print(
         f"Version SSOT check OK: all surfaces report {version} "
-        f"(versionCode {version_code(version)})"
+        f"(channel={release_channel(version)}, versionCode={version_code(version)})"
     )
     return 0
 

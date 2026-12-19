@@ -41,25 +41,35 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $v = (Get-Content VERSION -Raw).Trim()
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item target/release/MediaX.exe dist/MediaX-Portable.exe
+          Compress-Archive -Path target/release/MediaX.exe -DestinationPath "dist/MediaX-$v-Windows-x64-Portable.zip" -Force
       - name: Collect portable binaries (Linux)
         if: runner.os == 'Linux'
         run: |
+          v="$(tr -d '[:space:]' < VERSION)"
           mkdir -p dist
-          cp target/release/MediaX dist/MediaX-Linux
+          cp target/release/MediaX "dist/MediaX-${v}-Linux-x64"
+          tar -czf "dist/MediaX-${v}-Linux-x64.tar.gz" -C target/release MediaX
+          rm "dist/MediaX-${v}-Linux-x64"
       - name: Collect portable binaries (macOS)
         if: runner.os == 'macOS'
         run: |
+          v="$(tr -d '[:space:]' < VERSION)"
           mkdir -p dist
-          cp target/release/MediaX dist/MediaX-macOS
+          cp target/release/MediaX "dist/MediaX-${v}-macOS-arm64"
+          tar -czf "dist/MediaX-${v}-macOS-arm64.tar.gz" -C target/release MediaX
+          rm "dist/MediaX-${v}-macOS-arm64"
 
       - name: Build Windows installer (Inno Setup)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $v = (Get-Content VERSION -Raw).Trim()
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging/windows/MediaX.iss
-          Copy-Item packaging/windows/Output/MediaX-Setup.exe dist/
+          Copy-Item packaging/windows/Output/MediaX-Setup.exe "dist/MediaX-$v-Windows-x64-Setup.exe"
+          Remove-Item dist/MediaX-Portable.exe -Force
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -104,4 +114,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: release/*
+          prerelease: ${{ contains(github.ref_name, '-') }}
           generate_release_notes: true

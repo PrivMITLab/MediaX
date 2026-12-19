@@ -43,11 +43,12 @@ jobs:
 
       - name: Rename artifacts
         run: |
+          v="$(tr -d '[:space:]' < VERSION)"
           mkdir -p dist
           cp android/app/build/outputs/apk/debug/app-debug.apk \
-             dist/MediaX-Android-debug.apk
+             "dist/MediaX-${v}-Android-debug.apk"
           cp android/app/build/outputs/apk/release/app-release.apk \
-             dist/MediaX-Android-arm64.apk
+             "dist/MediaX-${v}-Android-arm64.apk"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -61,3 +62,4 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*
+          prerelease: ${{ contains(github.ref_name, '-') }}
