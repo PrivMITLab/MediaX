@@ -101,10 +101,10 @@ export component PageDashboard inherits Rectangle {
             HorizontalLayout {
                 spacing: 14px;
                 height: 104px;
-                StatCard { icon: "⬇"; label: "Completed Downloads"; value: root.stat-total; tint: #38bdf8; }
-                StatCard { icon: "▶"; label: "Active Downloads"; value: root.stat-active; tint: Theme.accent; }
-                StatCard { icon: "✕"; label: "Failed"; value: root.stat-failed; tint: Theme.danger; }
-                StatCard { icon: "⛁"; label: "Total Library Size"; value: root.stat-size; tint: Theme.warning; }
+                StatCard { icon: @image-url("icons/download.svg"); label: "Completed Downloads"; value: root.stat-total; tint: #38bdf8; }
+                StatCard { icon: @image-url("icons/play.svg"); label: "Active Downloads"; value: root.stat-active; tint: Theme.accent; }
+                StatCard { icon: @image-url("icons/alert-circle.svg"); label: "Failed"; value: root.stat-failed; tint: Theme.danger; }
+                StatCard { icon: @image-url("icons/database.svg"); label: "Total Library Size"; value: root.stat-size; tint: Theme.warning; }
             }
 
             Card {

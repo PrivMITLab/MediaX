@@ -185,16 +185,16 @@ export component LinkChip inherits Rectangle {
     }
 }
 
-// Sidebar navigation entry with gradient active pill, icon & optional badge.
+// Sidebar navigation entry with gradient active pill, vector SVG icon & optional badge.
 export component NavButton inherits Rectangle {
-    in property <string> icon;
+    in property <image> icon;
     in property <string> label;
     in property <bool> active;
     in property <bool> collapsed: false;
     in property <string> badge: "";
     callback clicked;
 
-    height: 40px;
+    height: 35px;
     border-radius: Theme.radius-sm;
     background: active ? @linear-gradient(90deg, Theme.accent, Theme.accent-2)
         : (touch.has-hover ? Theme.surface-2 : transparent);
@@ -205,9 +205,9 @@ export component NavButton inherits Rectangle {
     // Left glow indicator bar.
     Rectangle {
         x: 0;
-        y: 8px;
+        y: 6px;
         width: active ? 3px : (touch.has-hover ? 2px : 0px);
-        height: parent.height - 16px;
+        height: parent.height - 12px;
         border-radius: 2px;
         background: active ? #ffffff : Theme.accent;
         opacity: active ? 0.95 : 0.6;
@@ -220,20 +220,19 @@ export component NavButton inherits Rectangle {
         padding-right: root.collapsed ? 0px : 10px;
         spacing: root.collapsed ? 0px : 10px;
         alignment: root.collapsed ? center : start;
-        Text {
-            text: root.icon;
-            width: 22px;
-            font-size: 15px;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-            color: active ? #ffffff
+        Image {
+            source: root.icon;
+            width: 17px;
+            height: 17px;
+            y: (parent.height - self.height) / 2;
+            image-fit: contain;
+            colorize: active ? #ffffff
                 : (touch.has-hover ? Theme.text : Theme.text-dim);
-            animate color { duration: 150ms; }
         }
         if !root.collapsed : Text {
             text: root.label;
             horizontal-stretch: 1;
-            font-size: 13.5px;
+            font-size: 13px;
             font-weight: active ? 700 : 500;
             color: active ? #ffffff
                 : (touch.has-hover ? Theme.text : Theme.text-dim);
@@ -242,9 +241,9 @@ export component NavButton inherits Rectangle {
             animate color { duration: 150ms; }
         }
         if !root.collapsed && root.badge != "" && root.badge != "0" : Rectangle {
-            min-width: 20px;
-            height: 20px;
-            border-radius: 10px;
+            min-width: 18px;
+            height: 18px;
+            border-radius: 9px;
             background: active ? #ffffff38 : Theme.accent;
             y: (parent.height - self.height) / 2;
             Text {
@@ -264,9 +263,9 @@ export component NavButton inherits Rectangle {
     }
 }
 
-// Premium stat tile with circular icon badge & bottom glow accent strip.
+// Premium stat tile with circular vector SVG icon badge & bottom glow accent strip.
 export component StatCard inherits Card {
-    in property <string> icon: "●";
+    in property <image> icon;
     in property <string> label;
     in property <string> value;
     in property <color> tint;
@@ -295,12 +294,14 @@ export component StatCard inherits Card {
             background: root.tint.with-alpha(0.18);
             border-width: 1px;
             border-color: root.tint.with-alpha(0.42);
-            Text {
-                text: root.icon;
-                font-size: 20px;
-                color: root.tint;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+            Image {
+                source: root.icon;
+                width: 22px;
+                height: 22px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                image-fit: contain;
+                colorize: root.tint;
             }
         }
         VerticalLayout {

@@ -244,8 +244,8 @@ export component AppWindow inherits Window {
             }
 
             VerticalLayout {
-                padding: sidebar.collapsed ? 10px : 14px;
-                spacing: 4px;
+                padding: sidebar.collapsed ? 8px : 11px;
+                spacing: 3px;
                 HorizontalLayout {
                     height: 36px;
                     spacing: 8px;
@@ -282,13 +282,14 @@ export component AppWindow inherits Window {
                         background: toggle-ta.has-hover ? Theme.surface-2 : transparent;
                         border-width: 1px;
                         border-color: toggle-ta.has-hover ? Theme.border : transparent;
-                        Text {
-                            text: sidebar.collapsed ? "»" : "«";
-                            font-size: 15px;
-                            font-weight: 700;
-                            color: Theme.text-dim;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
+                        Image {
+                            source: sidebar.collapsed ? @image-url("icons/chevron-right.svg") : @image-url("icons/chevron-left.svg");
+                            width: 16px;
+                            height: 16px;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            image-fit: contain;
+                            colorize: Theme.text-dim;
                         }
                         toggle-ta := TouchArea {
                             mouse-cursor: pointer;
@@ -296,26 +297,26 @@ export component AppWindow inherits Window {
                         }
                     }
                 }
-                Rectangle { height: 6px; background: transparent; }
-                NavButton { icon: "⌂"; label: "Dashboard"; active: current-page == 0; collapsed: sidebar.collapsed; clicked => { current-page = 0; } }
-                NavButton { icon: "⬇"; label: "New Download"; active: current-page == 1; collapsed: sidebar.collapsed; clicked => { current-page = 1; } }
-                NavButton { icon: "⊞"; label: "Format Explorer"; active: current-page == 2; collapsed: sidebar.collapsed; clicked => { current-page = 2; } }
-                NavButton { icon: "≡"; label: "Download Queue"; active: current-page == 3; collapsed: sidebar.collapsed; badge: stat-active; clicked => { current-page = 3; } }
-                NavButton { icon: "☰"; label: "Playlists"; active: current-page == 4; collapsed: sidebar.collapsed; clicked => { current-page = 4; } }
-                NavButton { icon: "♪"; label: "Audio Studio"; active: current-page == 5; collapsed: sidebar.collapsed; clicked => { current-page = 5; } }
-                NavButton { icon: "⇄"; label: "FFmpeg Converter"; active: current-page == 6; collapsed: sidebar.collapsed; clicked => { current-page = 6; } }
-                NavButton { icon: "▣"; label: "Media Library"; active: current-page == 7; collapsed: sidebar.collapsed; clicked => { current-page = 7; } }
-                NavButton { icon: "◷"; label: "History"; active: current-page == 8; collapsed: sidebar.collapsed; clicked => { current-page = 8; } }
                 Rectangle { height: 4px; background: transparent; }
+                NavButton { icon: @image-url("icons/home.svg"); label: "Dashboard"; active: current-page == 0; collapsed: sidebar.collapsed; clicked => { current-page = 0; } }
+                NavButton { icon: @image-url("icons/download.svg"); label: "New Download"; active: current-page == 1; collapsed: sidebar.collapsed; clicked => { current-page = 1; } }
+                NavButton { icon: @image-url("icons/grid.svg"); label: "Format Explorer"; active: current-page == 2; collapsed: sidebar.collapsed; clicked => { current-page = 2; } }
+                NavButton { icon: @image-url("icons/list.svg"); label: "Download Queue"; active: current-page == 3; collapsed: sidebar.collapsed; badge: stat-active; clicked => { current-page = 3; } }
+                NavButton { icon: @image-url("icons/playlist.svg"); label: "Playlists"; active: current-page == 4; collapsed: sidebar.collapsed; clicked => { current-page = 4; } }
+                NavButton { icon: @image-url("icons/music.svg"); label: "Audio Studio"; active: current-page == 5; collapsed: sidebar.collapsed; clicked => { current-page = 5; } }
+                NavButton { icon: @image-url("icons/sliders.svg"); label: "FFmpeg Converter"; active: current-page == 6; collapsed: sidebar.collapsed; clicked => { current-page = 6; } }
+                NavButton { icon: @image-url("icons/folder.svg"); label: "Media Library"; active: current-page == 7; collapsed: sidebar.collapsed; clicked => { current-page = 7; } }
+                NavButton { icon: @image-url("icons/history.svg"); label: "History"; active: current-page == 8; collapsed: sidebar.collapsed; clicked => { current-page = 8; } }
+                Rectangle { height: 3px; background: transparent; }
                 Rectangle { height: 1px; background: Theme.border; }
-                Rectangle { height: 4px; background: transparent; }
-                NavButton { icon: "⚙"; label: "Settings"; active: current-page == 9; collapsed: sidebar.collapsed; clicked => { current-page = 9; } }
-                NavButton { icon: "⚡"; label: "Advanced"; active: current-page == 10; collapsed: sidebar.collapsed; clicked => { current-page = 10; } }
-                NavButton { icon: "ℹ"; label: "Diagnostics"; active: current-page == 11; collapsed: sidebar.collapsed; clicked => { current-page = 11; } }
+                Rectangle { height: 3px; background: transparent; }
+                NavButton { icon: @image-url("icons/settings.svg"); label: "Settings"; active: current-page == 9; collapsed: sidebar.collapsed; clicked => { current-page = 9; } }
+                NavButton { icon: @image-url("icons/zap.svg"); label: "Advanced"; active: current-page == 10; collapsed: sidebar.collapsed; clicked => { current-page = 10; } }
+                NavButton { icon: @image-url("icons/info.svg"); label: "Diagnostics"; active: current-page == 11; collapsed: sidebar.collapsed; clicked => { current-page = 11; } }
                 Rectangle { vertical-stretch: 1; background: transparent; }
                 // Clickable version & channel card at sidebar bottom (opens Diagnostics/Updates).
                 if !sidebar.collapsed : Rectangle {
-                    height: 50px;
+                    height: 44px;
                     border-radius: 10px;
                     background: ver-ta.has-hover ? Theme.surface-2 : Theme.bg.with-alpha(0.55);
                     border-width: 1px;
@@ -323,13 +324,15 @@ export component AppWindow inherits Window {
                     HorizontalLayout {
                         padding-left: 10px;
                         padding-right: 10px;
-                        spacing: 8px;
+                        spacing: 9px;
                         alignment: start;
-                        Text {
-                            text: "✦";
-                            font-size: 16px;
-                            color: Theme.accent;
-                            vertical-alignment: center;
+                        Image {
+                            source: @image-url("icons/rocket.svg");
+                            width: 17px;
+                            height: 17px;
+                            y: (parent.height - self.height) / 2;
+                            image-fit: contain;
+                            colorize: Theme.accent;
                         }
                         VerticalLayout {
                             alignment: center;
@@ -354,7 +357,7 @@ export component AppWindow inherits Window {
                         clicked => { current-page = 11; }
                     }
                 }
-                if !sidebar.collapsed : Rectangle { height: 4px; background: transparent; }
+                if !sidebar.collapsed : Rectangle { height: 2px; background: transparent; }
                 // Theme toggle pill.
                 Rectangle {
                     height: 30px;
@@ -362,13 +365,24 @@ export component AppWindow inherits Window {
                     background: theme-ta.has-hover ? Theme.surface-2 : transparent;
                     border-width: 1px;
                     border-color: Theme.border;
-                    Text {
-                        text: sidebar.collapsed ? (Theme.dark ? "☀" : "☾") : (Theme.dark ? "☀  Light mode" : "☾  Dark mode");
-                        font-size: 11px;
-                        font-weight: 600;
-                        color: Theme.text-dim;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: center;
+                        Image {
+                            source: Theme.dark ? @image-url("icons/sun.svg") : @image-url("icons/moon.svg");
+                            width: 14px;
+                            height: 14px;
+                            y: (parent.height - self.height) / 2;
+                            image-fit: contain;
+                            colorize: Theme.text-dim;
+                        }
+                        if !sidebar.collapsed : Text {
+                            text: Theme.dark ? "Light mode" : "Dark mode";
+                            font-size: 11px;
+                            font-weight: 600;
+                            color: Theme.text-dim;
+                            vertical-alignment: center;
+                        }
                     }
                     theme-ta := TouchArea {
                         mouse-cursor: pointer;
