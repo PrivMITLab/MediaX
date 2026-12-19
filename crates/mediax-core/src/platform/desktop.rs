@@ -3,7 +3,7 @@
 //! Each `*_os()` function selects the OS-specific implementation. Android
 //! exposes its own API (see `android.rs`) and is not routed through here.
 
-use crate::error::{Result, MediaxError};
+use crate::error::{MediaxError, Result};
 use std::path::PathBuf;
 
 #[cfg(target_os = "windows")]
@@ -20,7 +20,7 @@ pub use crate::platform::fallback as native;
 
 #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
 mod fallback {
-    use crate::error::{Result, MediaxError};
+    use crate::error::{MediaxError, Result};
     use std::path::PathBuf;
 
     pub fn app_data_dir() -> Result<PathBuf> {

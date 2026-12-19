@@ -12,7 +12,7 @@
 //! user-visible save location. This module only exposes the pieces the
 //! Rust core needs; the JVM side provides the real directories.
 
-use crate::error::{Result, MediaxError};
+use crate::error::{MediaxError, Result};
 use std::path::PathBuf;
 
 /// App-private external files dir, provided by the JVM side via JNI and

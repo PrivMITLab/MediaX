@@ -16,6 +16,7 @@ AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 DefaultDirName={autopf}\MediaX
 DefaultGroupName={#MyAppName}
+SetupIconFile=..\..\assets\MediaX.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 OutputDir=Output
 OutputBaseFilename=MediaX-Setup

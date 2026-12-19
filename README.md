@@ -1,5 +1,13 @@
 # MediaX
 
+![MediaX banner](docs/banner.png)
+
+![CI](https://github.com/PrivMITLab/MediaX/actions/workflows/ci.yml/badge.svg)
+![Desktop builds](https://github.com/PrivMITLab/MediaX/actions/workflows/build.yml/badge.svg)
+![Android APK](https://github.com/PrivMITLab/MediaX/actions/workflows/android.yml/badge.svg)
+![License](https://img.shields.io/badge/license-MIT-blue.svg)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-7C3AED.svg)
+
 **"Download. Convert. Manage."**
 
 A professional, local-first media downloader for **Windows, Linux, macOS and Android**, built in **Rust** with a **Slint** UI and powered by **yt-dlp** and **FFmpeg**.
@@ -32,6 +40,25 @@ FFmpeg / FFprobe (processing)      ─┘         │
 | UI | Dark/light themes, sidebar navigation, 12 screens, toasts, empty/loading/error states, keyboard shortcuts (Ctrl+1..9/0, Ctrl+B), clipboard URL detection |
 
 See [FEATURES.md](FEATURES.md) for the full list and [ARCHITECTURE.md](ARCHITECTURE.md) for how it fits together.
+
+## Showcase
+
+The desktop UI ships twelve screens behind a sidebar navigation, in a dark or light theme:
+
+| # | Screen | Highlights |
+| --- | --- | --- |
+| 1 | Dashboard | live engine status, queue/failed/history counters, quick-start |
+| 2 | New Download | URL paste, metadata preview, resolution & audio format pickers, subtitle selection |
+| 3 | Format Explorer | full format table with codec, fps, bitrate, size, `format_id` for manual merges |
+| 4 | Download Queue | priorities, concurrency slots, live %/speed/ETA, pause/resume/cancel/retry |
+| 5 | Playlist Manager | per-entry selection, ranges, duplicate detection, full-playlist mode |
+| 6 | Audio Studio | MP3/M4A/AAC/WAV/FLAC, bitrate, metadata + cover embedding |
+| 7 | FFmpeg Studio | ffprobe inspection, remux/transcode/scale, CRF presets, cancellable jobs |
+| 8 | Media Library | scan output folder, thumbnail grid, open/copy actions |
+| 9 | Download History | SQLite-backed search/filter/sort, one-click re-download |
+| 10 | Settings | output templates, rate limits, retries, archive, theme |
+| 11 | Advanced Settings | extractor args, fragment concurrency, custom yt-dlp arguments |
+| 12 | Diagnostics | engine versions, dependency updates with SHA-256 verification, log viewer |
 
 ## Responsible use
 

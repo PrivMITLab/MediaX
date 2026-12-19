@@ -1,6 +1,6 @@
 //! URL validation and metadata pre-processing.
 
-use crate::error::{Result, MediaxError};
+use crate::error::{MediaxError, Result};
 use crate::models::VideoInfo;
 
 /// Validate a media URL before handing it to yt-dlp.
@@ -16,7 +16,9 @@ pub fn validate_url(url: &str) -> Result<()> {
         return Err(MediaxError::InvalidUrl("URL is empty".into()));
     }
     if url.len() > 2048 {
-        return Err(MediaxError::InvalidUrl("URL exceeds 2048 characters".into()));
+        return Err(MediaxError::InvalidUrl(
+            "URL exceeds 2048 characters".into(),
+        ));
     }
     if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return Err(MediaxError::InvalidUrl(

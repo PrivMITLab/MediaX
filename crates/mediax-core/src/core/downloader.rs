@@ -6,7 +6,7 @@
 
 use crate::core::progress::{classify_line, parse_progress_line};
 use crate::engines::ytdlp::YtDlp;
-use crate::error::{Result, MediaxError};
+use crate::error::{MediaxError, Result};
 use crate::models::{DownloadRequest, DownloadState, ProgressEvent};
 use std::process::Stdio;
 use tokio::io::{AsyncBufReadExt, BufReader};

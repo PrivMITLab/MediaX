@@ -1,6 +1,6 @@
 //! Windows platform adapter (Windows 10 / 11, x64).
 
-use crate::error::{Result, MediaxError};
+use crate::error::{MediaxError, Result};
 use std::path::PathBuf;
 
 /// `%APPDATA%\MediaX` (falls back to `%LOCALAPPDATA%`).
@@ -13,11 +13,9 @@ pub fn app_data_dir() -> Result<PathBuf> {
 
 /// `Videos\MediaX` under the user profile.
 pub fn default_download_dir() -> Result<PathBuf> {
-    let profile =
-        std::env::var("USERPROFILE").map_err(|_| MediaxError::Other("USERPROFILE not set".into()))?;
-    Ok(PathBuf::from(profile)
-        .join("Videos")
-        .join("MediaX"))
+    let profile = std::env::var("USERPROFILE")
+        .map_err(|_| MediaxError::Other("USERPROFILE not set".into()))?;
+    Ok(PathBuf::from(profile).join("Videos").join("MediaX"))
 }
 
 pub fn log_dir() -> Result<PathBuf> {

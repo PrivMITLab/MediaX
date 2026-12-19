@@ -4,7 +4,7 @@
 //! (see `queue.scheduled_ready`). This module converts a wall-clock
 //! `HH:MM` string into that timestamp and evaluates readiness.
 
-use crate::error::{Result, MediaxError};
+use crate::error::{MediaxError, Result};
 
 /// Convert a local `HH:MM` time into the next occurrence (today or tomorrow)
 /// as a Unix timestamp in milliseconds.

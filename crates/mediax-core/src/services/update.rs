@@ -7,7 +7,7 @@
 //! silently replaced: updates land in a `bin/.staging` directory and are
 //! swapped atomically after verification.
 
-use crate::error::{Result, MediaxError};
+use crate::error::{MediaxError, Result};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};

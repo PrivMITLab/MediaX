@@ -1,6 +1,6 @@
 //! Filesystem helpers: safe path handling and temp cleanup.
 
-use crate::error::{Result, MediaxError};
+use crate::error::{MediaxError, Result};
 use std::path::{Path, PathBuf};
 
 /// Characters not allowed in output filenames on any supported platform.
@@ -69,7 +69,9 @@ pub fn validate_output_path(base: &Path, relative: &str) -> Result<PathBuf> {
 /// Guard before any FFmpeg/yt-dlp output: refuse to silently overwrite.
 pub fn ensure_output_free(path: &Path) -> Result<()> {
     if path.exists() {
-        return Err(MediaxError::OutputExists(path.to_string_lossy().to_string()));
+        return Err(MediaxError::OutputExists(
+            path.to_string_lossy().to_string(),
+        ));
     }
     Ok(())
 }

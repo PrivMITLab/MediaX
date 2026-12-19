@@ -4,7 +4,7 @@
 //! Security model: every invocation uses an argument array (`Command::arg`),
 //! never a shell string, so URLs and filenames cannot inject shell syntax.
 
-use crate::error::{Result, MediaxError};
+use crate::error::{MediaxError, Result};
 use crate::models::{AudioCodec, DownloadKind, DownloadRequest, PlaylistInfo, VideoInfo};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;

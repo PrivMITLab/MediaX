@@ -5,10 +5,6 @@
 //! blocked: all engine work runs in Tokio tasks and hops back to the UI
 //! thread with `slint::invoke_from_event_loop`.
 
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 use mediax_core::core::downloader::{run_download, DownloadOutcome};
 use mediax_core::core::format_selector as fs;
 use mediax_core::core::metadata::{looks_like_playlist, validate_url};
@@ -26,6 +22,10 @@ use mediax_core::models::{
 use mediax_core::services::diagnostics;
 use mediax_core::services::update as dep_update;
 use mediax_core::storage::database::{Database, HistoryOrder};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use tokio::io::BufReader;
 
 slint::include_modules!();

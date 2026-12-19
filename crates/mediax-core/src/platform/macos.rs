@@ -1,6 +1,6 @@
 //! macOS platform adapter.
 
-use crate::error::{Result, MediaxError};
+use crate::error::{MediaxError, Result};
 use std::path::PathBuf;
 
 /// `~/Library/Application Support/MediaX`.

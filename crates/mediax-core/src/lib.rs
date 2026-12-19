@@ -20,4 +20,4 @@ pub mod platform;
 pub mod services;
 pub mod storage;
 
-pub use error::{Result, MediaxError};
+pub use error::{MediaxError, Result};
