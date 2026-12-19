@@ -33,7 +33,7 @@ slint = { version = "1", default-features = false, features = [
     "renderer-winit-femtovg",
     "renderer-winit-software",
 ] }
-rfd = { version = "0.15", optional = true }
+rfd = { version = "0.18", optional = true }
 open = { version = "5", optional = true }
 arboard = { version = "3", optional = true }
 # Thumbnail decoding (jpg/png/webp covers from yt-dlp)
