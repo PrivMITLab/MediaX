@@ -268,7 +268,7 @@ mod embedded {
                     ..
                 }
             ) {
-                *control_flow = tao::event::ControlFlow::Exit;
+                *control_flow = tao::event_loop::ControlFlow::Exit;
             }
             let _ = &webview;
         });
