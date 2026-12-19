@@ -99,8 +99,7 @@ pub fn open(req: PlayRequest) -> Result<PlayerLaunch> {
 
     // 3. Open the real watch URL in the system default browser.
     let fallback = req.fallback_url();
-    open::that(&fallback)
-        .map_err(|e| MediaxError::Other(format!("browser open failed: {e}")))?;
+    open::that(&fallback).map_err(|e| MediaxError::Other(format!("browser open failed: {e}")))?;
     Ok(PlayerLaunch::Browser)
 }
 

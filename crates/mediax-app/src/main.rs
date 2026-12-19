@@ -1944,20 +1944,28 @@ rt.spawn(async move {
             ui.set_app_update_url("".into());
             let ui_weak = ctx2.ui.clone();
             ctx2.rt.spawn(async move {
-                let res = tokio::task::spawn_blocking(move || {
-                    fetch_latest_app_release(include_pre)
-                })
-                .await;
+                let res =
+                    tokio::task::spawn_blocking(move || fetch_latest_app_release(include_pre))
+                        .await;
                 let msg = match res {
                     Ok(Ok(Some((tag, pre, html_url)))) => {
                         let kind = if pre { "pre-release" } else { "stable" };
                         (
-                            format!("Update available: {} ({}) — current: v{}", tag, kind, env!("MEDIAX_VERSION")),
+                            format!(
+                                "Update available: {} ({}) — current: v{}",
+                                tag,
+                                kind,
+                                env!("MEDIAX_VERSION")
+                            ),
                             html_url,
                         )
                     }
                     Ok(Ok(None)) => (
-                        format!("Up to date: v{} ({})", env!("MEDIAX_VERSION"), env!("MEDIAX_CHANNEL")),
+                        format!(
+                            "Up to date: v{} ({})",
+                            env!("MEDIAX_VERSION"),
+                            env!("MEDIAX_CHANNEL")
+                        ),
                         String::new(),
                     ),
                     Ok(Err(e)) => (format!("Update check failed: {}", e), String::new()),
@@ -2296,7 +2304,9 @@ async fn update_ytdlp(ctx: &Arc<Ctx>) -> Result<String, String> {
 
 /// Query GitHub Releases for a newer MediaX version (manual check only).
 /// Validates the returned URL origin and skips prereleases unless requested.
-fn fetch_latest_app_release(include_prerelease: bool) -> Result<Option<(String, bool, String)>, String> {
+fn fetch_latest_app_release(
+    include_prerelease: bool,
+) -> Result<Option<(String, bool, String)>, String> {
     let out = std::process::Command::new("curl")
         .args([
             "-sSL",

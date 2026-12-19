@@ -198,7 +198,10 @@ mod tests {
             "7.1-essentials_build-www.gyan.dev"
         );
         assert_eq!(
-            parse_short_version("VLC media player 3.0.21 Vetinari (revision 3.0.21-0)", "vlc"),
+            parse_short_version(
+                "VLC media player 3.0.21 Vetinari (revision 3.0.21-0)",
+                "vlc"
+            ),
             "3.0.21"
         );
     }
