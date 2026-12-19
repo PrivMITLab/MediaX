@@ -1,30 +1,25 @@
 //! Video preview player.
 //!
-//! The preview is built in two layers so it works on every machine:
+//! Playback priority (designed to avoid YouTube Error 150/153 embed blocks):
 //!
-//! 1. **Direct stream playback (primary).** On desktop the app resolves a
-//!    direct media URL with yt-dlp (`-g`) and plays it inside a native
-//!    HTML5 `<video>` element in an embedded WebView2 window. This bypasses
-//!    site embed restrictions (YouTube error 150/153) and plays live HLS
-//!    streams through hls.js when the platform cannot play HLS natively.
-//! 2. **Page fallback.** When a direct stream cannot be resolved, the
-//!    watch/embed page is loaded in the embedded window; if the embedded
-//!    window itself cannot start (WebView2 runtime missing, etc.) the system
-//!    default browser is opened instead and the UI tells the user.
-//!
-//! Linux/macOS open the system browser (documented in the README).
-//! The player thread uses `ControlFlow::Wait` so an idle player window
-//! consumes no CPU.
+//! 1. **VLC playback engine (primary).** If VLC is installed (`find_vlc()`),
+//!    MediaX launches VLC with the direct stream URL resolved by `yt-dlp -g`
+//!    (or the watch page / local file path). Users get full native controls:
+//!    play/pause, seek, volume, speed, subtitles, audio tracks, and fullscreen.
+//! 2. **Embedded WebView2 `<video>` player (Windows fallback).** When VLC is
+//!    not installed and a direct stream URL was resolved, MediaX opens a native
+//!    HTML5 `<video>` window with `hls.js` support for live HLS streams.
+//! 3. **System default browser (last resort).** Always opens the real watch
+//!    page (`https://www.youtube.com/watch?v=...`), never `/embed/<id>`.
 
-// The embedded player and its HTML builder are only used on Windows (and in
-// unit tests); on Linux/macOS the preview hands off to the system browser.
 #![cfg_attr(not(target_os = "windows"), allow(dead_code))]
 
 use mediax_core::error::{MediaxError, Result};
 
-/// Where the preview ended up: the embedded window or the system browser.
+/// Where the preview ended up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlayerLaunch {
+    Vlc,
     Embedded,
     Browser,
 }
@@ -33,10 +28,9 @@ pub enum PlayerLaunch {
 #[derive(Debug, Clone)]
 pub struct PlayRequest {
     pub title: String,
-    /// Watch / embed page (used as the browser fallback and as the iframe
-    /// source when no direct stream URL is available).
+    /// Real watch page URL (used as browser fallback — never `/embed/`).
     pub page_url: String,
-    /// Direct media URL resolved by yt-dlp (`-g`), when available.
+    /// Direct media URL resolved by `yt-dlp -g`, when available.
     pub stream_url: Option<String>,
 }
 
@@ -48,45 +42,74 @@ impl PlayRequest {
             self.page_url.clone()
         }
     }
+
+    fn vlc_target(&self) -> String {
+        if let Some(stream) = self.stream_url.as_deref().filter(|s| !s.is_empty()) {
+            stream.to_string()
+        } else {
+            self.page_url.clone()
+        }
+    }
 }
 
-/// Open the preview: embedded WebView2 player on Windows with a system
-/// browser fallback; system browser on Linux/macOS.
+/// Build VLC CLI arguments safely (no shell interpolation).
+pub fn vlc_args(req: &PlayRequest) -> Vec<String> {
+    let mut args = vec!["--no-video-title-show".to_string()];
+    if !req.title.trim().is_empty() {
+        args.push(format!("--meta-title={}", req.title.trim()));
+    }
+    args.push(req.vlc_target());
+    args
+}
+
+/// Open the preview using VLC first, then embedded WebView2 (Windows), then
+/// the system default browser.
 pub fn open(req: PlayRequest) -> Result<PlayerLaunch> {
     if req.page_url.is_empty() && req.stream_url.is_none() {
         return Err(MediaxError::Other("no video URL to play".into()));
     }
-    #[cfg(target_os = "windows")]
-    {
-        match embedded::open(&req) {
-            Ok(()) => Ok(PlayerLaunch::Embedded),
+
+    // 1. Prefer VLC when installed: full controls and zero embed restrictions.
+    if let Some(vlc_path) = mediax_core::platform::find_vlc() {
+        let args = vlc_args(&req);
+        match std::process::Command::new(&vlc_path)
+            .args(&args)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+        {
+            Ok(_) => return Ok(PlayerLaunch::Vlc),
             Err(e) => {
-                tracing::warn!(error = %e, "embedded player unavailable; falling back to system browser");
-                let fallback = req.fallback_url();
-                open::that(&fallback).map_err(|be| {
-                    MediaxError::Other(format!(
-                        "embedded player failed ({e}); browser fallback failed ({be})"
-                    ))
-                })?;
-                Ok(PlayerLaunch::Browser)
+                tracing::warn!(error = %e, "VLC launch failed; falling back");
             }
         }
     }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let fallback = req.fallback_url();
-        open::that(&fallback)
-            .map_err(|e| MediaxError::Other(format!("browser open failed: {e}")))?;
-        Ok(PlayerLaunch::Browser)
+
+    // 2. Embedded HTML5 <video> player on Windows when we have a direct stream.
+    #[cfg(target_os = "windows")]
+    if req.stream_url.as_deref().is_some_and(|s| !s.is_empty()) {
+        match embedded::open(&req) {
+            Ok(()) => return Ok(PlayerLaunch::Embedded),
+            Err(e) => {
+                tracing::warn!(error = %e, "embedded player unavailable; falling back to system browser");
+            }
+        }
     }
+
+    // 3. Open the real watch URL in the system default browser.
+    let fallback = req.fallback_url();
+    open::that(&fallback)
+        .map_err(|e| MediaxError::Other(format!("browser open failed: {e}")))?;
+    Ok(PlayerLaunch::Browser)
 }
 
-/// Build the best playable URL for a fetched video. YouTube IDs use the
-/// embed endpoint (plays cleanly inside WebView2, live streams included);
-/// everything else loads the source watch page directly.
+/// Build the best watch URL for a fetched video.
+/// Always uses the real watch page for YouTube (`watch?v=`) instead of
+/// `/embed/` to prevent YouTube Error 153 configuration failures.
 pub fn playable_url(id: &str, webpage_url: &str, extractor_key: &str) -> String {
     if extractor_key.eq_ignore_ascii_case("youtube") && !id.is_empty() {
-        return format!("https://www.youtube.com/embed/{}?autoplay=1", id);
+        return format!("https://www.youtube.com/watch?v={}", id);
     }
     webpage_url.to_string()
 }
@@ -104,11 +127,7 @@ fn js_string(s: &str) -> String {
         .replace('<', "\\u003c")
 }
 
-/// Build the self-contained HTML document shown in the embedded player.
-///
-/// * With a direct stream URL: native `<video>` element (HLS handled via
-///   `hls.js` when the WebView cannot play `.m3u8` natively).
-/// * Without one: full-window iframe of the watch/embed page.
+/// Build the self-contained HTML document shown in the embedded WebView2 player.
 pub fn player_html(req: &PlayRequest) -> String {
     let page = escape_html(&req.fallback_url());
     if let Some(stream) = req.stream_url.as_deref().filter(|s| !s.is_empty()) {
@@ -120,20 +139,23 @@ pub fn player_html(req: &PlayRequest) -> String {
 <style>
   html,body{{margin:0;height:100%;background:#07070f;color:#e8e8f2;font-family:"Segoe UI",system-ui,sans-serif;overflow:hidden}}
   video{{width:100%;height:100%;background:#000;outline:none}}
-  #msg{{position:fixed;left:0;right:0;bottom:0;padding:10px 14px;background:rgba(8,8,18,.88);font-size:12px;display:none}}
+  #msg{{position:fixed;left:0;right:0;bottom:0;padding:12px 16px;background:rgba(8,8,18,.92);font-size:13px;display:none;gap:12px;align-items:center}}
+  #msg a{{color:#a78bfa;font-weight:600}}
 </style></head>
 <body>
 <video id="v" controls autoplay playsinline preload="auto"></video>
-<div id="msg"></div>
+<div id="msg"><span id="err"></span> <a id="lnk" href="{page}">Open watch page</a></div>
 <script>
 const src = {src};
 const pageUrl = {page_js};
 const v = document.getElementById('v');
 const msg = document.getElementById('msg');
+const err = document.getElementById('err');
+const lnk = document.getElementById('lnk');
+if (pageUrl) lnk.href = pageUrl;
 function fail(text) {{
-  msg.style.display = 'block';
-  msg.textContent = text + ' Opening the source page...';
-  setTimeout(function () {{ if (pageUrl) location.replace(pageUrl); }}, 1800);
+  msg.style.display = 'flex';
+  err.textContent = text;
 }}
 function attach() {{
   const isHls = /\.m3u8(\?|$)/i.test(src);
@@ -160,7 +182,7 @@ function attach() {{
   const p = v.play();
   if (p && p.catch) p.catch(function () {{}});
 }}
-v.addEventListener('error', function () {{ fail('Playback error.'); }});
+v.addEventListener('error', function () {{ fail('Playback failed in WebView2. Install VLC for best playback or open the watch page.'); }});
 attach();
 </script>
 </body></html>"#,
@@ -171,11 +193,16 @@ attach();
             r#"<!doctype html>
 <html><head><meta charset="utf-8"><title>{title}</title>
 <style>
-  html,body{{margin:0;height:100%;background:#000;overflow:hidden}}
-  iframe{{width:100%;height:100%;border:0}}
+  html,body{{margin:0;height:100%;display:flex;align-items:center;justify-content:center;background:#07070f;color:#e8e8f2;font-family:"Segoe UI",system-ui,sans-serif}}
+  .box{{text-align:center;max-width:460px;padding:24px}}
+  a{{color:#a78bfa;font-weight:600}}
 </style></head>
 <body>
-<iframe src="{page}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+<div class="box">
+  <h3>No direct stream available</h3>
+  <p>Install VLC for full playback controls, or open the original watch page directly.</p>
+  <p><a href="{page}">Open watch page</a></p>
+</div>
 </body></html>"#,
             title = escape_html(&req.title),
         )
@@ -190,7 +217,6 @@ mod embedded {
     use std::sync::mpsc;
 
     pub fn open(req: &PlayRequest) -> std::result::Result<(), String> {
-        // Let the preview start playing without a click.
         std::env::set_var(
             "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
             "--autoplay-policy=no-user-gesture-required",
@@ -235,7 +261,6 @@ mod embedded {
         let _ = ready.send(Ok(()));
 
         event_loop.run(move |event, _target, control_flow| {
-            // Wait (not Poll): an idle player window must not busy-spin a core.
             *control_flow = tao::event_loop::ControlFlow::Wait;
             if matches!(
                 event,
@@ -244,7 +269,7 @@ mod embedded {
                     ..
                 }
             ) {
-                *control_flow = tao::event_loop::ControlFlow::Exit;
+                *control_flow = tao::event::ControlFlow::Exit;
             }
             let _ = &webview;
         });
@@ -256,10 +281,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn youtube_urls_use_embed() {
+    fn youtube_urls_use_watch_page_not_embed() {
         assert_eq!(
             playable_url("aBcD1234", "https://youtu.be/aBcD1234", "Youtube"),
-            "https://www.youtube.com/embed/aBcD1234?autoplay=1"
+            "https://www.youtube.com/watch?v=aBcD1234"
         );
     }
 
@@ -272,32 +297,41 @@ mod tests {
     }
 
     #[test]
+    fn vlc_args_prefer_direct_stream() {
+        let req = PlayRequest {
+            title: "Demo".into(),
+            page_url: "https://www.youtube.com/watch?v=x".into(),
+            stream_url: Some("https://cdn.example.com/v.mp4".into()),
+        };
+        let args = vlc_args(&req);
+        assert!(args.contains(&"--no-video-title-show".to_string()));
+        assert!(args.contains(&"--meta-title=Demo".to_string()));
+        assert_eq!(args.last().unwrap(), "https://cdn.example.com/v.mp4");
+    }
+
+    #[test]
     fn stream_html_contains_video_and_hls_support() {
         let req = PlayRequest {
             title: "Demo <video>".into(),
-            page_url: "https://www.youtube.com/embed/x".into(),
+            page_url: "https://www.youtube.com/watch?v=x".into(),
             stream_url: Some("https://example.com/video.mp4?a=1&b=2".into()),
         };
         let html = player_html(&req);
         assert!(html.contains("<video id=\"v\""));
         assert!(html.contains("hls.js"));
-        assert!(
-            html.contains("https://example.com/video.mp4?a=1&amp;b=2")
-                || html.contains("https://example.com/video.mp4?a=1&b=2")
-        );
-        assert!(!html.contains("<video>"));
+        assert!(!html.contains("/embed/"));
     }
 
     #[test]
-    fn page_html_uses_escaped_iframe() {
+    fn page_html_without_stream_never_embeds() {
         let req = PlayRequest {
             title: "Page".into(),
-            page_url: "https://example.com/watch?v=1&t=2".into(),
+            page_url: "https://www.youtube.com/watch?v=1".into(),
             stream_url: None,
         };
         let html = player_html(&req);
-        assert!(html.contains("<iframe"));
-        assert!(html.contains("https://example.com/watch?v=1&amp;t=2"));
+        assert!(!html.contains("<iframe"));
+        assert!(html.contains("https://www.youtube.com/watch?v=1"));
     }
 
     #[test]

@@ -15,7 +15,58 @@ pub struct DiagnosticsReport {
     pub dependencies: Vec<DependencyStatus>,
 }
 
-/// Check every engine dependency and return its status.
+/// Extract a compact version label from `ffmpeg -version`, `ffprobe -version`,
+/// or `vlc --version` first line.
+pub fn parse_short_version(line: &str, tool: &str) -> String {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let lower = trimmed.to_lowercase();
+    if let Some(idx) = lower.find("version ") {
+        let rest = &trimmed[idx + "version ".len()..];
+        let token = rest
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .trim_end_matches(',');
+        if !token.is_empty() {
+            return token.to_string();
+        }
+    }
+    // VLC outputs e.g. "VLC media player 3.0.21 Vetinari ..."
+    if tool.eq_ignore_ascii_case("vlc") {
+        if let Some(tok) = trimmed
+            .split_whitespace()
+            .find(|w| w.chars().next().is_some_and(|c| c.is_ascii_digit()))
+        {
+            return tok.to_string();
+        }
+    }
+    trimmed.to_string()
+}
+
+async fn read_tool_version(binary: &std::path::Path, flag: &str, tool: &str) -> Option<String> {
+    let out = tokio::process::Command::new(binary)
+        .arg(flag)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .await
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let first = text.lines().next().unwrap_or("");
+    let v = parse_short_version(first, tool);
+    if v.is_empty() {
+        None
+    } else {
+        Some(v)
+    }
+}
+
+/// Check every engine dependency (including optional VLC) and return its status.
 pub async fn check_dependencies(
     managed_bin_dirs: &[PathBuf],
     app_version: &str,
@@ -43,11 +94,16 @@ pub async fn check_dependencies(
 
     match Ffmpeg::detect(managed_bin_dirs) {
         Ok(engine) => {
-            let ok = engine.version().await.is_ok();
+            let ver = engine
+                .version()
+                .await
+                .ok()
+                .map(|line| parse_short_version(&line, "ffmpeg"));
+            let ok = ver.as_deref().is_some_and(|v| !v.is_empty());
             deps.push(DependencyStatus {
                 name: "ffmpeg".into(),
                 available: ok,
-                version: if ok { "detected".into() } else { String::new() },
+                version: ver.clone().unwrap_or_default(),
                 path: engine.binary.to_string_lossy().to_string(),
                 healthy: ok,
                 message: if ok {
@@ -73,10 +129,13 @@ pub async fn check_dependencies(
                     "ffprobe"
                 });
             if p.is_file() {
+                let ver = read_tool_version(&p, "-version", "ffprobe")
+                    .await
+                    .unwrap_or_else(|| "detected".into());
                 DependencyStatus {
                     name: "ffprobe".into(),
                     available: true,
-                    version: "detected".into(),
+                    version: ver,
                     path: p.to_string_lossy().to_string(),
                     healthy: true,
                     message: "ready".into(),
@@ -88,6 +147,25 @@ pub async fn check_dependencies(
         Err(e) => DependencyStatus::missing("ffprobe", &e.to_string()),
     };
     deps.push(ffprobe);
+
+    // Optional VLC playback engine (preferred for live streams & local playback).
+    let vlc = match crate::platform::find_vlc() {
+        Some(path) => {
+            let ver = read_tool_version(&path, "--version", "vlc")
+                .await
+                .unwrap_or_else(|| "detected".into());
+            DependencyStatus {
+                name: "vlc".into(),
+                available: true,
+                version: ver,
+                path: path.to_string_lossy().to_string(),
+                healthy: true,
+                message: "playback engine ready".into(),
+            }
+        }
+        None => DependencyStatus::missing("vlc", "optional — install VLC for full playback"),
+    };
+    deps.push(vlc);
 
     let (data_dir, _, log_dir) = crate::platform::ensure_app_dirs().unwrap_or_else(|_| {
         (
@@ -110,12 +188,28 @@ pub async fn check_dependencies(
 mod tests {
     use super::*;
 
+    #[test]
+    fn parses_tool_versions() {
+        assert_eq!(
+            parse_short_version(
+                "ffmpeg version 7.1-essentials_build-www.gyan.dev Copyright (c) 2000-2024",
+                "ffmpeg"
+            ),
+            "7.1-essentials_build-www.gyan.dev"
+        );
+        assert_eq!(
+            parse_short_version("VLC media player 3.0.21 Vetinari (revision 3.0.21-0)", "vlc"),
+            "3.0.21"
+        );
+    }
+
     #[tokio::test]
-    async fn report_always_has_three_engines() {
-        let report = check_dependencies(&[], "0.1.0").await;
-        assert_eq!(report.dependencies.len(), 3);
+    async fn report_always_has_four_engines() {
+        let report = check_dependencies(&[], "0.1.0-alpha.1").await;
+        assert_eq!(report.dependencies.len(), 4);
         assert_eq!(report.dependencies[0].name, "yt-dlp");
         assert_eq!(report.dependencies[1].name, "ffmpeg");
         assert_eq!(report.dependencies[2].name, "ffprobe");
+        assert_eq!(report.dependencies[3].name, "vlc");
     }
 }
