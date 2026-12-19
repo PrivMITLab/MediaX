@@ -1,6 +1,6 @@
-# THIRD_PARTY_LICENSES.md
+﻿# THIRD_PARTY_LICENSES.md
 
-MediaX's own code is MIT-licensed (see [LICENSE](LICENSE)). It depends on third-party components that keep their own licenses. This file lists them and how license obligations are met.
+MediaX's own code is MIT-licensed (see [LICENSE](../../LICENSE)). It depends on third-party components that keep their own licenses. This file lists them and how license obligations are met.
 
 ## External engines (executed, not linked)
 

@@ -1,4 +1,4 @@
-# Changelog
+﻿# Changelog
 
 All notable changes to MediaX are documented in this file.
 
@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 including prerelease identifiers (`-alpha.N`, `-beta.N`, `-rc.N`).
 
-See [VERSIONING.md](VERSIONING.md) and [RELEASE_PROCESS.md](RELEASE_PROCESS.md) for the release lifecycle.
+See [VERSIONING.md](docs/guides/VERSIONING.md) and [RELEASE_PROCESS.md](docs/guides/RELEASE_PROCESS.md) for the release lifecycle.
 
 ## [Unreleased]
 

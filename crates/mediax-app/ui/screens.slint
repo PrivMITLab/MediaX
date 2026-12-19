@@ -1,4 +1,4 @@
-// All application screens. Each component declares its own data
+﻿// All application screens. Each component declares its own data
 // properties and callbacks; main.slint binds them to the Rust backend.
 
 import { Button, LineEdit, CheckBox, ComboBox, SpinBox, Switch, ScrollView, ListView } from "std-widgets.slint";
@@ -1238,7 +1238,7 @@ export component PageDiagnostics inherits Rectangle {
                     LinkChip { label: "notify-rust ↗"; clicked => { root.open-link("https://github.com/hoodie/notify-rust"); } }
                     LinkChip { label: "serde ↗"; clicked => { root.open-link("https://serde.rs"); } }
                     LinkChip { label: "rusqlite ↗"; clicked => { root.open-link("https://github.com/rusqlite/rusqlite"); } }
-                    LinkChip { label: "All licenses ↗"; clicked => { root.open-link("https://github.com/PrivMITLab/MediaX/blob/main/THIRD_PARTY_LICENSES.md"); } }
+                    LinkChip { label: "All licenses ↗"; clicked => { root.open-link("https://github.com/PrivMITLab/MediaX/blob/main/docs/guides/THIRD_PARTY_LICENSES.md"); } }
                 }
                 HorizontalLayout {
                     spacing: 8px;

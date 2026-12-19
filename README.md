@@ -1,4 +1,4 @@
-<div align="center">
+﻿<div align="center">
 
 <img src="docs/banner.png" alt="MediaX — Download. Convert. Manage." width="100%" />
 
@@ -18,7 +18,7 @@ powered by **yt-dlp** and **FFmpeg**.
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-06B6D4.svg?style=flat-square)](#-install)
 [![Local-first](https://img.shields.io/badge/telemetry-0-22C55E.svg?style=flat-square)](#-privacy)
 
-[**Website**](https://privmitlab.github.io/MediaX/) · [Download](../../releases/latest) · [Features](#-features) · [Requirements](#-requirements) · [Screenshots](#-screenshots) · [Credits](#-credits--thanks) · [Build from source](BUILD.md) · [FAQ](#-faq)
+[**Website**](https://privmitlab.github.io/MediaX/) · [Download](../../releases/latest) · [Features](#-features) · [Requirements](#-requirements) · [Screenshots](#-screenshots) · [Credits](#-credits--thanks) · [Build from source](docs/guides/BUILD.md) · [FAQ](#-faq)
 
 </div>
 
@@ -108,14 +108,14 @@ More details on the [showcase website](https://privmitlab.github.io/MediaX/#scre
 
 ### Linux / macOS
 
-Build from source with [BUILD.md](BUILD.md) (Rust + the Slint system libraries on Linux),
+Build from source with [BUILD.md](docs/guides/BUILD.md) (Rust + the Slint system libraries on Linux),
 then let the same in-app engine setup fetch `yt-dlp`/`FFmpeg` — or install them on your `PATH`.
 The preview opens in your default browser.
 
 ### Android 11+
 
 The APK embeds CPython and `yt-dlp` via Chaquopy; grab the ARM64 APK from the
-[latest release](../../releases/latest). See [ANDROID.md](ANDROID.md) for the honest capability matrix.
+[latest release](../../releases/latest). See [ANDROID.md](docs/guides/ANDROID.md) for the honest capability matrix.
 
 ### First-run setup time
 
@@ -145,7 +145,7 @@ MediaX is a single native binary. **No Python, no Node.js and no admin rights ar
 | **Disk space** | ≈ 15 MB app + ≈ 100 MB engines + your media | same | same | ≈ 60 MB APK + your media |
 | **Internet** | Required for downloads and the one-time engine setup | same | same | same |
 
-Per-platform details: [WINDOWS.md](WINDOWS.md) · [BUILD.md](BUILD.md) · [ANDROID.md](ANDROID.md) · [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+Per-platform details: [WINDOWS.md](docs/guides/WINDOWS.md) · [BUILD.md](docs/guides/BUILD.md) · [ANDROID.md](docs/guides/ANDROID.md) · [TROUBLESHOOTING.md](docs/guides/TROUBLESHOOTING.md).
 Missing something? The **Diagnostics** page shows exactly which engine is missing and offers **Update engines** to install it.
 
 ## 🧱 Building from source
@@ -157,7 +157,7 @@ cargo build --release -p mediax-app     # desktop binary → target/release/Medi
 cargo test  -p mediax-core              # unit tests (no GUI needed)
 ```
 
-Full instructions, CI details and packaging: [BUILD.md](BUILD.md) · [WINDOWS.md](WINDOWS.md) · [ARCHITECTURE.md](ARCHITECTURE.md).
+Full instructions, CI details and packaging: [BUILD.md](docs/guides/BUILD.md) · [WINDOWS.md](docs/guides/WINDOWS.md) · [ARCHITECTURE.md](docs/guides/ARCHITECTURE.md).
 
 ### Versioning — one source of truth
 
@@ -311,7 +311,7 @@ MediaX stands on the shoulders of these open-source projects and people. Please 
 | **AndroidX / Kotlin** | Android runtime &amp; tooling | [developer.android.com](https://developer.android.com) |
 | **GitHub Actions** | CI, cross-platform builds, releases &amp; Pages | [github.com/features/actions](https://github.com/features/actions) |
 
-Full license texts and obligations: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+Full license texts and obligations: [THIRD_PARTY_LICENSES.md](docs/guides/THIRD_PARTY_LICENSES.md).
 And a huge thank you to the maintainers of every transitive crate in `Cargo.lock` and to the yt-dlp, FFmpeg,
 Rust and Slint communities — and to you for trying MediaX.
 
@@ -322,7 +322,7 @@ Rust and Slint communities — and to you for trying MediaX.
 - [x] Live speed/ETA/size in the queue, correct output paths, resizable window, row hover states
 - [x] Exit-code correctness, BEST-format badges, save-as rename, duplicate warnings, friendly history dates, VLC playback backend, scrollable long pages
 - [x] Version SSOT + CI enforcement, reliable Watch/Preview via direct streams, native OS notifications, showcase site
-- [ ] Android: Slint UI mount + SAF integration (track in [ANDROID.md](ANDROID.md))
+- [ ] Android: Slint UI mount + SAF integration (track in [ANDROID.md](docs/guides/ANDROID.md))
 - [ ] Cross-platform embedded player (Linux/macOS webview)
 - [ ] Download scheduling dashboard and bandwidth-throttle UI polish
 
@@ -330,14 +330,14 @@ Rust and Slint communities — and to you for trying MediaX.
 
 | Document | Contents |
 | --- | --- |
-| [BUILD.md](BUILD.md) | Building from source, Slint dependencies, packaging, CI |
-| [WINDOWS.md](WINDOWS.md) | Windows artifacts, data locations, engines, shortcuts |
-| [ANDROID.md](ANDROID.md) | Android scaffold, capabilities and limitations |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Crates, module map, data flow, storage |
-| [FEATURES.md](FEATURES.md) | Complete feature matrix |
-| [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Fixing engine, download, player and notification issues |
+| [BUILD.md](docs/guides/BUILD.md) | Building from source, Slint dependencies, packaging, CI |
+| [WINDOWS.md](docs/guides/WINDOWS.md) | Windows artifacts, data locations, engines, shortcuts |
+| [ANDROID.md](docs/guides/ANDROID.md) | Android scaffold, capabilities and limitations |
+| [ARCHITECTURE.md](docs/guides/ARCHITECTURE.md) | Crates, module map, data flow, storage |
+| [FEATURES.md](docs/guides/FEATURES.md) | Complete feature matrix |
+| [TROUBLESHOOTING.md](docs/guides/TROUBLESHOOTING.md) | Fixing engine, download, player and notification issues |
 | [SECURITY.md](SECURITY.md) | Subprocess safety, dependency integrity, privacy, supported versions |
-| [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) | Third-party components and licenses |
+| [THIRD_PARTY_LICENSES.md](docs/guides/THIRD_PARTY_LICENSES.md) | Third-party components and licenses |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Ground rules, workflow, reporting bugs |
 | [Showcase website](https://privmitlab.github.io/MediaX/) | Interactive product tour, requirements, credits |
 
@@ -351,4 +351,4 @@ Not affiliated with YouTube or any supported site.
 
 **PrivMITLab** — GitHub: [@PrivMITLab](https://github.com/PrivMITLab) · Repository: [PrivMITLab/MediaX](https://github.com/PrivMITLab/MediaX)
 
-License: MIT for the application code; yt-dlp, FFmpeg and Slint keep their own licenses (see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)).
+License: MIT for the application code; yt-dlp, FFmpeg and Slint keep their own licenses (see [THIRD_PARTY_LICENSES.md](docs/guides/THIRD_PARTY_LICENSES.md)).
