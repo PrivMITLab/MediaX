@@ -1,0 +1,42 @@
+# Lefthook Git hooks for MediaX
+# Install locally (optional for contributors who build locally):
+#   lefthook install
+#
+# For remote-only workflows, skip hooks on a single command with:
+#   LEFTHOOK=0 git commit ...   /   LEFTHOOK=0 git push ...
+
+pre-commit:
+  parallel: true
+  commands:
+    version-ssot:
+      glob: "{VERSION,Cargo.toml,Cargo.lock,README.md,SECURITY.md,release-please-config.json,.release-please-manifest.json,packaging/windows/MediaX.iss,docs/version.js,docs/index.html}"
+      run: python3 scripts/version.py check
+    rustfmt:
+      glob: "*.rs"
+      run: cargo fmt --all -- --check
+    no-secrets:
+      run: |
+        if git diff --cached -U0 | grep -E '^\+.*(github_pat_|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})' >/dev/null; then
+          echo "ERROR: Potential secret/token detected in staged changes."
+          exit 1
+        fi
+
+commit-msg:
+  commands:
+    conventional-commit:
+      run: |
+        msg="$(head -n 1 {1})"
+        if ! echo "$msg" | grep -Eq '^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-zA-Z0-9._-]+\))?!?: .+'; then
+          echo "ERROR: Commit message must follow Conventional Commits (e.g. 'feat: ...', 'fix(ci): ...')."
+          echo "Got: $msg"
+          exit 1
+        fi
+
+pre-push:
+  parallel: false
+  commands:
+    version-ssot:
+      run: python3 scripts/version.py check
+    cargo-clippy-core:
+      glob: "crates/mediax-core/**"
+      run: cargo clippy -p mediax-core --all-targets -- -D warnings

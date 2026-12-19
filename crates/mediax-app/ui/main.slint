@@ -1,0 +1,492 @@
+// MediaX — application shell.
+// Desktop: sidebar navigation. (Android builds use the Gradle app with a
+// bottom navigation shell per ANDROID.md.)
+
+import { Button, ProgressIndicator } from "std-widgets.slint";
+import { Theme, FormatRowData, QueueItemData, PlaylistRowData, DepRowData, LibraryRowData, HistoryRowData, SubtitleRowData, NavButton } from "theme.slint";
+import {
+    PageDashboard, PageNewDownload, PageFormats, PageQueue, PagePlaylist,
+    PageAudio, PageConverter, PageLibrary, PageHistory, PageSettings,
+    PageAdvanced, PageDiagnostics,
+} from "screens.slint";
+
+export { Theme }
+
+export component AppWindow inherits Window {
+    title: "MediaX";
+    icon: @image-url("app_icon.png");
+    // Resizable window: preferred size on first open, hard minimum for
+    // layout sanity. Fixed width/height would block resizing and make the
+    // title-bar maximize button a no-op.
+    preferred-width: 1180px;
+    preferred-height: 760px;
+    min-width: 940px;
+    min-height: 600px;
+    background: Theme.bg;
+
+    // ----- navigation -----------------------------------------------------
+    in-out property <int> current-page: 0;
+
+    // ----- dashboard -------------------------------------------------------
+    in-out property <string> stat-total;
+    in-out property <string> stat-active;
+    in-out property <string> stat-failed;
+    in-out property <string> stat-size;
+    in-out property <string> clipboard-url;
+    in-out property <bool> engines-ready;
+
+    // ----- new download ----------------------------------------------------
+    in-out property <string> meta-title;
+    in-out property <string> meta-channel;
+    in-out property <string> meta-duration;
+    in-out property <string> meta-extractor;
+    in-out property <string> meta-description;
+    in-out property <image> thumbnail;
+    in-out property <bool> has-thumb;
+    in-out property <bool> has-metadata;
+    in-out property <bool> busy;
+    in-out property <[string]> resolutions;
+    in-out property <int> selected-resolution;
+    in-out property <string> new-url-text;
+    in-out property <bool> embed-subs;
+    in-out property <bool> embed-thumb;
+    in-out property <bool> embed-meta;
+    // Optional rename for the next download ("Save as" field).
+    in-out property <string> save-as;
+    // Best-format recommendation + merge container info chips.
+    in-out property <string> best-video-info;
+    in-out property <string> best-audio-info;
+    in-out property <string> merge-info;
+    // Duplicate-download warning (history already has this URL).
+    in-out property <bool> has-dup;
+    in-out property <string> dup-info;
+
+    // ----- format explorer -------------------------------------------------
+    in-out property <[FormatRowData]> video-formats;
+    in-out property <[FormatRowData]> audio-formats;
+    in-out property <[SubtitleRowData]> subtitles;
+    in-out property <string> picked-video-id;
+    in-out property <string> picked-audio-id;
+
+    // ----- queue -----------------------------------------------------------
+    in-out property <[QueueItemData]> queue-items;
+
+    // ----- playlist --------------------------------------------------------
+    in-out property <string> pl-title;
+    in-out property <string> pl-channel;
+    in-out property <int> pl-total;
+    in-out property <bool> has-playlist;
+    in-out property <bool> pl-busy;
+    in-out property <[PlaylistRowData]> pl-entries;
+
+    // ----- audio studio ----------------------------------------------------
+    in-out property <int> audio-codec-index;
+    in-out property <int> audio-bitrate;
+    in-out property <string> audio-source-note;
+
+    // ----- converter -------------------------------------------------------
+    in-out property <string> conv-input;
+    in-out property <string> conv-output;
+    in-out property <string> conv-info;
+    in-out property <bool> conv-running;
+    in-out property <float> conv-progress;
+    in-out property <int> conv-mode-index;
+    in-out property <int> conv-vcodec-index;
+    in-out property <int> conv-acodec-index;
+    in-out property <int> conv-container-index;
+    in-out property <int> conv-height-index;
+    in-out property <int> conv-fps-index;
+    in-out property <int> conv-audio-bitrate;
+    in-out property <bool> conv-remove-audio;
+
+    // ----- library ---------------------------------------------------------
+    in-out property <[LibraryRowData]> library-files;
+    in-out property <string> library-dir;
+
+    // ----- history ---------------------------------------------------------
+    in-out property <[HistoryRowData]> history-rows;
+    in-out property <string> history-filter;
+    in-out property <string> history-search;
+
+    // ----- settings --------------------------------------------------------
+    in-out property <string> download-dir;
+    in-out property <int> max-concurrent;
+    in-out property <int> fragment-concurrency;
+    in-out property <int> auto-retries;
+    in-out property <string> rate-limit;
+    in-out property <string> schedule-time;
+    in-out property <bool> use-archive;
+    in-out property <bool> notifications;
+    in-out property <string> output-template;
+    in-out property <string> subtitle-langs;
+    in-out property <bool> prefer-srt;
+    in-out property <bool> cleanup-temp;
+
+    // ----- advanced --------------------------------------------------------
+    in-out property <string> extractor-args;
+    in-out property <string> custom-args;
+    in-out property <bool> write-desc;
+    in-out property <bool> write-comments;
+    in-out property <int> socket-timeout;
+    in-out property <bool> no-overwrite;
+    in-out property <string> command-preview;
+
+    // ----- diagnostics -----------------------------------------------------
+    in-out property <[DepRowData]> dep-rows;
+    in-out property <string> diag-platform;
+    in-out property <string> diag-version;
+    in-out property <string> diag-data-dir;
+    in-out property <string> diag-log-dir;
+    in-out property <string> diag-player;
+    in-out property <bool> deps-busy;
+    in-out property <string> setup-status;
+
+    // ----- toast -----------------------------------------------------------
+    in-out property <string> toast-message;
+    in-out property <bool> toast-visible;
+
+    // ----- callbacks (implemented in Rust) ---------------------------------
+    callback fetch-metadata(string);
+    callback start-auto-download(int);
+    callback start-manual-merge();
+    callback start-audio-download(int, int);
+    callback watch-video();
+    callback open-in-browser();
+    callback toggle-embed-subs(bool);
+    callback toggle-embed-thumb(bool);
+    callback toggle-embed-meta(bool);
+    callback download-subtitles-only();
+    callback toggle-sub(int);
+    callback fetch-playlist(string);
+    callback toggle-playlist-entry(int);
+    callback select-all-playlist(bool);
+    callback download-selected-playlist();
+    callback download-full-playlist();
+    callback queue-cancel(int);
+    callback queue-pause(int);
+    callback queue-resume(int);
+    callback queue-retry(int);
+    callback queue-clear-finished();
+    callback queue-open-output(int);
+    callback pick-conv-input();
+    callback pick-conv-output();
+    callback run-conversion();
+    callback cancel-conversion();
+    callback refresh-library();
+    callback open-library-file(int);
+    callback refresh-history(string, string);
+    callback open-history-location(int);
+    callback copy-history-url(int);
+    callback re-download-history(int);
+    callback delete-history-entry(int);
+    callback clear-history-all();
+    callback save-settings();
+    callback choose-download-dir();
+    callback apply-theme(bool);
+    callback preview-command();
+    callback check-dependencies();
+    callback update-engines();
+    callback open-logs();
+    callback open-link(string);
+    callback use-clipboard-url();
+    callback clipboard-check();
+
+    // Keyboard shortcuts (desktop): Ctrl+1..9, Ctrl+0 switch pages, Ctrl+B theme.
+    FocusScope {
+        key-pressed(event) => {
+            if event.modifiers.control && event.text == "1" { current-page = 0; accept }
+            else if event.modifiers.control && event.text == "2" { current-page = 1; accept }
+            else if event.modifiers.control && event.text == "3" { current-page = 2; accept }
+            else if event.modifiers.control && event.text == "4" { current-page = 3; accept }
+            else if event.modifiers.control && event.text == "5" { current-page = 4; accept }
+            else if event.modifiers.control && event.text == "6" { current-page = 5; accept }
+            else if event.modifiers.control && event.text == "7" { current-page = 6; accept }
+            else if event.modifiers.control && event.text == "8" { current-page = 7; accept }
+            else if event.modifiers.control && event.text == "9" { current-page = 8; accept }
+            else if event.modifiers.control && event.text == "0" { current-page = 9; accept }
+            else if event.modifiers.control && event.text == "b" { Theme.dark = !Theme.dark; accept }
+            else { reject }
+        }
+    }
+
+    HorizontalLayout {
+        // ---------------- sidebar ----------------
+        Rectangle {
+            width: 218px;
+            background: Theme.surface;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 4px;
+                Text {
+                    text: "MediaX";
+                    font-size: 16px;
+                    font-weight: 800;
+                    color: Theme.accent;
+                }
+                Rectangle { height: 8px; background: transparent; }
+                NavButton { label: "Dashboard"; active: current-page == 0; clicked => { current-page = 0; } }
+                NavButton { label: "New Download"; active: current-page == 1; clicked => { current-page = 1; } }
+                NavButton { label: "Format Explorer"; active: current-page == 2; clicked => { current-page = 2; } }
+                NavButton { label: "Download Queue"; active: current-page == 3; clicked => { current-page = 3; } }
+                NavButton { label: "Playlists"; active: current-page == 4; clicked => { current-page = 4; } }
+                NavButton { label: "Audio Studio"; active: current-page == 5; clicked => { current-page = 5; } }
+                NavButton { label: "FFmpeg Converter"; active: current-page == 6; clicked => { current-page = 6; } }
+                NavButton { label: "Media Library"; active: current-page == 7; clicked => { current-page = 7; } }
+                NavButton { label: "History"; active: current-page == 8; clicked => { current-page = 8; } }
+                NavButton { label: "Settings"; active: current-page == 9; clicked => { current-page = 9; } }
+                NavButton { label: "Advanced"; active: current-page == 10; clicked => { current-page = 10; } }
+                NavButton { label: "Diagnostics"; active: current-page == 11; clicked => { current-page = 11; } }
+                Rectangle { vertical-stretch: 1; background: transparent; }
+                Text {
+                    text: "powered by yt-dlp + FFmpeg";
+                    font-size: 10px;
+                    color: Theme.text-dim;
+                }
+            }
+        }
+
+        // ---------------- content ----------------
+        Rectangle {
+            VerticalLayout {
+                padding: 18px;
+                padding-right: 22px;
+                padding-left: 22px;
+                spacing: 0px;
+                Rectangle {
+                    background: transparent;
+                    vertical-stretch: 1;
+                    if current-page == 0 : PageDashboard {
+                        stat-total: stat-total;
+                        stat-active: stat-active;
+                        stat-failed: stat-failed;
+                        stat-size: stat-size;
+                        clipboard-url: clipboard-url;
+                        engines-ready: engines-ready;
+                        open-new-download => { current-page = 1; }
+                        open-queue => { current-page = 3; }
+                        open-diagnostics => { current-page = 11; }
+                        use-clipboard => { use-clipboard-url(); }
+                    }
+                    // Tall static pages get their own vertical scroll so no
+                    // section is ever clipped on small windows.
+                    if current-page == 1 : Flickable {
+                        PageNewDownload {
+                            meta-title: meta-title;
+                            meta-channel: meta-channel;
+                            meta-duration: meta-duration;
+                            meta-extractor: meta-extractor;
+                            meta-description: meta-description;
+                            thumbnail: thumbnail;
+                            has-thumb: has-thumb;
+                            has-metadata: has-metadata;
+                            busy: busy;
+                            resolutions: resolutions;
+                            url-text <=> new-url-text;
+                            clipboard-url: clipboard-url;
+                            selected-resolution <=> selected-resolution;
+                            embed-subs <=> embed-subs;
+                            embed-thumb <=> embed-thumb;
+                            embed-meta <=> embed-meta;
+                            best-video-info: best-video-info;
+                            best-audio-info: best-audio-info;
+                            merge-info: merge-info;
+                            has-dup: has-dup;
+                            dup-info: dup-info;
+                            save-as <=> save-as;
+                            fetch-metadata(url) => { fetch-metadata(url); }
+                            start-download(idx) => { start-auto-download(idx); }
+                            watch-video() => { watch-video(); }
+                            open-in-browser() => { open-in-browser(); }
+                            toggle-embed-subs(v) => { toggle-embed-subs(v); }
+                            toggle-embed-thumb(v) => { toggle-embed-thumb(v); }
+                            toggle-embed-meta(v) => { toggle-embed-meta(v); }
+                        }
+                    }
+                    if current-page == 2 : Flickable {
+                        PageFormats {
+                            has-metadata: has-metadata;
+                            video-formats: video-formats;
+                            audio-formats: audio-formats;
+                            subtitles: subtitles;
+                            picked-video-id <=> picked-video-id;
+                            picked-audio-id <=> picked-audio-id;
+                            use-video-format(id) => { picked-video-id = id; }
+                            use-audio-format(id) => { picked-audio-id = id; }
+                            toggle-sub(i) => { toggle-sub(i); }
+                            download-subtitles-only => { download-subtitles-only(); }
+                            start-manual-merge => { start-manual-merge(); }
+                        }
+                    }
+                    if current-page == 3 : PageQueue {
+                        queue-items: queue-items;
+                        cancel-download(id) => { queue-cancel(id); }
+                        pause-download(id) => { queue-pause(id); }
+                        resume-download(id) => { queue-resume(id); }
+                        retry-download(id) => { queue-retry(id); }
+                        clear-finished => { queue-clear-finished(); }
+                        open-output(id) => { queue-open-output(id); }
+                    }
+                    if current-page == 4 : PagePlaylist {
+                        pl-title: pl-title;
+                        pl-channel: pl-channel;
+                        pl-total: pl-total;
+                        has-playlist: has-playlist;
+                        busy: pl-busy;
+                        entries: pl-entries;
+                        fetch-playlist(url) => { fetch-playlist(url); }
+                        toggle-entry(i) => { toggle-playlist-entry(i); }
+                        select-all-entries(all) => { select-all-playlist(all); }
+                        download-selected => { download-selected-playlist(); }
+                        download-full => { download-full-playlist(); }
+                    }
+                    if current-page == 5 : Flickable {
+                        PageAudio {
+                            has-metadata: has-metadata;
+                            audio-formats: audio-formats;
+                            codec-index <=> audio-codec-index;
+                            bitrate <=> audio-bitrate;
+                            source-note: audio-source-note;
+                            start-audio(codec, br) => { start-audio-download(codec, br); }
+                            set-codec-index(v) => { }
+                            set-bitrate(v) => { }
+                        }
+                    }
+                    if current-page == 6 : PageConverter {
+                        conv-input: conv-input;
+                        conv-info: conv-info;
+                        conv-running: conv-running;
+                        conv-progress: conv-progress;
+                        conv-output: conv-output;
+                        vcodec-index <=> conv-vcodec-index;
+                        acodec-index <=> conv-acodec-index;
+                        quality-index <=> conv-container-index;
+                        target-height <=> conv-height-index;
+                        target-fps <=> conv-fps-index;
+                        audio-bitrate <=> conv-audio-bitrate;
+                        remove-audio <=> conv-remove-audio;
+                        remux-only <=> conv-mode-index;
+                        pick-input => { pick-conv-input(); }
+                        pick-output => { pick-conv-output(); }
+                        run-conversion => { run-conversion(); }
+                        cancel-conversion => { cancel-conversion(); }
+                    }
+                    if current-page == 7 : PageLibrary {
+                        files: library-files;
+                        library-dir: library-dir;
+                        refresh => { refresh-library(); }
+                        open-file(i) => { open-library-file(i); }
+                    }
+                    if current-page == 8 : PageHistory {
+                        rows: history-rows;
+                        filter-kind: history-filter;
+                        search-text <=> history-search;
+                        refresh(q, kind) => { refresh-history(q, kind); }
+                        set-filter(kind) => { history-filter = kind; }
+                        open-location(id) => { open-history-location(id); }
+                        copy-url(id) => { copy-history-url(id); }
+                        re-download(id) => { re-download-history(id); }
+                        delete-entry(id) => { delete-history-entry(id); }
+                        clear-history => { clear-history-all(); }
+                    }
+                    if current-page == 9 : PageSettings {
+                        download-dir: download-dir;
+                        max-concurrent <=> max-concurrent;
+                        fragment-concurrency <=> fragment-concurrency;
+                        auto-retries <=> auto-retries;
+                        rate-limit <=> rate-limit;
+                        schedule-time <=> schedule-time;
+                        use-archive <=> use-archive;
+                        dark-theme <=> Theme.dark;
+                        notifications <=> notifications;
+                        output-template <=> output-template;
+                        subtitle-langs <=> subtitle-langs;
+                        prefer-srt <=> prefer-srt;
+                        cleanup-temp <=> cleanup-temp;
+                        save-settings => { save-settings(); }
+                        choose-dir => { choose-download-dir(); }
+                        toggle-theme(v) => { apply-theme(v); }
+                    }
+                    if current-page == 10 : PageAdvanced {
+                        extractor-args <=> extractor-args;
+                        custom-args <=> custom-args;
+                        write-desc <=> write-desc;
+                        write-comments <=> write-comments;
+                        socket-timeout <=> socket-timeout;
+                        no-overwrite <=> no-overwrite;
+                        command-preview: command-preview;
+                        preview-command => { preview-command(); }
+                    }
+                    if current-page == 11 : PageDiagnostics {
+                        deps: dep-rows;
+                        diag-platform: diag-platform;
+                        diag-version: diag-version;
+                        diag-data-dir: diag-data-dir;
+                        diag-log-dir: diag-log-dir;
+                        diag-player: diag-player;
+                        deps-busy: deps-busy;
+                        check-dependencies => { check-dependencies(); }
+                        update-engines => { update-engines(); }
+                        open-logs => { open-logs(); }
+                        open-link(url) => { open-link(url); }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---------------- setup progress banner ----------------
+    if setup-status != "" : Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 40px;
+        width: max(setup-text.preferred-width + 44px, 320px);
+        height: setup-text.preferred-height + 30px;
+        border-radius: 12px;
+        background: Theme.accent-dim;
+        border-width: 1px;
+        border-color: Theme.accent;
+        opacity: 0.97;
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            setup-text := Text {
+                text: setup-status;
+                font-size: 12px;
+                font-weight: 500;
+                color: Theme.text;
+                horizontal-alignment: center;
+            }
+            // Indeterminate activity bar
+            ProgressIndicator {
+                height: 4px;
+                indeterminate: true;
+            }
+        }
+    }
+
+    // ---------------- toast overlay ----------------
+    Rectangle {
+        x: parent.width - self.width - 24px;
+        y: parent.height - self.height - 24px;
+        width: toast-text.preferred-width + 40px;
+        height: toast-text.preferred-height + 28px;
+        border-radius: 10px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.accent;
+        opacity: toast-visible ? 1.0 : 0.0;
+        animate opacity { duration: 200ms; }
+
+        toast-text := Text {
+            x: 20px;
+            vertical-alignment: center;
+            text: toast-message;
+            font-size: 12px;
+            color: Theme.text;
+        }
+
+        TouchArea {
+            clicked => { toast-visible = false; }
+        }
+    }
+}

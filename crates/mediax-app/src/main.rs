@@ -1,0 +1,2250 @@
+//! MediaX — desktop application entry point.
+//!
+//! Owns the Slint UI and drives `mediax-core` (yt-dlp / FFmpeg engines,
+//! queue, SQLite persistence) from a Tokio runtime. The UI thread is never
+//! blocked: all engine work runs in Tokio tasks and hops back to the UI
+//! thread with `slint::invoke_from_event_loop`.
+
+// Hide the console window for release builds on Windows: the app is a GUI
+// application and launching it must not spawn a terminal alongside the UI.
+#![cfg_attr(
+    all(not(debug_assertions), target_os = "windows"),
+    windows_subsystem = "windows"
+)]
+
+use mediax_core::core::downloader::{run_download, DownloadOutcome};
+use mediax_core::core::format_selector as fs;
+use mediax_core::core::metadata::{looks_like_playlist, validate_url};
+use mediax_core::core::playlist::{dedupe_entries, PlaylistPlan};
+use mediax_core::core::queue::{DownloadQueue, Priority};
+use mediax_core::core::scheduler;
+use mediax_core::engines::ffmpeg::{
+    Container, ConversionJob, FfAudioCodec, Ffmpeg, QualityPreset, VideoCodec,
+};
+use mediax_core::engines::ffprobe;
+use mediax_core::engines::ytdlp::YtDlp;
+use mediax_core::models::{
+    AppSettings, AudioCodec, DownloadKind, DownloadRequest, DownloadState, PlaylistInfo, VideoInfo,
+};
+use mediax_core::services::diagnostics;
+use mediax_core::services::update as dep_update;
+use mediax_core::storage::database::{Database, HistoryOrder};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use tokio::io::BufReader;
+
+slint::include_modules!();
+
+mod notifier;
+mod player;
+
+const APP_VERSION: &str = env!("MEDIAX_VERSION");
+
+// ---------------------------------------------------------------------------
+// Shared application state (Send + Sync; the UI handle is stored as Weak)
+// ---------------------------------------------------------------------------
+
+struct Ctx {
+    ui: Weak<AppWindow>,
+    rt: tokio::runtime::Handle,
+    db: Arc<Mutex<Database>>,
+    settings: Arc<Mutex<AppSettings>>,
+    queue: Arc<Mutex<DownloadQueue>>,
+    cancels: Arc<Mutex<HashMap<u64, Arc<tokio::sync::Notify>>>>,
+    ytdlp: Arc<Mutex<Option<YtDlp>>>,
+    ffmpeg: Arc<Mutex<Option<Ffmpeg>>>,
+    metadata: Arc<Mutex<Option<VideoInfo>>>,
+    playlist: Arc<Mutex<Option<PlaylistInfo>>>,
+    playlist_entries: Arc<Mutex<Vec<mediax_core::models::PlaylistEntry>>>,
+    playlist_plan: Arc<Mutex<PlaylistPlan>>,
+    subs_selected: Arc<Mutex<std::collections::HashSet<String>>>,
+    conv_cancel: Arc<tokio::sync::Notify>,
+    data_dir: PathBuf,
+    thumb_dir: PathBuf,
+}
+
+impl Ctx {
+    fn engine_dirs(&self) -> Vec<PathBuf> {
+        vec![self.data_dir.join("bin")]
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Model synchronization helpers — call on the UI thread only
+// ---------------------------------------------------------------------------
+
+fn toast(ui: &AppWindow, msg: &str) {
+    ui.set_toast_message(msg.to_string().into());
+    ui.set_toast_visible(true);
+}
+
+fn display_title_of(req: &DownloadRequest) -> String {
+    if req.display_title.is_empty() {
+        req.url.clone()
+    } else {
+        req.display_title.clone()
+    }
+}
+
+/// Play a media file directly: prefer VLC when installed (better codec
+/// support, instant open), otherwise the system default player.
+fn play_file(path: &str) {
+    if let Some(vlc) = mediax_core::platform::find_vlc() {
+        match std::process::Command::new(vlc).arg(path).spawn() {
+            Ok(_) => return,
+            Err(_) => { /* fall through to the default handler */ }
+        }
+    }
+    let _ = open::that(path);
+}
+
+/// Strip filesystem-invalid characters for a user-provided output name.
+fn sanitize_filename(name: &str) -> String {
+    name.chars()
+        .map(|c| match c {
+            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '-',
+            _ => c,
+        })
+        .collect::<String>()
+        .trim()
+        .to_string()
+}
+
+fn sync_queue_model(ui: &AppWindow, ctx: &Ctx) {
+    let items: Vec<QueueItemData> = ctx
+        .queue
+        .lock()
+        .unwrap()
+        .items()
+        .map(|it| {
+            let state = it.state;
+            QueueItemData {
+                id: it.id as i32,
+                title: display_title_of(&it.request).into(),
+                state: state.label().into(),
+                percent: it.progress.percent as f32,
+                speed: it.progress.speed_label().into(),
+                eta: it.progress.eta_label().into(),
+                size: it.progress.size_label().into(),
+                error: it.error.clone().unwrap_or_default().into(),
+                can_pause: matches!(
+                    state,
+                    DownloadState::Downloading | DownloadState::Extracting
+                ),
+                can_resume: state == DownloadState::Paused,
+                can_cancel: !state.is_terminal() && state != DownloadState::Paused,
+                can_retry: state == DownloadState::Failed,
+            }
+        })
+        .collect();
+    ui.set_queue_items(ModelRc::new(VecModel::from(items)));
+    refresh_stats(ui, ctx);
+}
+
+fn refresh_stats(ui: &AppWindow, ctx: &Ctx) {
+    let (active, failed) = {
+        let q = ctx.queue.lock().unwrap();
+        (q.active_count(), q.failed_ids().len())
+    };
+    let history = ctx
+        .db
+        .lock()
+        .unwrap()
+        .list_history("", None, HistoryOrder::DateDesc, 10_000)
+        .unwrap_or_default();
+    let total = history.iter().filter(|h| h.status == "completed").count();
+    let size: u64 = history.iter().map(|h| h.size_bytes).sum();
+    ui.set_stat_active(format!("{}", active).into());
+    ui.set_stat_failed(format!("{}", failed).into());
+    ui.set_stat_total(format!("{}", total).into());
+    ui.set_stat_size(mediax_core::models::video::human_size(size).into());
+}
+
+fn sync_history_model(ui: &AppWindow, ctx: &Ctx) {
+    let query = ui.get_history_search().to_string();
+    let kind = ui.get_history_filter().to_string();
+    let kind_opt = if kind.is_empty() {
+        None
+    } else {
+        Some(kind.as_str())
+    };
+    let dl_dir = ctx.settings.lock().unwrap().download_dir.clone();
+    let rows: Vec<HistoryRowData> = ctx
+        .db
+        .lock()
+        .unwrap()
+        .list_history(&query, kind_opt, HistoryOrder::DateDesc, 500)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|h| {
+            // A resolved file (recorded path, or same name in the download
+            // folder) counts as present — repairs old "file moved" rows.
+            let file_missing = mediax_core::core::history::resolve_file(&h, &dl_dir).is_none();
+            HistoryRowData {
+                id: h.id as i32,
+                title: h.title.into(),
+                kind: h.kind.into(),
+                size: mediax_core::models::video::human_size(h.size_bytes).into(),
+                date: mediax_core::core::history::friendly_date(&h.downloaded_at).into(),
+                url: h.url.into(),
+                file_missing,
+            }
+        })
+        .collect();
+    ui.set_history_rows(ModelRc::new(VecModel::from(rows)));
+}
+
+fn sync_library_model(ui: &AppWindow, ctx: &Ctx) {
+    let dir = {
+        let s = ctx.settings.lock().unwrap();
+        if s.download_dir.is_empty() {
+            mediax_core::platform::default_download_dir()
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_default()
+        } else {
+            s.download_dir.clone()
+        }
+    };
+    ui.set_library_dir(dir.clone().into());
+    const EXTS: [&str; 12] = [
+        "mp4", "mkv", "webm", "mp3", "m4a", "aac", "wav", "flac", "opus", "ogg", "mov", "avi",
+    ];
+    let mut rows: Vec<LibraryRowData> = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for e in entries.flatten() {
+            let p = e.path();
+            if !p.is_file() {
+                continue;
+            }
+            let ext = p
+                .extension()
+                .map(|x| x.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            if !EXTS.contains(&ext.as_str()) {
+                continue;
+            }
+            let size = e.metadata().map(|m| m.len()).unwrap_or(0);
+            rows.push(LibraryRowData {
+                path: p.to_string_lossy().to_string().into(),
+                name: p
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default()
+                    .into(),
+                size: mediax_core::models::video::human_size(size).into(),
+                ext: ext.into(),
+            });
+        }
+    }
+    rows.sort_by_key(|r| r.name.to_string());
+    ui.set_library_files(ModelRc::new(VecModel::from(rows)));
+}
+
+fn sync_playlist_model(ui: &AppWindow, ctx: &Ctx) {
+    let entries = ctx.playlist_entries.lock().unwrap();
+    let plan = ctx.playlist_plan.lock().unwrap();
+    let rows: Vec<PlaylistRowData> = entries
+        .iter()
+        .enumerate()
+        .map(|(i, e)| PlaylistRowData {
+            position: (i + 1) as i32,
+            title: e.title.clone().into(),
+            duration: e
+                .duration
+                .map(|d| mediax_core::models::video::format_duration(d as u64))
+                .unwrap_or_else(|| "--:--".into())
+                .into(),
+            selected: plan.selected.contains(&(i + 1)),
+        })
+        .collect();
+    ui.set_pl_entries(ModelRc::new(VecModel::from(rows)));
+    ui.set_pl_total(plan.total as i32);
+}
+
+fn sync_formats(ui: &AppWindow, ctx: &Ctx) {
+    let meta = ctx.metadata.lock().unwrap();
+    let Some(info) = meta.as_ref() else { return };
+
+    ui.set_meta_title(info.title.clone().into());
+    ui.set_meta_channel(info.channel_label().into());
+    ui.set_meta_duration(info.duration_label().into());
+    ui.set_meta_extractor(info.extractor_key.clone().unwrap_or_default().into());
+    ui.set_meta_description(
+        info.description
+            .clone()
+            .unwrap_or_default()
+            .chars()
+            .take(300)
+            .collect::<String>()
+            .into(),
+    );
+
+    // Identify the best video + audio rows so the UI can badge them.
+    let best_v_id = info
+        .video_formats()
+        .iter()
+        .max_by_key(|f| f.height.unwrap_or(0))
+        .map(|f| f.format_id.clone())
+        .unwrap_or_default();
+    let best_a_id = info
+        .audio_formats()
+        .iter()
+        .max_by(|x, y| {
+            x.abr
+                .unwrap_or(0.0)
+                .partial_cmp(&y.abr.unwrap_or(0.0))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .map(|f| f.format_id.clone())
+        .unwrap_or_default();
+
+    let vids: Vec<FormatRowData> = info
+        .video_formats()
+        .into_iter()
+        .take(60)
+        .map(|f| FormatRowData {
+            format_id: f.format_id.clone().into(),
+            label: f.quality_label().into(),
+            ext: f.ext.clone().into(),
+            vcodec: f.vcodec.clone().unwrap_or_default().into(),
+            acodec: f.acodec.clone().unwrap_or_default().into(),
+            fps: f
+                .fps
+                .map(|v| format!("{:.0}", v))
+                .unwrap_or_default()
+                .into(),
+            size: f.size_label().into(),
+            note: {
+                let mut parts: Vec<String> = Vec::new();
+                if f.format_id == best_v_id {
+                    parts.push("★ BEST".to_string());
+                }
+                if let Some(d) = f.dynamic_range.as_deref() {
+                    if d != "SDR" {
+                        parts.push(format!("HDR: {}", d));
+                    }
+                }
+                parts.join(" · ")
+            }
+            .into(),
+        })
+        .collect();
+    let auds: Vec<FormatRowData> = info
+        .audio_formats()
+        .into_iter()
+        .take(40)
+        .map(|f| FormatRowData {
+            format_id: f.format_id.clone().into(),
+            label: f.quality_label().into(),
+            ext: f.ext.clone().into(),
+            vcodec: String::new().into(),
+            acodec: f.acodec.clone().unwrap_or_default().into(),
+            fps: String::new().into(),
+            size: f.size_label().into(),
+            note: if f.format_id == best_a_id {
+                "★ BEST".to_string()
+            } else {
+                String::new()
+            }
+            .into(),
+        })
+        .collect();
+
+    let selected = ctx.subs_selected.lock().unwrap().clone();
+    let mut seen = std::collections::HashSet::new();
+    let subs: Vec<SubtitleRowData> = info
+        .subtitle_tracks()
+        .into_iter()
+        .filter(|t| seen.insert((t.language.clone(), t.automatic)))
+        .map(|t| SubtitleRowData {
+            language: t.language.clone().into(),
+            ext: t.ext.into(),
+            kind: if t.automatic {
+                "auto".into()
+            } else {
+                "manual".into()
+            },
+            selected: selected.contains(&t.language),
+        })
+        .collect();
+
+    let mut res: Vec<SharedString> = vec!["Best available".into()];
+    for h in fs::available_resolutions(info) {
+        res.push(fs::resolution_label(h).into());
+    }
+    ui.set_resolutions(ModelRc::new(VecModel::from(res)));
+    ui.set_video_formats(ModelRc::new(VecModel::from(vids)));
+    ui.set_audio_formats(ModelRc::new(VecModel::from(auds)));
+    ui.set_subtitles(ModelRc::new(VecModel::from(subs)));
+    ui.set_has_metadata(true);
+    ui.set_audio_source_note(
+        "The best source audio stream is used. Lossy targets (MP3/M4A/AAC) require FFmpeg re-encoding; WAV/FLAC keep full quality."
+            .into(),
+    );
+
+    // Best-quality recommendation + final merge container info, shown as
+    // highlight chips on the New Download page and Format Explorer.
+    let best_v = info
+        .video_formats()
+        .iter()
+        .max_by_key(|f| f.height.unwrap_or(0))
+        .cloned();
+    let best_a = info
+        .audio_formats()
+        .iter()
+        .max_by(|x, y| {
+            x.abr
+                .unwrap_or(0.0)
+                .partial_cmp(&y.abr.unwrap_or(0.0))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .cloned();
+    let best_video_text = match &best_v {
+        Some(f) => format!(
+            "BEST video: {} {} · {} · {}",
+            f.quality_label(),
+            f.ext,
+            f.fps.map(|v| format!("{:.0} fps", v)).unwrap_or_default(),
+            f.size_label()
+        ),
+        None => "BEST video: —".into(),
+    };
+    let best_audio_text = match &best_a {
+        Some(f) => format!(
+            "BEST audio: {} {} · {}",
+            f.quality_label(),
+            f.ext,
+            f.size_label()
+        ),
+        None => "BEST audio: —".into(),
+    };
+    ui.set_best_video_info(best_video_text.into());
+    ui.set_best_audio_info(best_audio_text.into());
+    ui.set_merge_info(match &best_v {
+        Some(f) if f.ext == "webm" => {
+            "Merge target: WebM (VP9/AV1 + Opus) — best quality; choose an MP4 format for maximum device compatibility."
+                .into()
+        }
+        Some(f) if f.ext == "mp4" => {
+            "Merge target: MP4 (H.264) — plays everywhere: phones, TVs, players."
+                .into()
+        }
+        _ => "Merge target: final container follows the selected video format.".into(),
+    });
+
+    // Duplicate-download warning from history.
+    let url = info.webpage_url.clone().unwrap_or_else(|| info.id.clone());
+    let dup = ctx.db.lock().unwrap().find_duplicate(&url).ok().flatten();
+    match dup {
+        Some(d) => {
+            ui.set_has_dup(true);
+            ui.set_dup_info(
+                format!(
+                    "Already downloaded {} — {} ({}). Downloading again creates a second copy.",
+                    mediax_core::core::history::friendly_date(&d.downloaded_at),
+                    d.kind,
+                    mediax_core::models::video::human_size(d.size_bytes)
+                )
+                .into(),
+            );
+        }
+        None => {
+            ui.set_has_dup(false);
+            ui.set_dup_info("".into());
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Request construction
+// ---------------------------------------------------------------------------
+
+fn base_request(ctx: &Ctx, url: &str, title: &str) -> DownloadRequest {
+    let s = ctx.settings.lock().unwrap().clone();
+    let mut req = DownloadRequest {
+        url: url.to_string(),
+        display_title: title.to_string(),
+        // Prefix the user template with the download directory, otherwise
+        // yt-dlp writes into the process working directory (the install
+        // folder) and the library/history can never find the file again.
+        // An absolute template is used as-is.
+        output_template: if Path::new(&s.output_template).is_absolute() {
+            s.output_template.clone()
+        } else {
+            format!("{}/{}", s.download_dir, s.output_template)
+        },
+        ..Default::default()
+    };
+    req.rate_limit = if s.rate_limit.is_empty() {
+        None
+    } else {
+        Some(s.rate_limit.clone())
+    };
+    req.concurrent_fragments = Some(s.fragment_concurrency);
+    req.retries = Some(s.auto_retries);
+    req.fragment_retries = Some(s.auto_retries);
+    req.socket_timeout = Some(30);
+    if s.use_download_archive {
+        req.extra_args.push("--download-archive".into());
+        req.extra_args
+            .push(ctx.data_dir.join("archive").to_string_lossy().to_string());
+    }
+    if !s.schedule_time.is_empty() {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        if let Ok(ts) = scheduler::scheduled_time_to_unix_ms(&s.schedule_time, now) {
+            req.extra_args.push(scheduler::start_after_marker(ts));
+        }
+    }
+    req
+}
+
+fn push_request(ctx: &Ctx, req: DownloadRequest, priority: Priority, msg: &str) {
+    let dup = ctx
+        .db
+        .lock()
+        .unwrap()
+        .find_duplicate(&req.url)
+        .ok()
+        .flatten();
+    let completed_before = dup.map(|d| d.status == "completed").unwrap_or(false);
+    let msg = msg.to_string();
+    ctx.queue.lock().unwrap().push(req, priority);
+    ui_set(ctx.ui.clone(), move |ui| {
+        let ctx = ui_ctx(ui);
+        sync_queue_model(ui, &ctx);
+        if completed_before {
+            toast(
+                ui,
+                &format!("{} — note: this URL is already in your history.", msg),
+            );
+        } else {
+            toast(ui, &msg);
+        }
+    });
+}
+
+/// The Ctx is stored as a thread-local clone map keyed by nothing: the
+/// simplest safe pattern is one global Arc<Ctx> set once in main.
+static APP_CTX: Mutex<Option<Arc<Ctx>>> = Mutex::new(None);
+
+fn ui_ctx(_ui: &AppWindow) -> Arc<Ctx> {
+    APP_CTX.lock().unwrap().as_ref().expect("app ctx").clone()
+}
+
+fn ui_set<F>(ui: Weak<AppWindow>, f: F)
+where
+    F: FnOnce(&AppWindow) + Send + 'static,
+{
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(ui) = ui.upgrade() {
+            f(&ui);
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------
+// main
+// ---------------------------------------------------------------------------
+
+fn main() {
+    let data_dir = mediax_core::platform::ensure_app_dirs()
+        .map(|(d, _, _)| d)
+        .unwrap_or_else(|_| std::env::temp_dir().join("MediaX"));
+
+    // File + stdout logging.
+    let logs = data_dir.join("logs");
+    let file_appender = tracing_appender::rolling::daily(&logs, "app.log");
+    let (writer, guard) = tracing_appender::non_blocking(file_appender);
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+        )
+        .with_writer(writer)
+        .with_ansi(false)
+        .init();
+    std::mem::forget(guard);
+
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(4)
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+
+    let db = Arc::new(Mutex::new(
+        Database::open(&data_dir.join("mediax.sqlite")).expect("open database"),
+    ));
+    let mut settings = mediax_core::core::settings::load(&db.lock().unwrap());
+    if settings.download_dir.is_empty() {
+        settings.download_dir = mediax_core::platform::default_download_dir()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_default();
+    }
+    if settings.cleanup_temp {
+        let removed = mediax_core::storage::filesystem::cleanup_temp_files(&PathBuf::from(
+            &settings.download_dir,
+        ));
+        tracing::info!(removed, "startup temp cleanup");
+    }
+
+    let ui = AppWindow::new().expect("build UI");
+    ui.global::<Theme>().set_dark(settings.dark_theme);
+    ui.set_diag_platform(std::env::consts::OS.into());
+    ui.set_diag_version(APP_VERSION.into());
+    ui.set_diag_data_dir(data_dir.to_string_lossy().to_string().into());
+    ui.set_diag_log_dir(logs.to_string_lossy().to_string().into());
+    // Preferred playback backend shown in Diagnostics.
+    ui.set_diag_player(
+        match mediax_core::platform::find_vlc() {
+            Some(vlc) => format!("VLC ({})", vlc.display()),
+            None => "system default player".to_string(),
+        }
+        .into(),
+    );
+
+    let ctx = Arc::new(Ctx {
+        ui: ui.as_weak(),
+        rt: rt.handle().clone(),
+        db,
+        settings: Arc::new(Mutex::new(settings.clone())),
+        queue: Arc::new(Mutex::new(DownloadQueue::new(
+            settings.max_concurrent as usize,
+        ))),
+        cancels: Arc::new(Mutex::new(HashMap::new())),
+        ytdlp: Arc::new(Mutex::new(None)),
+        ffmpeg: Arc::new(Mutex::new(None)),
+        metadata: Arc::new(Mutex::new(None)),
+        playlist: Arc::new(Mutex::new(None)),
+        playlist_entries: Arc::new(Mutex::new(Vec::new())),
+        playlist_plan: Arc::new(Mutex::new(PlaylistPlan::default())),
+        subs_selected: Arc::new(Mutex::new(std::collections::HashSet::new())),
+        conv_cancel: Arc::new(tokio::sync::Notify::new()),
+        thumb_dir: data_dir.join("thumbs"),
+        data_dir,
+    });
+    *APP_CTX.lock().unwrap() = Some(ctx.clone());
+
+    wire_callbacks(&ui, &ctx);
+
+    // Initial UI data from settings.
+    apply_settings_to_ui(&ui, &settings);
+    sync_queue_model(&ui, &ctx);
+    sync_history_model(&ui, &ctx);
+    sync_library_model(&ui, &ctx);
+    refresh_stats(&ui, &ctx);
+    trigger_dep_check(&ctx, true);
+
+    // Background pollers.
+    clipboard_poller(ctx.clone());
+    toast_timer(ui.as_weak());
+    start_queue_runner(&ctx);
+
+    ui.run().expect("Slint event loop");
+}
+
+fn apply_settings_to_ui(ui: &AppWindow, s: &AppSettings) {
+    ui.set_download_dir(s.download_dir.clone().into());
+    ui.set_max_concurrent(s.max_concurrent as i32);
+    ui.set_fragment_concurrency(s.fragment_concurrency as i32);
+    ui.set_auto_retries(s.auto_retries as i32);
+    ui.set_rate_limit(s.rate_limit.clone().into());
+    ui.set_schedule_time(s.schedule_time.clone().into());
+    ui.set_use_archive(s.use_download_archive);
+    ui.set_notifications(s.notifications);
+    ui.set_output_template(s.output_template.clone().into());
+    ui.set_subtitle_langs(s.subtitle_languages.clone().into());
+    ui.set_prefer_srt(s.prefer_srt);
+    ui.set_cleanup_temp(s.cleanup_temp);
+    ui.set_socket_timeout(30);
+}
+
+fn toast_timer(ui: Weak<AppWindow>) {
+    let weak = ui.clone();
+    let t = slint::Timer::default();
+    t.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(300),
+        move || {
+            if let Some(u) = weak.upgrade() {
+                if u.get_toast_visible() && !u.get_toast_message().is_empty() {
+                    // Hide after ~4s by stamping visibility false when the
+                    // message has been shown long enough (simplified tick).
+                    TOAST_TICKS.fetch_add(1, Ordering::SeqCst);
+                    if TOAST_TICKS.load(Ordering::SeqCst) > 13 {
+                        u.set_toast_visible(false);
+                        TOAST_TICKS.store(0, Ordering::SeqCst);
+                    }
+                }
+            }
+        },
+    );
+    std::mem::forget(t);
+}
+
+use std::sync::atomic::{AtomicU32, Ordering};
+static TOAST_TICKS: AtomicU32 = AtomicU32::new(0);
+
+fn clipboard_poller(ctx: Arc<Ctx>) {
+    std::thread::spawn(move || {
+        let mut last = String::new();
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            #[cfg(feature = "desktop")]
+            {
+                if let Ok(mut cb) = arboard::Clipboard::new() {
+                    if let Ok(text) = cb.get_text() {
+                        let t = text.trim().to_string();
+                        if t != last {
+                            let valid = validate_url(&t).is_ok();
+                            last = t.clone();
+                            ui_set(ctx.ui.clone(), move |ui| {
+                                if valid {
+                                    ui.set_clipboard_url(t.clone().into());
+                                } else {
+                                    ui.set_clipboard_url("".into());
+                                }
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    });
+}
+
+fn trigger_dep_check(ctx: &Arc<Ctx>, auto_setup: bool) {
+    ui_set(ctx.ui.clone(), |ui| ui.set_deps_busy(true));
+    let ctx = ctx.clone();
+    let rt = ctx.rt.clone();
+    rt.spawn(async move {
+        let report = diagnostics::check_dependencies(&ctx.engine_dirs(), APP_VERSION).await;
+        let mut ytdlp = None;
+        let mut ffmpeg = None;
+        for d in &report.dependencies {
+            match (d.name.as_str(), d.available) {
+                ("yt-dlp", true) => {
+                    ytdlp = Some(YtDlp {
+                        binary: PathBuf::from(&d.path),
+                    })
+                }
+                ("ffmpeg", true) => {
+                    ffmpeg = Some(Ffmpeg {
+                        binary: PathBuf::from(&d.path),
+                    })
+                }
+                _ => {}
+            }
+        }
+        *ctx.ytdlp.lock().unwrap() = ytdlp;
+        *ctx.ffmpeg.lock().unwrap() = ffmpeg;
+        let ready = report.dependencies.iter().all(|d| d.available);
+        if !ready && auto_setup {
+            // Missing engines on startup: install them in-app instead of
+            // bouncing the user to Diagnostics.
+            maybe_auto_setup(&ctx);
+        }
+        let rows: Vec<DepRowData> = report
+            .dependencies
+            .iter()
+            .map(|d| DepRowData {
+                name: d.name.clone().into(),
+                available: d.available,
+                version: d.version.clone().into(),
+                path: d.path.clone().into(),
+                message: d.message.clone().into(),
+            })
+            .collect();
+        ui_set(ctx.ui.clone(), move |ui| {
+            ui.set_dep_rows(ModelRc::new(VecModel::from(rows)));
+            ui.set_engines_ready(ready);
+            if !auto_setup {
+                ui.set_deps_busy(false);
+            }
+            if !ready && !auto_setup {
+                toast(
+                    ui,
+                    "Some engines are missing — open Diagnostics to install or repair.",
+                );
+            }
+        });
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Queue runner + workers
+// ---------------------------------------------------------------------------
+
+fn start_queue_runner(ctx: &Arc<Ctx>) {
+    let ctx = ctx.clone();
+    let rt = ctx.rt.clone();
+    rt.spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+            let next = ctx.queue.lock().unwrap().next_ready();
+            if let Some(id) = next {
+                spawn_worker(&ctx, id);
+            }
+        }
+    });
+}
+
+fn spawn_worker(ctx: &Arc<Ctx>, id: u64) {
+    let (request, engine) = {
+        let q = ctx.queue.lock().unwrap();
+        (
+            q.item(id).map(|i| i.request.clone()),
+            ctx.ytdlp.lock().unwrap().clone(),
+        )
+    };
+    let Some(request) = request else { return };
+    let Some(engine) = engine else {
+        ctx.queue
+            .lock()
+            .unwrap()
+            .fail(id, "yt-dlp is not installed — check Diagnostics");
+        ui_set(ctx.ui.clone(), move |ui| {
+            let ctx = ui_ctx(ui);
+            sync_queue_model(ui, &ctx);
+        });
+        return;
+    };
+
+    ctx.queue
+        .lock()
+        .unwrap()
+        .set_state(id, DownloadState::Extracting);
+    ui_set(ctx.ui.clone(), move |ui| {
+        let ctx = ui_ctx(ui);
+        sync_queue_model(ui, &ctx);
+    });
+
+    let ctx = ctx.clone();
+    let rt = ctx.rt.clone();
+    rt.spawn(async move {
+        let (tx, mut rx) = tokio::sync::mpsc::channel::<mediax_core::models::ProgressEvent>(256);
+        let cancel: Arc<tokio::sync::Notify> = Arc::new(tokio::sync::Notify::new());
+        ctx.cancels.lock().unwrap().insert(id, cancel.clone());
+
+        let engine_ref = engine.clone();
+        let req_ref = request.clone();
+        let task = {
+            let rt = ctx.rt.clone();
+            rt.spawn(async move { run_download(&engine_ref, &req_ref, tx, cancel).await })
+        };
+
+        while let Some(ev) = rx.recv().await {
+            ctx.queue.lock().unwrap().update_progress(id, &ev);
+            let state = ctx
+                .queue
+                .lock()
+                .unwrap()
+                .item(id)
+                .map(|i| i.state)
+                .unwrap_or_default();
+            ui_set(ctx.ui.clone(), move |ui| {
+                let ctx = ui_ctx(ui);
+                sync_queue_model(ui, &ctx);
+            });
+            if matches!(state, DownloadState::Paused | DownloadState::Cancelled) {
+                break;
+            }
+        }
+
+        let outcome = task.await.ok().and_then(|r| r.ok());
+        ctx.cancels.lock().unwrap().remove(&id);
+        let final_state = ctx
+            .queue
+            .lock()
+            .unwrap()
+            .item(id)
+            .map(|i| i.state)
+            .unwrap_or_default();
+
+        match outcome {
+            Some(DownloadOutcome::Completed { output_path })
+                if final_state != DownloadState::Cancelled =>
+            {
+                let raw = output_path.unwrap_or_default();
+                // Resolve the real file. yt-dlp-reported paths can differ
+                // from what later filesystem lookups see (separator style,
+                // verbatim prefixes, sanitised titles), so try, in order:
+                // canonicalized raw -> raw -> download_dir + basename.
+                let dl_dir = ctx.settings.lock().unwrap().download_dir.clone();
+                let mut path = std::fs::canonicalize(&raw)
+                    .map(|p| p.to_string_lossy().to_string())
+                    .unwrap_or_else(|_| raw.clone());
+                let mut size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+                if size == 0 && !raw.is_empty() {
+                    if let Some(name) = Path::new(&raw).file_name() {
+                        let cand = Path::new(&dl_dir).join(name);
+                        if let Ok(st) = std::fs::metadata(&cand) {
+                            size = st.len();
+                            path = cand.to_string_lossy().to_string();
+                        }
+                    }
+                }
+                // Never wipe live counters with zeros: if the file could not
+                // be stat'ed, keep the last real progress bytes.
+                if size == 0 {
+                    size = ctx
+                        .queue
+                        .lock()
+                        .unwrap()
+                        .item(id)
+                        .map(|i| {
+                            i.progress
+                                .downloaded_bytes
+                                .max(i.progress.total_bytes.unwrap_or(0))
+                        })
+                        .unwrap_or(0);
+                } else {
+                    ctx.queue.lock().unwrap().set_final_size(id, size);
+                }
+                let kind = if request.kind == DownloadKind::Audio {
+                    "audio"
+                } else {
+                    "video"
+                };
+                let title = display_title_of(&request);
+                let _ = ctx.db.lock().unwrap().add_history(
+                    &request.url,
+                    &title,
+                    &path,
+                    kind,
+                    size,
+                    "completed",
+                    None,
+                );
+                ctx.queue.lock().unwrap().complete(id, &path);
+                ui_set(ctx.ui.clone(), move |ui| {
+                    let ctx = ui_ctx(ui);
+                    sync_queue_model(ui, &ctx);
+                    sync_history_model(ui, &ctx);
+                    sync_library_model(ui, &ctx);
+                    if ui.get_notifications() {
+                        toast(ui, &format!("Finished: {}", title));
+                        // System-level notification: visible even when the
+                        // app is minimised or in the background.
+                        notifier::notify(
+                            "Download finished",
+                            &format!("{} is ready in your library.", title),
+                        );
+                    }
+                });
+            }
+            Some(DownloadOutcome::Failed { message }) => {
+                if final_state == DownloadState::Paused || final_state == DownloadState::Cancelled {
+                    // User-interrupted: keep .part file for resume; state already set.
+                } else {
+                    ctx.queue.lock().unwrap().fail(id, &message);
+                    ui_set(ctx.ui.clone(), move |ui| {
+                        let ctx = ui_ctx(ui);
+                        sync_queue_model(ui, &ctx);
+                        toast(ui, &format!("Download failed: {}", message));
+                        if ui.get_notifications() {
+                            notifier::notify("Download failed", &message);
+                        }
+                    });
+                }
+            }
+            None => {
+                ctx.queue
+                    .lock()
+                    .unwrap()
+                    .set_state(id, DownloadState::Cancelled);
+            }
+            // Completed while the user had already cancelled/paused: drop it.
+            Some(DownloadOutcome::Completed { .. }) => {}
+        }
+        ui_set(ctx.ui.clone(), move |ui| {
+            let ctx = ui_ctx(ui);
+            sync_queue_model(ui, &ctx);
+        });
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Callback wiring
+// ---------------------------------------------------------------------------
+
+fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
+    let ctx = ctx.clone();
+    let weak_ui = ui.as_weak();
+
+    // ---- metadata fetch ----------------------------------------------------
+    {
+        let ctx = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_fetch_metadata(move |url|{
+            let ui = w.upgrade().expect("ui handle dropped");
+            let url = url.to_string();
+            if let Err(e) = validate_url(&url) {
+                toast(&ui, &e.to_string());
+                return;
+            }
+            ui.set_busy(true);
+            ui.set_has_metadata(false);
+            let ctx = ctx.clone();
+            let rt = ctx.rt.clone();
+rt.spawn(async move {
+                let Some(engine) = ctx.ytdlp.lock().unwrap().clone() else {
+                    ui_set(ctx.ui.clone(), |ui| {
+                        ui.set_busy(false);
+                        toast(ui, "yt-dlp is not installed. Open Diagnostics to install it.");
+                    });
+                    return;
+                };
+                match engine.metadata(&url, 60).await {
+                    Ok(info) => {
+                        let thumb_base = ctx.thumb_dir.join(hash_name(&url));
+                        let thumb = engine.thumbnail(&url, &thumb_base).await.ok().flatten();
+                        *ctx.metadata.lock().unwrap() = Some(info);
+                        // Decode any format (jpg/png/webp) through the image
+                        // crate; the Slint image is built on the UI thread
+                        // because Image handles are not Send. yt-dlp often
+                        // saves YouTube covers as .webp which the native
+                        // image loader cannot display.
+                        let thumb_px = thumb.as_deref().and_then(load_thumbnail_rgba);
+                        let has_thumb = thumb_px.is_some();
+                        ui_set(ctx.ui.clone(), move |ui| {
+                            if let Some((px, w, h)) = thumb_px {
+                                let buf = slint::SharedPixelBuffer::clone_from_slice(&px, w, h);
+                                ui.set_thumbnail(slint::Image::from_rgba8(buf));
+                            }
+                            ui.set_has_thumb(has_thumb);
+                            let ctx = ui_ctx(ui);
+                            sync_formats(ui, &ctx);
+                            ui.set_busy(false);
+                            if looks_like_playlist(&url) {
+                                toast(ui, "This looks like a playlist — use the Playlists page for batch selection.");
+                            }
+                        });
+                    }
+                    Err(e) => ui_set(ctx.ui.clone(), move |ui| {
+                        ui.set_busy(false);
+                        toast(ui, &format!("Metadata failed: {}", e));
+                    }),
+                }
+            });
+        });
+    }
+
+    // ---- automatic download by resolution -----------------------------------
+    {
+        let ctx = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_start_auto_download(move |res_idx| {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let Some(info) = ctx.metadata.lock().unwrap().clone() else {
+                return;
+            };
+            let url = info.webpage_url.clone().unwrap_or_else(|| info.id.clone());
+            let selector = if res_idx <= 0 {
+                fs::best_video_audio(None)
+            } else {
+                let heights = fs::available_resolutions(&info);
+                let h = heights.get(res_idx as usize - 1).copied().unwrap_or(1080);
+                fs::best_video_audio(Some(h))
+            };
+            let s = ctx.settings.lock().unwrap().clone();
+            let mut req = base_request(&ctx, &url, &info.title);
+            req.kind = DownloadKind::Video;
+            req.format_selector = selector;
+            // Optional user rename: fixed output name + auto extension.
+            let save_as = ui.get_save_as().to_string();
+            if !save_as.is_empty() {
+                req.output_template =
+                    format!("{}/{}.%(ext)s", s.download_dir, sanitize_filename(&save_as));
+            }
+            req.subtitle_languages = s
+                .subtitle_languages
+                .split(',')
+                .map(|x| x.trim().to_string())
+                .filter(|x| !x.is_empty())
+                .collect();
+            req.subtitle_format = if s.prefer_srt {
+                Some("srt".into())
+            } else {
+                None
+            };
+            req.embed_subtitles = ui.get_embed_subs();
+            req.embed_thumbnail = ui.get_embed_thumb();
+            req.embed_metadata = ui.get_embed_meta();
+            push_request(&ctx, req, Priority::Normal, "Queued video download");
+        });
+    }
+
+    // ---- manual format merge --------------------------------------------------
+    {
+        let ctx = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_start_manual_merge(move || {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let Some(info) = ctx.metadata.lock().unwrap().clone() else {
+                return;
+            };
+            let v = ui.get_picked_video_id().to_string();
+            let a = ui.get_picked_audio_id().to_string();
+            if v.is_empty() {
+                toast(&ui, "Pick a video format in the list first.");
+                return;
+            }
+            let url = info.webpage_url.clone().unwrap_or_else(|| info.id.clone());
+            let mut req = base_request(&ctx, &url, &info.title);
+            req.kind = DownloadKind::Video;
+            req.format_selector = fs::manual_merge(&v, if a.is_empty() { None } else { Some(&a) });
+            let save_as = ui.get_save_as().to_string();
+            if !save_as.is_empty() {
+                let dl_dir = ctx.settings.lock().unwrap().download_dir.clone();
+                req.output_template = format!("{}/{}.%(ext)s", dl_dir, sanitize_filename(&save_as));
+            }
+            push_request(
+                &ctx,
+                req,
+                Priority::Normal,
+                "Queued merge: video + audio via FFmpeg",
+            );
+        });
+    }
+
+    // ---- audio download ---------------------------------------------------------
+    {
+        let ctx = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_start_audio_download(move |codec_idx, bitrate| {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let Some(info) = ctx.metadata.lock().unwrap().clone() else {
+                return;
+            };
+            let codec = match codec_idx {
+                0 => AudioCodec::Original,
+                1 => AudioCodec::Mp3,
+                2 => AudioCodec::M4a,
+                3 => AudioCodec::Aac,
+                4 => AudioCodec::Wav,
+                _ => AudioCodec::Flac,
+            };
+            let url = info.webpage_url.clone().unwrap_or_else(|| info.id.clone());
+            let mut req = base_request(&ctx, &url, &info.title);
+            req.kind = DownloadKind::Audio;
+            req.format_selector = fs::best_audio_only();
+            req.audio_codec = Some(codec);
+            req.audio_bitrate = Some(bitrate.max(32) as u32);
+            req.embed_metadata = true;
+            req.embed_thumbnail = codec != AudioCodec::Wav;
+            let save_as = ui.get_save_as().to_string();
+            if !save_as.is_empty() {
+                let dl_dir = ctx.settings.lock().unwrap().download_dir.clone();
+                req.output_template = format!("{}/{}.%(ext)s", dl_dir, sanitize_filename(&save_as));
+            }
+            push_request(
+                &ctx,
+                req,
+                Priority::Normal,
+                &format!("Queued audio download ({})", codec.label()),
+            );
+        });
+    }
+
+    // ---- subtitle selection / download ------------------------------------------
+    {
+        let ctx = ctx.clone();
+        ui.on_toggle_sub(move |i| {
+            let Some(info) = ctx.metadata.lock().unwrap().clone() else {
+                return;
+            };
+            let mut seen = std::collections::HashSet::new();
+            let langs: Vec<String> = info
+                .subtitle_tracks()
+                .into_iter()
+                .filter(|t| seen.insert((t.language.clone(), t.automatic)))
+                .map(|t| t.language)
+                .collect();
+            if let Some(lang) = langs.get(i as usize) {
+                let mut sel = ctx.subs_selected.lock().unwrap();
+                if !sel.remove(lang) {
+                    sel.insert(lang.clone());
+                }
+            }
+            ui_set(ctx.ui.clone(), move |ui| {
+                let ctx = ui_ctx(ui);
+                sync_formats(ui, &ctx);
+            });
+        });
+    }
+    {
+        let ctx = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_download_subtitles_only(move || {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let Some(engine) = ctx.ytdlp.lock().unwrap().clone() else {
+                return;
+            };
+            let langs: Vec<String> = ctx.subs_selected.lock().unwrap().iter().cloned().collect();
+            if langs.is_empty() {
+                toast(&ui, "Select at least one subtitle language first.");
+                return;
+            }
+            let Some(info) = ctx.metadata.lock().unwrap().clone() else {
+                return;
+            };
+            let _url = info.webpage_url.clone().unwrap_or_else(|| info.id.clone());
+            let s = ctx.settings.lock().unwrap().clone();
+            let ctx2 = ctx.clone();
+            let rt = ctx.rt.clone();
+            rt.spawn(async move {
+                let ctx = ctx2.clone();
+                let args: Vec<String> = vec![
+                    "--no-playlist".into(),
+                    "--skip-download".into(),
+                    "--write-subs".into(),
+                    "--write-auto-subs".into(),
+                    "--sub-langs".into(),
+                    langs.join(","),
+                    "--convert-subs".into(),
+                    if s.prefer_srt {
+                        "srt".into()
+                    } else {
+                        "vtt".into()
+                    },
+                    "-o".into(),
+                    format!("{}/{}", s.download_dir, s.output_template),
+                ];
+                match engine.run_text(&args).await {
+                    Ok(_) => ui_set(ctx.ui.clone(), |ui| {
+                        toast(ui, "Subtitles saved to your download folder.")
+                    }),
+                    Err(e) => ui_set(ctx.ui.clone(), move |ui| {
+                        toast(ui, &format!("Subtitle download failed: {}", e));
+                    }),
+                }
+            });
+        });
+    }
+
+    // ---- playlists ---------------------------------------------------------------
+    {
+        let ctx = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_fetch_playlist(move |url| {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let url = url.to_string();
+            if let Err(e) = validate_url(&url) {
+                toast(&ui, &e.to_string());
+                return;
+            }
+            ui.set_pl_busy(true);
+            let ctx = ctx.clone();
+            let rt = ctx.rt.clone();
+            rt.spawn(async move {
+                let Some(engine) = ctx.ytdlp.lock().unwrap().clone() else {
+                    ui_set(ctx.ui.clone(), |ui| {
+                        ui.set_pl_busy(false);
+                        toast(ui, "yt-dlp is not installed.");
+                    });
+                    return;
+                };
+                match engine.playlist(&url, 120).await {
+                    Ok(pl) => {
+                        let (entries, removed) = dedupe_entries(pl.entries.clone());
+                        *ctx.playlist_entries.lock().unwrap() = entries;
+                        *ctx.playlist.lock().unwrap() = Some(pl.clone());
+                        ctx.playlist_plan.lock().unwrap().deselect_all();
+                        let total = ctx.playlist_plan.lock().unwrap().total;
+                        ui_set(ctx.ui.clone(), move |ui| {
+                            ui.set_pl_title(pl.title.clone().into());
+                            ui.set_pl_channel(pl.uploader.clone().unwrap_or_default().into());
+                            ui.set_pl_total(total as i32);
+                            ui.set_has_playlist(true);
+                            ui.set_pl_busy(false);
+                            let ctx = ui_ctx(ui);
+                            sync_playlist_model(ui, &ctx);
+                            if removed > 0 {
+                                toast(ui, &format!("Removed {} duplicate entries.", removed));
+                            }
+                        });
+                    }
+                    Err(e) => ui_set(ctx.ui.clone(), move |ui| {
+                        ui.set_pl_busy(false);
+                        toast(ui, &format!("Playlist fetch failed: {}", e));
+                    }),
+                }
+            });
+        });
+    }
+    {
+        let ctx2 = ctx.clone();
+        ui.on_toggle_playlist_entry(move |i| {
+            ctx2.playlist_plan.lock().unwrap().toggle(i as usize + 1);
+            let ctx = ctx2.clone();
+            ui_set(ctx.ui.clone(), move |ui| {
+                let ctx = ui_ctx(ui);
+                sync_playlist_model(ui, &ctx);
+            });
+        });
+        let ctx2 = ctx.clone();
+        ui.on_select_all_playlist(move |all| {
+            {
+                let mut plan = ctx2.playlist_plan.lock().unwrap();
+                if all {
+                    plan.select_all();
+                } else {
+                    plan.deselect_all();
+                }
+            }
+            let ctx = ctx2.clone();
+            ui_set(ctx.ui.clone(), move |ui| {
+                let ctx = ui_ctx(ui);
+                sync_playlist_model(ui, &ctx);
+            });
+        });
+    }
+    {
+        let ctx2 = ctx.clone();
+        ui.on_download_selected_playlist(move || {
+            let arg = ctx2.playlist_plan.lock().unwrap().playlist_items_arg();
+            let Some(arg) = arg else {
+                ui_set(ctx2.ui.clone(), |ui| {
+                    toast(ui, "Select at least one playlist entry first.")
+                });
+                return;
+            };
+            download_playlist(&ctx2, Some(arg), "Queued selected playlist items");
+        });
+        let ctx2 = ctx.clone();
+        ui.on_download_full_playlist(move || {
+            let total = ctx2.playlist_entries.lock().unwrap().len();
+            download_playlist(&ctx2, Some(format!("1-{}", total)), "Queued full playlist");
+        });
+    }
+
+    // ---- queue controls ------------------------------------------------------------
+    {
+        let ctx2 = ctx.clone();
+        ui.on_queue_cancel(move |id| {
+            let id = id as u64;
+            ctx2.queue.lock().unwrap().cancel(id);
+            if let Some(n) = ctx2.cancels.lock().unwrap().get(&id) {
+                n.notify_one();
+            }
+            let ctx = ctx2.clone();
+            ui_set(ctx.ui.clone(), move |ui| {
+                let ctx = ui_ctx(ui);
+                sync_queue_model(ui, &ctx);
+            });
+        });
+        let ctx2 = ctx.clone();
+        ui.on_queue_pause(move |id| {
+            let id = id as u64;
+            if ctx2.queue.lock().unwrap().pause(id) {
+                if let Some(n) = ctx2.cancels.lock().unwrap().get(&id) {
+                    n.notify_one();
+                }
+            }
+            let ctx = ctx2.clone();
+            ui_set(ctx.ui.clone(), move |ui| {
+                let ctx = ui_ctx(ui);
+                sync_queue_model(ui, &ctx);
+            });
+        });
+        let ctx2 = ctx.clone();
+        ui.on_queue_resume(move |id| {
+            ctx2.queue.lock().unwrap().resume(id as u64);
+            let ctx = ctx2.clone();
+            ui_set(ctx.ui.clone(), move |ui| {
+                let ctx = ui_ctx(ui);
+                sync_queue_model(ui, &ctx);
+            });
+        });
+        let ctx2 = ctx.clone();
+        ui.on_queue_retry(move |id| {
+            ctx2.queue.lock().unwrap().retry(id as u64);
+            let ctx = ctx2.clone();
+            ui_set(ctx.ui.clone(), move |ui| {
+                let ctx = ui_ctx(ui);
+                sync_queue_model(ui, &ctx);
+            });
+        });
+        let ctx2 = ctx.clone();
+        ui.on_queue_clear_finished(move || {
+            ctx2.queue.lock().unwrap().clear_finished();
+            let ctx = ctx2.clone();
+            ui_set(ctx.ui.clone(), move |ui| {
+                let ctx = ui_ctx(ui);
+                sync_queue_model(ui, &ctx);
+            });
+        });
+        let ctx2 = ctx.clone();
+        ui.on_queue_open_output(move |id| {
+            let path = ctx2
+                .queue
+                .lock()
+                .unwrap()
+                .item(id as u64)
+                .and_then(|i| i.output_path.clone());
+            match path {
+                Some(p) if PathBuf::from(&p).exists() => play_file(&p),
+                _ => ui_set(ctx2.ui.clone(), |ui| {
+                    toast(ui, "That file no longer exists.")
+                }),
+            }
+        });
+    }
+
+    // ---- FFmpeg converter ------------------------------------------------------------
+    {
+        let w = weak_ui.clone();
+        let ctx2 = ctx.clone();
+        ui.on_pick_conv_input(move || {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let ctx = ctx2.clone();
+            if let Some(p) = rfd::FileDialog::new()
+                .add_filter(
+                    "Media",
+                    &[
+                        "mp4", "mkv", "webm", "mov", "avi", "mp3", "m4a", "wav", "flac",
+                    ],
+                )
+                .pick_file()
+            {
+                ui.set_conv_input(p.to_string_lossy().to_string().into());
+                ui.set_conv_progress(0.0);
+                // Pre-inspect with FFprobe right away.
+                let ctx = ctx.clone();
+                let path = p.clone();
+                let rt = ctx.rt.clone();
+                rt.spawn(async move {
+                    let Some(ffmpeg) = ctx.ffmpeg.lock().unwrap().clone() else {
+                        return;
+                    };
+                    let probe_bin = ffmpeg
+                        .binary
+                        .parent()
+                        .unwrap_or_else(|| Path::new("."))
+                        .join(if cfg!(windows) {
+                            "ffprobe.exe"
+                        } else {
+                            "ffprobe"
+                        });
+                    match ffprobe::probe(&probe_bin, &path).await {
+                        Ok(info) => {
+                            let desc = format!(
+                                "FFprobe: {} stream(s) — {}; duration {}",
+                                info.streams.len(),
+                                info.video_streams()
+                                    .first()
+                                    .map(|v| v.video_label())
+                                    .unwrap_or_else(|| "audio only".into()),
+                                info.duration_secs()
+                                    .map(|d| format!("{:.1}s", d))
+                                    .unwrap_or_else(|| "?".into())
+                            );
+                            ui_set(ctx.ui.clone(), move |ui| ui.set_conv_info(desc.into()));
+                        }
+                        Err(e) => ui_set(ctx.ui.clone(), move |ui| {
+                            ui.set_conv_info(format!("FFprobe failed: {}", e).into())
+                        }),
+                    }
+                });
+            }
+        });
+        let w = weak_ui.clone();
+        ui.on_pick_conv_output(move || {
+            let ui = w.upgrade().expect("ui handle dropped");
+            if let Some(p) = rfd::FileDialog::new().pick_file() {
+                ui.set_conv_output(p.to_string_lossy().to_string().into());
+            }
+        });
+        let w = weak_ui.clone();
+        let ctx2 = ctx.clone();
+        ui.on_cancel_conversion(move || {
+            let ui = w.upgrade().expect("ui handle dropped");
+            ctx2.conv_cancel.notify_one();
+            ui.set_conv_running(false);
+            toast(&ui, "Processing cancelled.");
+        });
+        let w = weak_ui.clone();
+        let ctx2 = ctx.clone();
+        ui.on_run_conversion(move || {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let Some(ffmpeg) = ctx2.ffmpeg.lock().unwrap().clone() else {
+                toast(&ui, "FFmpeg is not installed. Open Diagnostics.");
+                return;
+            };
+            let input = ui.get_conv_input().to_string();
+            if input.is_empty() {
+                toast(&ui, "Choose an input file first.");
+                return;
+            }
+            let inp = PathBuf::from(&input);
+            if !inp.exists() {
+                toast(&ui, "Input file does not exist.");
+                return;
+            }
+            let mode = ui.get_conv_mode_index();
+            let vcodec_idx = ui.get_conv_vcodec_index();
+            let acodec_idx = ui.get_conv_acodec_index();
+            let container_idx = ui.get_conv_container_index();
+            let height_idx = ui.get_conv_height_index();
+            let fps_idx = ui.get_conv_fps_index();
+            let abr = ui.get_conv_audio_bitrate();
+            let remove_audio = ui.get_conv_remove_audio();
+            let out = ui.get_conv_output().to_string();
+
+            let stem = inp
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_default();
+            let ext = if container_idx == 0 { "mp4" } else { "mkv" };
+            let output = if out.is_empty() {
+                inp.with_file_name(format!("{}_converted.{}", stem, ext))
+            } else {
+                PathBuf::from(out)
+            };
+            if let Err(e) = mediax_core::storage::filesystem::ensure_output_free(&output) {
+                toast(&ui, &e.to_string());
+                return;
+            }
+            ui.set_conv_running(true);
+            ui.set_conv_progress(0.0);
+
+            let ctx = ctx2.clone();
+            let ffmpeg2 = ffmpeg.clone();
+            let rt = ctx.rt.clone();
+            rt.spawn(async move {
+                let probe_bin = ffmpeg2
+                    .binary
+                    .parent()
+                    .unwrap_or_else(|| Path::new("."))
+                    .join(if cfg!(windows) {
+                        "ffprobe.exe"
+                    } else {
+                        "ffprobe"
+                    });
+                let info = ffprobe::probe(&probe_bin, &inp).await;
+                let Ok(info) = info else {
+                    ui_set(ctx.ui.clone(), move |ui| {
+                        ui.set_conv_running(false);
+                        toast(
+                            ui,
+                            "FFprobe could not inspect this file — refusing to process it blindly.",
+                        );
+                    });
+                    return;
+                };
+                let total_dur = info.duration_secs().unwrap_or(0.0);
+
+                let args = if mode == 0 {
+                    Ffmpeg::build_remux_args(
+                        &inp,
+                        &output,
+                        if container_idx == 0 {
+                            Container::Mp4
+                        } else {
+                            Container::Mkv
+                        },
+                    )
+                } else {
+                    let vcodec = match vcodec_idx {
+                        0 => VideoCodec::H264,
+                        1 => VideoCodec::H265,
+                        2 => VideoCodec::Vp9,
+                        _ => VideoCodec::Copy,
+                    };
+                    let acodec = match acodec_idx {
+                        0 => FfAudioCodec::Aac,
+                        1 => FfAudioCodec::Mp3,
+                        2 => FfAudioCodec::Flac,
+                        3 => FfAudioCodec::Opus,
+                        4 => FfAudioCodec::Pcm,
+                        _ => FfAudioCodec::Copy,
+                    };
+                    let height = match height_idx {
+                        0 => None,
+                        1 => Some(2160),
+                        2 => Some(1440),
+                        3 => Some(1080),
+                        4 => Some(720),
+                        5 => Some(480),
+                        _ => Some(360),
+                    };
+                    let fps = match fps_idx {
+                        0 => None,
+                        1 => Some(60.0),
+                        2 => Some(30.0),
+                        _ => Some(24.0),
+                    };
+                    Ffmpeg::build_conversion_args(&ConversionJob {
+                        input: inp.to_string_lossy().to_string(),
+                        output: output.to_string_lossy().to_string(),
+                        video_codec: Some(vcodec),
+                        audio_codec: if remove_audio { None } else { Some(acodec) },
+                        quality: Some(QualityPreset::High),
+                        audio_bitrate: Some(abr.max(32) as u32),
+                        target_height: height,
+                        target_fps: fps,
+                        remove_audio,
+                    })
+                };
+
+                let mut cmd = tokio::process::Command::new(&ffmpeg2.binary);
+                cmd.args(&args)
+                    .arg("-progress")
+                    .arg("-")
+                    .stdout(std::process::Stdio::piped())
+                    .stderr(std::process::Stdio::piped())
+                    .kill_on_drop(true);
+                match cmd.spawn() {
+                    Ok(mut child) => {
+                        // Cancel support: watcher kills the process when the
+                        // notify token fires; stdout drives progress.
+                        let stdout = child.stdout.take();
+                        let (done_tx, done_rx) = tokio::sync::oneshot::channel::<()>();
+                        let cancel = ctx.conv_cancel.clone();
+                        let kill_task = tokio::spawn(async move {
+                            tokio::select! {
+                                _ = cancel.notified() => {
+                                    let _ = child.kill().await;
+                                    let _ = child.wait().await;
+                                    false
+                                }
+                                _ = done_rx => {
+                                    let _ = child.wait().await;
+                                    true
+                                }
+                            }
+                        });
+                        if let Some(stdout) = stdout {
+                            let uiw = ctx.ui.clone();
+                            let rt = ctx.rt.clone();
+                            rt.spawn(async move {
+                                use tokio::io::AsyncBufReadExt;
+                                let mut lines = BufReader::new(stdout).lines();
+                                while let Ok(Some(line)) = lines.next_line().await {
+                                    if let Some(rest) = line.strip_prefix("out_time_ms=") {
+                                        if let Ok(us) = rest.trim().parse::<f64>() {
+                                            if total_dur > 0.0 {
+                                                let pct = ((us / 1_000_000.0) / total_dur * 100.0)
+                                                    .clamp(0.0, 100.0);
+                                                ui_set(uiw.clone(), move |ui| {
+                                                    ui.set_conv_progress(pct as f32)
+                                                });
+                                            }
+                                        }
+                                    }
+                                }
+                                let _ = done_tx.send(());
+                            });
+                        } else {
+                            let _ = done_tx.send(());
+                        }
+                        let ok = kill_task.await.unwrap_or(false);
+                        ui_set(ctx.ui.clone(), move |ui| {
+                            ui.set_conv_running(false);
+                            if ok {
+                                ui.set_conv_progress(100.0);
+                                toast(ui, &format!("Processing complete: {}", output.display()));
+                                if ui.get_notifications() {
+                                    notifier::notify(
+                                        "Processing complete",
+                                        &format!("Saved to {}", output.display()),
+                                    );
+                                }
+                                let ctx = ui_ctx(ui);
+                                sync_library_model(ui, &ctx);
+                            } else {
+                                toast(
+                                    ui,
+                                    "Processing cancelled or failed — see the app log for details.",
+                                );
+                            }
+                        });
+                    }
+                    Err(e) => ui_set(ctx.ui.clone(), move |ui| {
+                        ui.set_conv_running(false);
+                        toast(ui, &format!("Could not start FFmpeg: {}", e));
+                    }),
+                }
+            });
+        });
+    }
+
+    // ---- library / history -------------------------------------------------------------
+    {
+        let w = weak_ui.clone();
+        ui.on_refresh_library(move || {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let ctx = ui_ctx(&ui);
+            sync_library_model(&ui, &ctx);
+        });
+        let w = weak_ui.clone();
+        ui.on_open_library_file(move |i| {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let path = ui
+                .get_library_files()
+                .row_data(i as usize)
+                .map(|r| r.path.to_string());
+            if let Some(p) = path {
+                play_file(&p);
+            }
+        });
+    }
+    {
+        let w = weak_ui.clone();
+        ui.on_refresh_history(move |query, kind| {
+            let ui = w.upgrade().expect("ui handle dropped");
+            ui.set_history_filter(kind);
+            ui.set_history_search(query);
+            let ctx = ui_ctx(&ui);
+            sync_history_model(&ui, &ctx);
+        });
+        let ctx2 = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_delete_history_entry(move |id| {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let _ = ctx2.db.lock().unwrap().delete_history(id as i64);
+            let ctx = ui_ctx(&ui);
+            sync_history_model(&ui, &ctx);
+            refresh_stats(&ui, &ctx);
+        });
+        let ctx2 = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_clear_history_all(move || {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let n = ctx2.db.lock().unwrap().clear_history().unwrap_or(0);
+            let ctx = ui_ctx(&ui);
+            sync_history_model(&ui, &ctx);
+            refresh_stats(&ui, &ctx);
+            toast(
+                &ui,
+                &format!("Deleted {} history entries (files kept on disk).", n),
+            );
+        });
+        let ctx2 = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_open_history_location(move |id| {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let entry = find_history(&ctx2, id as i64);
+            if let Some(e) = entry {
+                let dl_dir = ctx2.settings.lock().unwrap().download_dir.clone();
+                match mediax_core::core::history::resolve_file(&e, &dl_dir) {
+                    Some(path) => match std::path::Path::new(&path)
+                        .parent()
+                        .map(|p| p.to_path_buf())
+                    {
+                        Some(folder) => {
+                            let _ = open::that(folder);
+                        }
+                        None => toast(&ui, "The file has been moved or deleted."),
+                    },
+                    None => toast(&ui, "The file has been moved or deleted."),
+                }
+            }
+        });
+        let ctx2 = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_copy_history_url(move |id| {
+            let ui = w.upgrade().expect("ui handle dropped");
+            if let Some(e) = find_history(&ctx2, id as i64) {
+                #[cfg(feature = "desktop")]
+                if let Ok(mut cb) = arboard::Clipboard::new() {
+                    let _ = cb.set_text(e.url);
+                    toast(&ui, "URL copied to clipboard.");
+                }
+            }
+        });
+        let ctx2 = ctx.clone();
+        ui.on_re_download_history(move |id| {
+            if let Some(e) = find_history(&ctx2, id as i64) {
+                let mut req = base_request(&ctx2, &e.url, &e.title);
+                req.kind = if e.kind == "audio" {
+                    DownloadKind::Audio
+                } else {
+                    DownloadKind::Video
+                };
+                req.format_selector = fs::best_video_audio(None);
+                push_request(&ctx2, req, Priority::Normal, "Re-queued from history");
+            }
+        });
+    }
+
+    // ---- settings ------------------------------------------------------------------------
+    {
+        let ctx2 = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_save_settings(move || {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let ctx = &ctx2;
+            let mut s = ctx.settings.lock().unwrap().clone();
+            s.download_dir = ui.get_download_dir().to_string();
+            s.max_concurrent = ui.get_max_concurrent().max(1) as u32;
+            s.fragment_concurrency = ui.get_fragment_concurrency().max(1) as u32;
+            s.auto_retries = ui.get_auto_retries().max(0) as u32;
+            s.rate_limit = ui.get_rate_limit().to_string();
+            s.schedule_time = ui.get_schedule_time().to_string();
+            s.use_download_archive = ui.get_use_archive();
+            s.dark_theme = ui.global::<Theme>().get_dark();
+            s.notifications = ui.get_notifications();
+            s.output_template = ui.get_output_template().to_string();
+            s.subtitle_languages = ui.get_subtitle_langs().to_string();
+            s.prefer_srt = ui.get_prefer_srt();
+            s.cleanup_temp = ui.get_cleanup_temp();
+            if !s.schedule_time.is_empty()
+                && scheduler::scheduled_time_to_unix_ms(&s.schedule_time, 0).is_err()
+            {
+                toast(&ui, "Schedule time must be HH:MM (e.g. 09:30). Not saved.");
+                return;
+            }
+            *ctx.settings.lock().unwrap() = s.clone();
+            mediax_core::core::settings::save(&ctx.db.lock().unwrap(), &s).ok();
+            ctx.queue
+                .lock()
+                .unwrap()
+                .set_max_concurrent(s.max_concurrent as usize);
+            let ctx = ui_ctx(&ui);
+            sync_queue_model(&ui, &ctx);
+            toast(&ui, "Settings saved.");
+        });
+        let ctx2 = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_choose_download_dir(move || {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let ctx = &ctx2;
+            if let Some(p) = rfd::FileDialog::new().pick_folder() {
+                let mut s = ctx.settings.lock().unwrap();
+                s.download_dir = p.to_string_lossy().to_string();
+                let dir = s.download_dir.clone();
+                drop(s);
+                mediax_core::core::settings::save(
+                    &ctx.db.lock().unwrap(),
+                    &ctx.settings.lock().unwrap(),
+                )
+                .ok();
+                ui.set_download_dir(dir.into());
+                let ctx = ui_ctx(&ui);
+                sync_library_model(&ui, &ctx);
+            }
+        });
+        let ctx2 = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_apply_theme(move |dark| {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let ctx = &ctx2;
+            ui.global::<Theme>().set_dark(dark);
+            ctx.settings.lock().unwrap().dark_theme = dark;
+            mediax_core::core::settings::save(
+                &ctx.db.lock().unwrap(),
+                &ctx.settings.lock().unwrap(),
+            )
+            .ok();
+        });
+    }
+
+    // ---- advanced --------------------------------------------------------------------------
+    {
+        let w = weak_ui.clone();
+        ui.on_preview_command(move || {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let mut req = DownloadRequest {
+                format_selector: fs::best_video_audio(Some(1080)),
+                output_template: ui.get_output_template().to_string(),
+                ..Default::default()
+            };
+            if ui.get_use_archive() {
+                req.extra_args.push("--download-archive".into());
+                req.extra_args.push("<data-dir>/archive".into());
+            }
+            let rl = ui.get_rate_limit().to_string();
+            req.rate_limit = if rl.is_empty() { None } else { Some(rl) };
+            req.concurrent_fragments = Some(ui.get_fragment_concurrency().max(1) as u32);
+            req.retries = Some(ui.get_auto_retries().max(0) as u32);
+            req.socket_timeout = Some(ui.get_socket_timeout().max(5) as u64);
+            let ex = ui.get_extractor_args().to_string();
+            if !ex.is_empty() {
+                req.extra_args.push("--extractor-args".into());
+                req.extra_args.push(ex);
+            }
+            let custom = ui.get_custom_args().to_string();
+            for part in custom.split_whitespace() {
+                if validate_custom_arg(part) {
+                    req.extra_args.push(part.to_string());
+                }
+            }
+            if ui.get_write_desc() {
+                req.extra_args.push("--write-description".into());
+            }
+            if ui.get_write_comments() {
+                req.extra_args.push("--write-comments".into());
+            }
+            if ui.get_no_overwrite() {
+                req.extra_args.push("--no-overwrites".into());
+            }
+            let preview = format!("yt-dlp {}", YtDlp::build_download_args(&req).join(" "));
+            ui.set_command_preview(preview.into());
+        });
+    }
+
+    // ---- diagnostics -------------------------------------------------------------------------
+    {
+        let w = weak_ui.clone();
+        ui.on_check_dependencies(move || {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let ctx = ui_ctx(&ui);
+            trigger_dep_check(&ctx, false);
+        });
+        let ctx2 = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_update_engines(move || {
+            let ui = w.upgrade().expect("ui handle dropped");
+            ui.set_deps_busy(true);
+            let ctx = ctx2.clone();
+            let rt = ctx.rt.clone();
+            rt.spawn(async move {
+                match update_ytdlp(&ctx).await {
+                    Ok(v) => ui_set(ctx.ui.clone(), move |ui| {
+                        ui.set_deps_busy(false);
+                        toast(ui, &format!("yt-dlp updated to {}", v));
+                        let ctx = ui_ctx(ui);
+                        trigger_dep_check(&ctx, false);
+                    }),
+                    Err(e) => ui_set(ctx.ui.clone(), move |ui| {
+                        ui.set_deps_busy(false);
+                        toast(ui, &format!("Engine update failed: {}", e));
+                    }),
+                }
+            });
+        });
+        let ctx2 = ctx.clone();
+        ui.on_open_logs(move || {
+            let _ = open::that(ctx2.data_dir.join("logs"));
+        });
+        ui.on_open_link(move |url| {
+            let url = url.as_str();
+            // Only ever hand https links (project credits / licenses) to the OS.
+            if url.starts_with("https://") {
+                let _ = open::that(url);
+            }
+        });
+    }
+
+    // ---- in-app player -----------------------------------------------------------------------
+    {
+        let ctx2 = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_watch_video(move || {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let Some(info) = ctx2.metadata.lock().unwrap().clone() else {
+                toast(&ui, "Fetch metadata first, then press Watch.");
+                return;
+            };
+            let page_url = player::playable_url(
+                &info.id,
+                info.webpage_url.as_deref().unwrap_or(""),
+                info.extractor_key.as_deref().unwrap_or(""),
+            );
+            let source_url = info
+                .webpage_url
+                .clone()
+                .filter(|u| !u.is_empty())
+                .unwrap_or_else(|| page_url.clone());
+            if page_url.is_empty() && source_url.is_empty() {
+                toast(&ui, "No playable URL for this item.");
+                return;
+            }
+            let title = info.title.clone();
+            let engine = ctx2.ytdlp.lock().unwrap().clone();
+            let ctx3 = ctx2.clone();
+            ui.set_busy(false);
+            toast(&ui, "Preparing preview...");
+            ctx2.rt.spawn(async move {
+                // Prefer a direct stream URL: a native HTML5 <video> plays
+                // even where site embeds are restricted (YouTube 150/153)
+                // and handles live HLS through hls.js.
+                let stream_url = match &engine {
+                    Some(e) => match e.stream_url(&source_url).await {
+                        Ok(u) => Some(u),
+                        Err(e) => {
+                            tracing::warn!(error = %e, "stream URL resolve failed; using page preview");
+                            None
+                        }
+                    },
+                    None => None,
+                };
+                let req = player::PlayRequest {
+                    title,
+                    page_url,
+                    stream_url,
+                };
+                // Opening the embedded player blocks until the window event
+                // loop starts (up to ~20 s on a cold WebView2 start), so keep
+                // it off the async worker threads.
+                let launched = tokio::task::spawn_blocking(move || player::open(req)).await;
+                let launched = match launched {
+                    Ok(result) => result,
+                    Err(e) => Err(mediax_core::error::MediaxError::Other(format!(
+                        "player task failed: {}",
+                        e
+                    ))),
+                };
+                match launched {
+                    Ok(player::PlayerLaunch::Embedded) => {}
+                    Ok(player::PlayerLaunch::Browser) => {
+                        ui_set(ctx3.ui.clone(), |ui| {
+                            toast(
+                                ui,
+                                "Opened in your default browser (embedded player unavailable).",
+                            )
+                        });
+                    }
+                    Err(e) => {
+                        ui_set(ctx3.ui.clone(), move |ui| {
+                            toast(ui, &format!("Preview failed: {}", e))
+                        });
+                    }
+                }
+            });
+        });
+    }
+
+    // ---- explicit browser hand-off ------------------------------------------------------------
+    {
+        let ctx2 = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_open_in_browser(move || {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let Some(info) = ctx2.metadata.lock().unwrap().clone() else {
+                toast(&ui, "Fetch metadata first, then open the page.");
+                return;
+            };
+            let page = info
+                .webpage_url
+                .clone()
+                .filter(|u| !u.is_empty())
+                .unwrap_or_else(|| {
+                    player::playable_url(
+                        &info.id,
+                        info.webpage_url.as_deref().unwrap_or(""),
+                        info.extractor_key.as_deref().unwrap_or(""),
+                    )
+                });
+            if page.is_empty() {
+                toast(&ui, "No page URL for this item.");
+                return;
+            }
+            match open::that(&page) {
+                Ok(_) => toast(&ui, "Opened in your default browser."),
+                Err(e) => toast(&ui, &format!("Could not open browser: {}", e)),
+            }
+        });
+    }
+
+    // ---- clipboard use -----------------------------------------------------------------------
+    let w = weak_ui.clone();
+    ui.on_use_clipboard_url(move || {
+        let ui = w.upgrade().expect("ui handle dropped");
+        let url = ui.get_clipboard_url().to_string();
+        ui.set_new_url_text(url.into());
+        ui.set_current_page(1);
+    });
+}
+
+fn find_history(ctx: &Arc<Ctx>, id: i64) -> Option<mediax_core::storage::database::HistoryEntry> {
+    ctx.db
+        .lock()
+        .unwrap()
+        .list_history("", None, HistoryOrder::DateDesc, 10_000)
+        .ok()?
+        .into_iter()
+        .find(|r| r.id == id)
+}
+
+fn download_playlist(ctx: &Arc<Ctx>, items_arg: Option<String>, msg: &str) {
+    let Some(pl) = ctx.playlist.lock().unwrap().clone() else {
+        return;
+    };
+    let Some(url) = pl.webpage_url.clone() else {
+        return;
+    };
+    if url.is_empty() {
+        return;
+    }
+    let mut req = base_request(ctx, &url, &pl.title);
+    req.kind = DownloadKind::Video;
+    req.format_selector = fs::best_video_audio(None);
+    req.playlist_items = items_arg;
+    push_request(ctx, req, Priority::Normal, msg);
+}
+
+fn validate_custom_arg(arg: &str) -> bool {
+    if arg.starts_with('-') && arg.len() > 1 {
+        arg.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '=' | '.' | '_' | ':'))
+    } else {
+        !arg.chars().any(|c| c.is_control())
+    }
+}
+
+fn hash_name(url: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(url.as_bytes());
+    format!("{:x}", h.finalize())[..16].to_string()
+}
+
+/// Decode a thumbnail file (jpg/png/webp) into raw RGBA pixels, downscaled
+/// so a large cover never bloats the UI. Pixels are Send-safe; the Slint
+/// image is built on the UI thread. Returns None when the file cannot be
+/// read or decoded, which the UI shows as a "No preview available" tile.
+fn load_thumbnail_rgba(path: &Path) -> Option<(Vec<u8>, u32, u32)> {
+    let img = image::ImageReader::open(path).ok()?.decode().ok()?;
+    let img = if img.width() > 480 {
+        img.resize(480, 10_000, image::imageops::FilterType::Triangle)
+    } else {
+        img
+    };
+    let rgba = img.to_rgba8();
+    let (w, h) = (rgba.width(), rgba.height());
+    Some((rgba.into_raw(), w, h))
+}
+
+static AUTO_SETUP_STARTED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// One-shot first-run setup: when engines are missing on startup, download
+/// yt-dlp and FFmpeg from their official channels right inside the app
+/// instead of telling the user to visit Diagnostics manually.
+fn maybe_auto_setup(ctx: &Arc<Ctx>) {
+    if AUTO_SETUP_STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    let ctx = ctx.clone();
+    let rt = ctx.rt.clone();
+    rt.spawn(async move {
+        let need_yt = ctx.ytdlp.lock().unwrap().is_none();
+        let need_ff = ctx.ffmpeg.lock().unwrap().is_none();
+        if !need_yt && !need_ff {
+            return;
+        }
+        ui_set(ctx.ui.clone(), |ui| {
+            ui.set_deps_busy(true);
+            ui.set_setup_status(
+                "First-run setup: downloading the official yt-dlp / FFmpeg engines...".into(),
+            );
+        });
+        if need_yt {
+            ui_set(ctx.ui.clone(), |ui| {
+                ui.set_setup_status(
+                    "Setup 1/2: downloading yt-dlp (official release, SHA-256 verified)...".into(),
+                );
+            });
+            if let Err(e) = update_ytdlp(&ctx).await {
+                ui_set(ctx.ui.clone(), move |ui| {
+                    toast(ui, &format!("yt-dlp install failed: {}", e));
+                });
+            }
+        }
+        if ctx.ffmpeg.lock().unwrap().is_none() {
+            ui_set(ctx.ui.clone(), |ui| {
+                ui.set_setup_status(
+                    "Setup 2/2: downloading FFmpeg (~80 MB, one-time, checksum verified)...".into(),
+                );
+            });
+            if let Err(e) = install_ffmpeg_engines(&ctx).await {
+                ui_set(ctx.ui.clone(), move |ui| {
+                    toast(ui, &format!("FFmpeg install failed: {}", e));
+                });
+            }
+        }
+        ui_set(ctx.ui.clone(), |ui| {
+            ui.set_setup_status("".into());
+            ui.set_deps_busy(false);
+        });
+        trigger_dep_check(&ctx, false);
+        let ready = ctx.ytdlp.lock().unwrap().is_some() && ctx.ffmpeg.lock().unwrap().is_some();
+        if ready {
+            ui_set(ctx.ui.clone(), |ui| {
+                toast(ui, "Engines ready — downloads are enabled.");
+                if ui.get_notifications() {
+                    notifier::notify(
+                        "Engines ready",
+                        "yt-dlp and FFmpeg are installed. Downloads are enabled.",
+                    );
+                }
+            });
+        }
+    });
+}
+
+/// Download and promote the managed FFmpeg/FFprobe pair, then register the
+/// engine in the shared context.
+async fn install_ffmpeg_engines(ctx: &Arc<Ctx>) -> Result<(), String> {
+    let dir = ctx.data_dir.join("bin");
+    let ui = ctx.ui.clone();
+    let progress = |msg: &str| {
+        let msg = msg.to_string();
+        let ui = ui.clone();
+        ui_set(ui, move |ui| ui.set_setup_status(msg.clone().into()));
+    };
+    dep_update::install_ffmpeg(&dir, &progress)
+        .await
+        .map_err(|e| e.to_string())?;
+    let ffmpeg_path = dir.join(if cfg!(windows) {
+        "ffmpeg.exe"
+    } else {
+        "ffmpeg"
+    });
+    *ctx.ffmpeg.lock().unwrap() = Some(Ffmpeg {
+        binary: ffmpeg_path,
+    });
+    Ok(())
+}
+
+async fn update_ytdlp(ctx: &Arc<Ctx>) -> Result<String, String> {
+    let release = dep_update::fetch_latest_ytdlp_release()
+        .await
+        .map_err(|e| e.to_string())?;
+    let asset_name = if cfg!(windows) {
+        "yt-dlp.exe"
+    } else if cfg!(target_os = "macos") {
+        "yt-dlp_macos"
+    } else {
+        "yt-dlp"
+    };
+    let asset = release
+        .assets
+        .iter()
+        .find(|a| a.name == asset_name)
+        .ok_or_else(|| format!("no asset named {} in the latest release", asset_name))?;
+    let dir = ctx.data_dir.join("bin");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let target = dir.join(asset_name);
+    let staged = dep_update::staging_path(&target);
+    dep_update::download_file(&asset.download_url, &staged)
+        .await
+        .map_err(|e| e.to_string())?;
+    let sums_url = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS";
+    let out = tokio::process::Command::new("curl")
+        .args(["-sSL", "--fail", "--max-time", "60", sums_url])
+        .output()
+        .await
+        .map_err(|e| e.to_string())?;
+    let map = dep_update::parse_checksum_file(&String::from_utf8_lossy(&out.stdout));
+    let expected = map
+        .get(asset_name)
+        .ok_or_else(|| "no published checksum for this asset".to_string())?;
+    let ok = dep_update::verify_checksum(&staged, expected).map_err(|e| e.to_string())?;
+    if !ok {
+        let _ = std::fs::remove_file(&staged);
+        return Err("SHA-256 verification failed — staged download removed".into());
+    }
+    dep_update::promote_staged(&staged, &target).map_err(|e| e.to_string())?;
+    let y = YtDlp { binary: target };
+    let v = y.version().await.map_err(|e| e.to_string())?;
+    *ctx.ytdlp.lock().unwrap() = Some(y);
+    Ok(v)
+}

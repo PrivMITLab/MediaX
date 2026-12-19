@@ -1,0 +1,51 @@
+name: Screenshots
+
+# Manual-only: builds the Windows desktop app on a real Windows runner, opens
+# it, walks through all 12 screens and uploads real captures as an artifact.
+# Downstream: download the artifact into docs/screenshots/ and commit.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    name: Capture Windows screenshots
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      # Reuse the downloaded yt-dlp/FFmpeg engine binaries between runs so the
+      # app's first-run setup is instant after the first capture.
+      - name: Cache engine binaries
+        uses: actions/cache@v4
+        with:
+          path: C:\Users\runneradmin\AppData\Roaming\MediaX\bin
+          key: mediax-win-engines-v1-${{ hashFiles('crates/mediax-core/src/services/update.rs') }}
+
+      - name: Build desktop app (release)
+        run: cargo build --release -p mediax-app
+
+      - name: Capture all 12 screens
+        shell: pwsh
+        run: ./scripts/capture-screenshots.ps1 -Exe "target/release/MediaX.exe" -OutDir "docs/screenshots"
+
+      - name: Upload screenshots artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mediax-screenshots
+          path: docs/screenshots/*.png
+          if-no-files-found: warn
+
+      - name: Upload app logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mediax-screenshot-logs
+          path: C:\Users\runneradmin\AppData\Roaming\MediaX\logs\*
+          if-no-files-found: ignore
