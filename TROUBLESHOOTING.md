@@ -2,29 +2,46 @@
 
 ## Diagnostics first
 
-Almost every engine problem is visible on the **Diagnostics** page: it shows yt-dlp / FFmpeg / FFprobe availability, versions, paths and a health message. Logs are written daily to `<data-dir>/logs/app.log` (open the folder from Diagnostics → Open log folder).
+Almost every engine problem is visible on the **Diagnostics** page: it shows yt-dlp / FFmpeg / FFprobe availability, versions, paths and a health message. Logs are written daily to `<data-dir>/logs/app.log` (open the folder from **Diagnostics → Open log folder**).
 
 ## "yt-dlp is not installed"
 
 - Open **Diagnostics → Update engines**. The dependency manager downloads the official standalone `yt-dlp` binary for your OS, verifies its SHA-256 against yt-dlp's published `SHA2-256SUMS`, stages it in `bin/.staging` and swaps it in atomically (the previous binary is kept as `.bak` until the swap succeeds).
-- Alternatively install yt-dlp system-wide; it is found via PATH on the next launch.
+- Alternatively install yt-dlp system-wide; it is found via `PATH` on the next launch.
 
 ## "ffmpeg is not installed" / "FFprobe could not inspect this file"
 
-- Install FFmpeg (<https://ffmpeg.org/download.html>) so `ffmpeg`/`ffprobe` are on PATH, or place both binaries in `<data-dir>/bin`.
+- Open **Diagnostics → Update engines**. On desktop the dependency manager installs `ffmpeg` and `ffprobe` from the official GyanD release build, verified against the checksum published by gyan.dev.
+- Alternatively install FFmpeg (<https://ffmpeg.org/download.html>) so `ffmpeg`/`ffprobe` are on `PATH`, or place both binaries in `<data-dir>/bin`.
 - The Converter refuses to process a file FFprobe cannot parse — this is intentional, it never processes blind.
+
+## Watch / Preview does not play
+
+- **A browser opened instead of an in-app window**: WebView2 Runtime is missing (common only on Windows 10). The preview falls back to your default browser by design — install [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) to get the embedded player.
+- **Black window / playback error**: MediaX resolves a direct stream with `yt-dlp -g` and plays it in HTML5 `<video>`; if playback fails the player reloads the source page, and **Open in browser** always works. Update yt-dlp from **Diagnostics → Update engines** — extractor changes (e.g. site format changes) are the usual cause.
+- **Live streams**: HLS streams are played via `hls.js` (fetched from jsDelivr when the WebView cannot play HLS natively); the machine needs internet access to jsDelivr for that fallback.
+- **Linux / macOS**: preview intentionally opens in your default browser.
+- **Preview button does nothing**: fetch metadata first — the button uses the fetched video's ID/URL and shows a toast if metadata is missing.
+
+## No system (OS) notification
+
+- Enable **Settings → Show notifications when downloads finish**. The in-app toast always appears; the OS notification is an additional native toast.
+- **Windows**: check Settings → System → Notifications (MediaX may be listed as "MediaX" or "Windows PowerShell" if the custom app identity was unavailable) and turn off Focus Assist / Do Not Disturb. In managed/restricted environments the custom AppUserModelID may be rejected; MediaX falls back to the default Windows toast identity.
+- **Linux**: install `libnotify-bin` / `notify-send`; the app ignores failures silently when no notification daemon is available.
+- **macOS**: notifications from scripted apps appear under Script Editor/Notifications; check System Settings → Notifications.
 
 ## "Metadata failed: …"
 
 - Read the toast: it contains the last lines of yt-dlp's stderr (e.g. unsupported URL, sign-in required, geo-block).
 - URLs must start with `http://` or `https://`; the validation rejects control characters and shell metacharacters.
-- Check your network/proxy. yt-dlp honors the usual environment variables.
+- Check your network/proxy. yt-dlp honors the usual environment variables (`HTTP_PROXY`, `HTTPS_PROXY`, …).
 
 ## Download failed / stuck at 0%
 
-- **Failed with "HTTP Error 403"** on some sites: update yt-dlp (Diagnostics → Update engines) — extractors change frequently.
+- **Failed with "HTTP Error 403"** on some sites: update yt-dlp (**Diagnostics → Update engines**) — extractors change frequently.
 - **Rate limited**: set a rate limit in Settings (e.g. `5M`) and reduce fragment concurrency.
 - **Stuck with no percentage**: the source did not publish a size; the progress bar stays indeterminate while size/speed/ETA still update when available.
+- **"Completed" with 0 B** was fixed in v0.1.3: MediaX now checks yt-dlp's exit code and reports the real error message instead.
 
 ## Pause / resume does not continue
 
@@ -48,11 +65,11 @@ Almost every engine problem is visible on the **Diagnostics** page: it shows yt-
 ## Windows-specific
 
 - If the app fails to start with a DLL error, ensure the Microsoft Visual C++ runtime is installed (standard on Windows 10/11).
-- Defender/SmartScreen warning for the portable exe: expected for unsigned binaries; check the SHA256SUMS.txt published with each release.
+- Defender/SmartScreen warning for the portable exe: expected for unsigned binaries; check the `SHA256SUMS.txt` published with each release.
 
 ## Android
 
-- If the download engine reports unavailable, the Chaquopy runtime failed to initialize — the app shows an honest explanation instead of a dead download button (see ANDROID.md for what is and isn't supported yet).
+- If the download engine reports unavailable, the Chaquopy runtime failed to initialize — the app shows an honest explanation instead of a dead download button (see [ANDROID.md](ANDROID.md) for what is and isn't supported yet).
 
 ## Resetting the app
 

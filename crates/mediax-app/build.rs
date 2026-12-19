@@ -1,4 +1,13 @@
 fn main() {
+    // Version SSOT: the repository-root VERSION file is the single source of
+    // truth. It is injected into the binary and the Windows resource block,
+    // and CI (scripts/version.py check) verifies every other surface matches.
+    let version = std::fs::read_to_string("../../VERSION")
+        .map(|s| s.trim().to_string())
+        .unwrap_or_else(|_| env!("CARGO_PKG_VERSION").to_string());
+    println!("cargo:rustc-env=MEDIAX_VERSION={version}");
+    println!("cargo:rerun-if-changed=../../VERSION");
+
     slint_build::compile("ui/main.slint").expect("Slint UI compilation failed");
     println!("cargo:rerun-if-changed=ui/");
 
@@ -12,6 +21,8 @@ fn main() {
         res.set("CompanyName", "PrivMITLab");
         res.set("LegalCopyright", "MIT License (c) 2026 PrivMITLab");
         res.set("OriginalFilename", "MediaX.exe");
+        res.set("ProductVersion", &format!("{version}.0"));
+        res.set("FileVersion", &format!("{version}.0"));
         res.compile()
             .expect("failed to embed Windows version resource");
         println!("cargo:rerun-if-changed=../../assets/MediaX.ico");

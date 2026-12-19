@@ -43,11 +43,14 @@ image = { version = "0.25", default-features = false, features = [
     "webp",
 ] }
 
-# Embedded video player window (WebView2) — Windows only; other desktop
+# Embedded video player window (WebView2) - Windows only; other desktop
 # platforms open the system browser instead.
 [target.'cfg(windows)'.dependencies]
 wry = "0.46"
 tao = "0.30"
+# System-level (Windows toast) notifications. Target-gated so Linux/macOS
+# builds keep using notify-send/osascript without pulling dbus.
+notify-rust = { version = "4", default-features = false }
 
 [features]
 default = ["desktop", "tray"]

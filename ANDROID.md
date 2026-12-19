@@ -6,7 +6,7 @@ Target: Android 11+ (API 30), `arm64-v8a` and `armeabi-v7a`.
 
 yt-dlp is a Python program. A Windows `yt-dlp.exe` cannot run on Android. This project uses the **Chaquopy** route, the standard way to run real CPython inside an Android app:
 
-- `android/app/build.gradle.kts` embeds **CPython 3.11** and pip-installs **yt-dlp** into the APK at build time.
+- `android/app/build.gradle.kts` embeds **CPython 3.11** and pip-installs **yt-dlp** into the APK at build time. The app version is read from the repository-root `VERSION` file (`versionCode = major×10000 + minor×100 + patch`, e.g. `0.1.3` → `103`); no version literal lives in Gradle.
 - `PythonBridge.kt` calls yt-dlp **as a library** through the Chaquopy runtime — no shell, no network to a helper server.
 - `assets/python/mediax_runner.py` is the thin runner that redirects yt-dlp stdout to a Kotlin callback, emitting the **same structured `%(progress)j` JSON protocol** the Rust desktop core parses, so the progress pipeline is identical on both platforms.
 - `DownloadService.kt` is a foreground service (`dataSync` type) that keeps downloads running with progress notifications.
@@ -37,11 +37,11 @@ The following are scaffolded but need device testing and more work before they c
 
 ```bash
 cd android
-gradle assembleDebug      # MediaX-Android-debug.apk
-gradle assembleRelease    # debug-signed until release keys are configured
+./gradlew assembleDebug      # MediaX-Android-debug.apk
+./gradlew assembleRelease    # debug-signed until release keys are configured
 ```
 
-CI builds both APKs on every push and attaches them to `v*` releases.
+CI builds both APKs on every push (`android.yml`) and attaches them to `v*` releases as `MediaX-Android-debug.apk` and `MediaX-Android-arm64.apk`. The workflow also verifies the version SSOT before building and requires Python 3.12 (Chaquopy `buildPython` must be ≤ 3.13) and JDK 17.
 
 ## Feature disabling policy
 

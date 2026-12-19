@@ -1,5 +1,14 @@
 # SECURITY.md
 
+## Supported versions
+
+Only the latest release receives security fixes. The version is read from the repository-root
+[`VERSION`](VERSION) file.
+
+| Version | Supported |
+| --- | --- |
+| 0.1.3 | Yes |
+
 ## Subprocess safety
 
 - **No shell, ever.** Every yt-dlp/FFmpeg/FFprobe invocation is built with `Command::args(...)` argument arrays. There is no `cmd /c`, no `sh -c`, no string concatenation of user input into a shell line.
@@ -7,6 +16,7 @@
 - **Filename sanitization** (`storage/filesystem.rs`): forbidden characters replaced, leading dots and trailing spaces stripped, Windows reserved device names prefixed, UTF-8-safe length cap.
 - **Path traversal guard**: output paths containing `..` are rejected; joined outputs must stay inside the configured download directory.
 - **No silent overwrite**: FFmpeg always runs with `-n`; yt-dlp jobs get `--no-overwrites` when enabled; the app refuses to start a conversion whose output file already exists.
+- **Preview player HTML**: the page title and stream/source URLs are escaped before being embedded in the player document (`player.rs`); script-tag sequences are neutralised in injected JavaScript strings.
 
 ## Dependency integrity
 
@@ -17,12 +27,19 @@
 - Updates are staged in `bin/.staging` and swapped atomically; the previous binary is retained as `.bak` for rollback. A working dependency is never silently replaced — if verification fails, the staged download is deleted and nothing changes.
 - Downloads use `curl` with `--fail`; a partial or error page can never be promoted.
 
+## Native notifications
+
+- Notifications are shown through the operating system's own daemon/API: WinRT toast on Windows, `osascript` on macOS, `notify-send` on Linux.
+- Delivery runs on a short-lived detached thread; a failed or missing notification service can never block downloads or the UI.
+- On Windows the app registers a per-user `AppUserModelId` under `HKCU\Software\Classes\AppUserModelId\PrivMITLab.MediaX` (`DisplayName = MediaX`) so the toast is attributed to MediaX. Nothing is written outside the current user's registry hive, and failures fall back to the default Windows toast identity.
+- Notification text is built only from the video title / local output path — no URLs with credentials and no shell interpolation (Windows uses the WinRT API directly; macOS escapes the `osascript` string; Linux passes arguments as an argv array).
+
 ## Privacy
 
 - **Local-first**: all settings, history and the media library live in SQLite on the user's device.
 - **No telemetry**, no analytics, no crash reporting service.
 - **No accounts**, no cloud, no forced registration.
-- The only network traffic is: (a) yt-dlp fetching the media you asked it to, (b) the dependency manager fetching engine updates, (c) thumbnail fetching performed by yt-dlp itself.
+- The only network traffic is: (a) yt-dlp fetching the media you asked it to, (b) the dependency manager fetching engine updates, (c) thumbnail fetching performed by yt-dlp itself, (d) optionally `hls.js` from jsDelivr when playing an HLS preview stream in the embedded player.
 
 ## Legal boundaries
 

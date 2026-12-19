@@ -63,6 +63,40 @@ impl YtDlp {
         Ok(String::from_utf8_lossy(&out.stdout).to_string())
     }
 
+    /// Arguments for resolving a direct playable stream URL (preview, not download).
+    pub fn stream_args(url: &str) -> Vec<String> {
+        vec![
+            "-g".into(),
+            "-f".into(),
+            "best[height<=720][ext=mp4]/best[height<=720]/best".into(),
+            "--no-playlist".into(),
+            "--no-warnings".into(),
+            url.to_string(),
+        ]
+    }
+
+    /// Resolve a direct playable media URL for the in-app preview player.
+    /// Returns the first URL yt-dlp prints (video stream; HLS `.m3u8` for
+    /// live streams). Never downloads media.
+    pub async fn stream_url(&self, url: &str) -> Result<String> {
+        let args = Self::stream_args(url);
+        let fut = self.run_text(&args);
+        let out = tokio::time::timeout(std::time::Duration::from_secs(45), fut)
+            .await
+            .map_err(|_| MediaxError::Other("stream URL resolution timed out".into()))??;
+        let line = out
+            .lines()
+            .map(|l| l.trim())
+            .find(|l| !l.is_empty())
+            .unwrap_or("");
+        if line.is_empty() {
+            return Err(MediaxError::Other(
+                "yt-dlp returned no playable stream URL".into(),
+            ));
+        }
+        Ok(line.to_string())
+    }
+
     /// Query the installed yt-dlp version string.
     pub async fn version(&self) -> Result<String> {
         let out = self.run_text(&["--version".to_string()]).await?;
@@ -317,6 +351,15 @@ mod tests {
         assert!(args.contains(&"--convert-subs".to_string()));
         assert!(args.contains(&"srt".to_string()));
         assert!(args.contains(&"--embed-subs".to_string()));
+    }
+
+    #[test]
+    fn stream_args_are_bounded_and_no_playlist() {
+        let args = YtDlp::stream_args("https://example.com/v");
+        assert_eq!(args[0], "-g");
+        assert!(args.contains(&"--no-playlist".to_string()));
+        assert!(args.contains(&"best[height<=720][ext=mp4]/best[height<=720]/best".to_string()));
+        assert_eq!(*args.last().unwrap(), "https://example.com/v");
     }
 
     #[test]

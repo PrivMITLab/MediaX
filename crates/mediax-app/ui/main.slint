@@ -151,6 +151,7 @@ export component AppWindow inherits Window {
     callback start-manual-merge();
     callback start-audio-download(int, int);
     callback watch-video();
+    callback open-in-browser();
     callback toggle-embed-subs(bool);
     callback toggle-embed-thumb(bool);
     callback toggle-embed-meta(bool);
@@ -294,6 +295,7 @@ export component AppWindow inherits Window {
                             fetch-metadata(url) => { fetch-metadata(url); }
                             start-download(idx) => { start-auto-download(idx); }
                             watch-video() => { watch-video(); }
+                            open-in-browser() => { open-in-browser(); }
                             toggle-embed-subs(v) => { toggle-embed-subs(v); }
                             toggle-embed-thumb(v) => { toggle-embed-thumb(v); }
                             toggle-embed-meta(v) => { toggle-embed-meta(v); }

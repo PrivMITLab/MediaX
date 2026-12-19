@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MediaX — Download. Convert. Manage.</title>
+  <meta name="description" content="MediaX is a free, local-first media downloader and converter for Windows, Linux, macOS and Android. Powered by yt-dlp and FFmpeg, built in Rust with a Slint UI. No account, no telemetry." />
+  <meta name="theme-color" content="#07070f" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="MediaX — Download. Convert. Manage." />
+  <meta property="og:description" content="A fast, private, local-first media downloader & converter built in Rust. yt-dlp + FFmpeg inside a clean UI." />
+  <meta property="og:image" content="social-preview.png" />
+  <meta property="og:url" content="https://privmitlab.github.io/MediaX/" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="aurora" aria-hidden="true"></div>
+
+  <!-- ============================== NAV ============================== -->
+  <header class="nav" id="nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="#top" aria-label="MediaX home">
+        <img src="icon.png" alt="" width="34" height="34" />
+        <span>Media<b>X</b></span>
+      </a>
+      <nav class="nav-links" id="nav-links" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#screens">Screens</a>
+        <a href="#install">Install</a>
+        <a href="#requirements">Requirements</a>
+        <a href="#credits">Credits</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <div class="nav-actions">
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Toggle theme">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+        </button>
+        <a class="btn btn-ghost btn-sm" href="https://github.com/PrivMITLab/MediaX" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1.1-.8.1-.8.1-.8 1.2.1 1.9 1.3 1.9 1.3 1.1 1.9 2.9 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.6 4.3 18.6 4.6 18.6 4.6c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z"/></svg>
+          GitHub
+        </a>
+        <a class="btn btn-primary btn-sm" href="https://github.com/PrivMITLab/MediaX/releases/latest" target="_blank" rel="noopener">Download</a>
+        <button class="icon-btn nav-toggle" id="nav-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="nav-links">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- ============================== HERO ============================== -->
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <span class="eyebrow"><span class="dot"></span> <code>v<span data-app-version data-raw>0.1.3</span></code> · Windows · Linux · macOS · Android</span>
+          <h1>Every video.<br /><span class="grad">One clean app.</span></h1>
+          <p class="lede">
+            MediaX puts the full power of <strong>yt-dlp</strong> and <strong>FFmpeg</strong> behind a fast,
+            native interface. Paste a link, preview it, pick a quality, and keep the file —
+            with no terminal, no account and no telemetry.
+          </p>
+          <div class="cta-row">
+            <a class="btn btn-primary" id="cta-primary" href="https://github.com/PrivMITLab/MediaX/releases/latest/download/MediaX-Setup.exe">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 20h16"/></svg>
+              <span id="cta-label">Download for Windows</span>
+            </a>
+            <a class="btn btn-ghost" href="https://github.com/PrivMITLab/MediaX" target="_blank" rel="noopener">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1.1-.8.1-.8.1-.8 1.2.1 1.9 1.3 1.9 1.3 1.1 1.9 2.9 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.6 4.3 18.6 4.6 18.6 4.6c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z"/></svg>
+              Source on GitHub
+            </a>
+          </div>
+          <p class="os-note" id="os-note">Windows 10/11 · Linux · macOS · Android 11+ — pick your platform on the releases page.</p>
+          <div class="stat-row">
+            <div class="stat"><b>12</b><span>Screens</span></div>
+            <div class="stat"><b>0</b><span>Telemetry</span></div>
+            <div class="stat"><b>2</b><span>Auto-installed engines</span></div>
+            <div class="stat"><b>MIT</b><span>Open source</span></div>
+          </div>
+        </div>
+
+        <div class="shot-frame reveal">
+          <div class="window-bar"><i></i><i></i><i></i><span>MediaX — Dashboard</span></div>
+          <img src="screenshots/01-dashboard.png" width="1180" height="760" alt="MediaX dashboard showing engine status and quick actions" loading="eager" onerror="this.outerHTML='&lt;div class=&quot;shot-ph&quot;&gt;MediaX app preview&lt;/div&gt;'" />
+          <div class="float-pill p1">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>
+            SHA-256 verified engines
+          </div>
+          <div class="float-pill p2">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg>
+            Live speed · ETA · size
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== ENGINE STRIP ============================== -->
+    <div class="strip">
+      <div class="wrap">
+        <p class="strip-label">Standing on the shoulders of open source</p>
+        <div class="strip-row">
+          <a class="chip" href="https://github.com/yt-dlp/yt-dlp" target="_blank" rel="noopener"><i></i>yt-dlp</a>
+          <a class="chip" href="https://ffmpeg.org" target="_blank" rel="noopener"><i></i>FFmpeg</a>
+          <a class="chip" href="https://www.rust-lang.org" target="_blank" rel="noopener"><i></i>Rust</a>
+          <a class="chip" href="https://slint.dev" target="_blank" rel="noopener"><i></i>Slint</a>
+          <a class="chip" href="https://sqlite.org" target="_blank" rel="noopener"><i></i>SQLite</a>
+          <a class="chip" href="https://tokio.rs" target="_blank" rel="noopener"><i></i>Tokio</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============================== FEATURES ============================== -->
+    <section id="features">
+      <div class="wrap">
+        <div class="sec-head reveal">
+          <p class="sec-kicker">Features</p>
+          <h2>Everything a downloader should be.<br />Nothing it shouldn’t.</h2>
+          <p>Local-first by design: your history, settings and media never leave your machine. The engines install themselves on first launch and stay up to date with one click.</p>
+        </div>
+
+        <div class="bento">
+          <article class="card span-2 reveal">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 20h16"/></svg></span>
+            <h3>Zero manual setup</h3>
+            <p>On first launch MediaX downloads the official <code>yt-dlp</code> and <code>FFmpeg</code> builds, verifies their SHA-256 checksums and swaps them in — staged, with automatic rollback.</p>
+          </article>
+          <article class="card span-2 reveal">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3V9Z"/></svg></span>
+            <h3>Preview before you download</h3>
+            <p>Watch any fetched video or live stream in the built-in player. MediaX resolves a direct stream and plays it in a native HTML5 player, with a one-click hand-off to your browser.</p>
+          </article>
+          <article class="card span-2 reveal">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="19" cy="18" r="2.5"/></svg></span>
+            <h3>Smart format selection</h3>
+            <p>The BEST video and audio formats are picked automatically with sizes and the merge container shown up front. Need control? The Format Explorer lists every codec, fps, bitrate and format id.</p>
+          </article>
+          <article class="card span-2 reveal">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg></span>
+            <h3>Audio Studio</h3>
+            <p>Extract MP3, M4A, AAC, WAV or FLAC with bitrate control, metadata embedding and cover art — or keep the original stream untouched.</p>
+          </article>
+          <article class="card span-2 reveal">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/><path d="M8 4v16"/></svg></span>
+            <h3>Playlists &amp; subtitles</h3>
+            <p>Fetch playlists flat and fast, pick individual entries or ranges, drop duplicates, and download or embed subtitles in SRT/VTT across languages.</p>
+          </article>
+          <article class="card span-2 reveal">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+            <h3>Queue you can trust</h3>
+            <p>Priorities, concurrency slots, live percentage, speed, ETA and size, pause/resume via <code>.part</code> files, auto-retry and scheduled starts.</p>
+          </article>
+          <article class="card span-3 reveal">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14 4 6 6-9 9H5v-6l9-9Z"/><path d="m12 6 6 6"/></svg></span>
+            <h3>FFmpeg Studio</h3>
+            <p>Inspect with ffprobe, remux to MP4/MKV, transcode H.264/H.265/VP9 with CRF presets, scale resolution, change fps and convert audio — with live progress, cancellation and a strict never-overwrite rule.</p>
+          </article>
+          <article class="card span-3 reveal">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5m0 14h16"/><path d="M8 15l3-4 3 2 4-6"/></svg></span>
+            <h3>History, library &amp; system notifications</h3>
+            <p>SQLite history with search, filters and friendly local dates, a scan of your media library, duplicate warnings, and native OS notifications when a download or conversion finishes.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== SCREENSHOTS ============================== -->
+    <section id="screens">
+      <div class="wrap">
+        <div class="sec-head reveal">
+          <p class="sec-kicker">Product tour</p>
+          <h2>Twelve screens. One <span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">coherent</span> workspace.</h2>
+          <p>Real screenshots captured from the MediaX application running in CI on a clean virtual display — no mockups, no retouching.</p>
+        </div>
+
+        <div class="shots-grid">
+          <figure class="shot-card shot-feature reveal">
+            <span class="num">01</span>
+            <img src="screenshots/02-new-download.png" width="1180" height="720" alt="New Download screen with metadata card, format summary and quality picker" loading="lazy" onerror="this.style.display='none'" />
+            <figcaption><b>New Download</b><span>Paste → fetch → preview. Thumbnail, channel, BEST format chips, merge container, duplicate warning and “Watch / Preview”.</span></figcaption>
+          </figure>
+          <figure class="shot-card reveal">
+            <span class="num">02</span>
+            <img src="screenshots/01-dashboard.png" width="1180" height="760" alt="MediaX dashboard" loading="lazy" onerror="this.style.display='none'" />
+            <figcaption><b>Dashboard</b><span>Engine health, queue counters and quick actions at a glance.</span></figcaption>
+          </figure>
+          <figure class="shot-card reveal">
+            <span class="num">03</span>
+            <img src="screenshots/03-format-explorer.png" width="1180" height="760" alt="Format Explorer listing every format with codec, fps and size" loading="lazy" onerror="this.style.display='none'" />
+            <figcaption><b>Format Explorer</b><span>Every video, audio and subtitle stream with codec, fps, size and format id.</span></figcaption>
+          </figure>
+          <figure class="shot-card reveal">
+            <span class="num">04</span>
+            <img src="screenshots/04-queue.png" width="1180" height="760" alt="Download Queue with live progress" loading="lazy" onerror="this.style.display='none'" />
+            <figcaption><b>Download Queue</b><span>Live progress, priorities, pause/resume/cancel/retry.</span></figcaption>
+          </figure>
+          <figure class="shot-card reveal">
+            <span class="num">05</span>
+            <img src="screenshots/05-playlists.png" width="1180" height="760" alt="Playlist Manager with entry selection" loading="lazy" onerror="this.style.display='none'" />
+            <figcaption><b>Playlists</b><span>Per-entry selection, ranges and duplicate removal.</span></figcaption>
+          </figure>
+          <figure class="shot-card reveal">
+            <span class="num">06</span>
+            <img src="screenshots/06-audio-studio.png" width="1180" height="760" alt="Audio Studio conversion options" loading="lazy" onerror="this.style.display='none'" />
+            <figcaption><b>Audio Studio</b><span>MP3, M4A, AAC, WAV, FLAC with bitrate, metadata and cover art.</span></figcaption>
+          </figure>
+          <figure class="shot-card reveal">
+            <span class="num">07</span>
+            <img src="screenshots/07-ffmpeg-converter.png" width="1180" height="760" alt="FFmpeg Converter with codec and CRF presets" loading="lazy" onerror="this.style.display='none'" />
+            <figcaption><b>FFmpeg Converter</b><span>Probe, remux, transcode, scale and compress with live progress.</span></figcaption>
+          </figure>
+          <figure class="shot-card reveal">
+            <span class="num">08</span>
+            <img src="screenshots/08-media-library.png" width="1180" height="760" alt="Media Library scanning the output folder" loading="lazy" onerror="this.style.display='none'" />
+            <figcaption><b>Media Library</b><span>Scan your output folder, open files or copy paths.</span></figcaption>
+          </figure>
+          <figure class="shot-card reveal">
+            <span class="num">09</span>
+            <img src="screenshots/09-history.png" width="1180" height="760" alt="Download History with search and filters" loading="lazy" onerror="this.style.display='none'" />
+            <figcaption><b>History</b><span>SQLite-backed search, filters, re-download and friendly dates.</span></figcaption>
+          </figure>
+          <figure class="shot-card reveal">
+            <span class="num">10</span>
+            <img src="screenshots/10-settings.png" width="1180" height="760" alt="Settings page with download directory and engines" loading="lazy" onerror="this.style.display='none'" />
+            <figcaption><b>Settings</b><span>Output templates, rate limits, retries, archive and notifications.</span></figcaption>
+          </figure>
+          <figure class="shot-card reveal">
+            <span class="num">11</span>
+            <img src="screenshots/11-advanced.png" width="1180" height="760" alt="Advanced settings with live command preview" loading="lazy" onerror="this.style.display='none'" />
+            <figcaption><b>Advanced</b><span>Extractor args, fragment concurrency and a live command preview.</span></figcaption>
+          </figure>
+          <figure class="shot-card reveal">
+            <span class="num">12</span>
+            <img src="screenshots/12-diagnostics.png" width="1180" height="760" alt="Diagnostics page showing engine versions and update controls" loading="lazy" onerror="this.style.display='none'" />
+            <figcaption><b>Diagnostics</b><span>Engine versions, paths, one-click updates and logs.</span></figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== INSTALL ============================== -->
+    <section id="install">
+      <div class="wrap">
+        <div class="sec-head reveal">
+          <p class="sec-kicker">Install</p>
+          <h2>From zero to first download in under a minute.</h2>
+          <p>Pick your platform. Nothing else needs to be installed manually — MediaX fetches and verifies its engines on first launch.</p>
+        </div>
+
+        <div class="steps">
+          <div class="step reveal">
+            <h3>Get the app</h3>
+            <p>Windows: <a class="inline-link" href="https://github.com/PrivMITLab/MediaX/releases/latest/download/MediaX-Setup.exe">MediaX-Setup.exe</a> (installer) or <a class="inline-link" href="https://github.com/PrivMITLab/MediaX/releases/latest/download/MediaX-Portable.exe">MediaX-Portable.exe</a>. Linux/macOS: grab the release binary. Android 11+: <a class="inline-link" href="https://github.com/PrivMITLab/MediaX/releases/latest/download/MediaX-Android-arm64.apk">ARM64 APK</a>.</p>
+          </div>
+          <div class="step reveal">
+            <h3>Let the one-time setup run</h3>
+            <p>MediaX downloads <code>yt-dlp</code> (≈ 3 MB) and <code>FFmpeg</code> (≈ 80 MB) from their official releases, verifies SHA-256 checksums and enables downloads automatically. Progress is shown in-app.</p>
+          </div>
+          <div class="step reveal">
+            <h3>Paste, preview, download</h3>
+            <p>Paste any supported URL, press <em>Fetch metadata</em>, optionally <em>Watch / Preview</em>, choose the quality and hit download. Convert later in FFmpeg Studio if you need another container.</p>
+          </div>
+        </div>
+
+        <div class="card reveal" style="margin-top:22px">
+          <h3 style="margin-top:0">How long does the first-run setup take?</h3>
+          <div class="table-wrap" style="margin-top:14px">
+            <table>
+              <thead>
+                <tr><th>Component</th><th>Size</th><th>@ 2 MB/s</th><th>@ 10 MB/s</th><th>@ 50 MB/s</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>yt-dlp</code> (standalone)</td><td>≈ 3 MB</td><td>~2 s</td><td>&lt; 1 s</td><td>&lt; 1 s</td></tr>
+                <tr><td><code>FFmpeg</code> + <code>ffprobe</code></td><td>≈ 80 MB</td><td>~40 s</td><td>~8 s</td><td>~2 s</td></tr>
+                <tr><td>MediaX app (installer / portable)</td><td>≈ 15 MB</td><td>~8 s</td><td>~2 s</td><td>&lt; 1 s</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p style="margin-top:14px;font-size:13px;color:var(--text-3)">Times are download-only estimates for the one-time engine setup; the app itself is a single small native binary. Engines are cached in the app data folder and reused on every later launch.</p>
+        </div>
+
+        <div class="card reveal" style="margin-top:16px">
+          <h3 style="margin-top:0">Build from source</h3>
+          <p style="margin-bottom:12px">You need <a class="inline-link" href="https://rustup.rs" target="_blank" rel="noopener">Rust 1.89+</a> (and the Slint system libraries on Linux).</p>
+          <pre style="margin:0;padding:16px;border-radius:12px;background:rgba(0,0,0,.35);border:1px solid var(--border);overflow-x:auto;font-family:var(--mono);font-size:12.5px;line-height:1.7;color:var(--text-2)"><code>git clone https://github.com/PrivMITLab/MediaX
+cd MediaX
+cargo build --release -p mediax-app   # desktop binary
+cargo test  -p mediax-core            # unit tests</code></pre>
+          <p style="margin-top:12px;font-size:13px"><a class="inline-link" href="https://github.com/PrivMITLab/MediaX/blob/main/BUILD.md">BUILD.md</a> · <a class="inline-link" href="https://github.com/PrivMITLab/MediaX/blob/main/WINDOWS.md">WINDOWS.md</a> · <a class="inline-link" href="https://github.com/PrivMITLab/MediaX/blob/main/ANDROID.md">ANDROID.md</a></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== REQUIREMENTS ============================== -->
+    <section id="requirements">
+      <div class="wrap">
+        <div class="sec-head reveal">
+          <p class="sec-kicker">Requirements</p>
+          <h2>What your PC needs — and what MediaX installs for you.</h2>
+          <p>Nothing is required beyond the operating system itself on Windows 11. Here is the honest checklist per platform, including the optional pieces and how to add them if they are missing.</p>
+        </div>
+
+        <div class="table-wrap reveal">
+          <table>
+            <thead>
+              <tr><th>Requirement</th><th>Windows 10/11 x64</th><th>Linux</th><th>macOS</th><th>Android</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Rust</strong> <code>1.89+</code></td>
+                <td><span class="pill-ok">Not needed</span> prebuilt exe</td>
+                <td><span class="pill-req">Build only</span> <a class="inline-link" href="https://rustup.rs" target="_blank" rel="noopener">rustup.rs</a></td>
+                <td><span class="pill-req">Build only</span> <a class="inline-link" href="https://rustup.rs" target="_blank" rel="noopener">rustup.rs</a></td>
+                <td><span class="pill-ok">Not needed</span> prebuilt APK</td>
+              </tr>
+              <tr>
+                <td><strong>yt-dlp</strong></td>
+                <td><span class="pill-auto">Auto-installed</span> SHA-256 verified</td>
+                <td><span class="pill-auto">Auto-installed</span> or <code>yt-dlp</code> on PATH</td>
+                <td><span class="pill-auto">Auto-installed</span> or on PATH</td>
+                <td><span class="pill-auto">Bundled</span> via Chaquopy</td>
+              </tr>
+              <tr>
+                <td><strong>FFmpeg + ffprobe</strong></td>
+                <td><span class="pill-auto">Auto-installed</span> ≈ 80 MB one-time</td>
+                <td><span class="pill-auto">Auto-installed</span> or on PATH</td>
+                <td><span class="pill-auto">Auto-installed</span> or on PATH</td>
+                <td><span class="pill-req">Optional</span> bundled ffmpeg per ABI (scaffold)</td>
+              </tr>
+              <tr>
+                <td><strong>WebView2 Runtime</strong></td>
+                <td><span class="pill-req">Recommended</span> preinstalled on Win 11; <a class="inline-link" href="https://developer.microsoft.com/microsoft-edge/webview2/" target="_blank" rel="noopener">download for Win 10</a>. Without it preview opens in your browser.</td>
+                <td><span class="pill-ok">Not needed</span> system browser</td>
+                <td><span class="pill-ok">Not needed</span> system browser</td>
+                <td><span class="pill-ok">Not needed</span> Android WebView</td>
+              </tr>
+              <tr>
+                <td><strong>VC++ Redistributable 2015–2022 (x64)</strong></td>
+                <td><span class="pill-req">Usually present</span> <a class="inline-link" href="https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist" target="_blank" rel="noopener">Microsoft download</a> if the exe does not start</td>
+                <td><span class="pill-ok">Not needed</span></td>
+                <td><span class="pill-ok">Not needed</span></td>
+                <td><span class="pill-ok">Not needed</span></td>
+              </tr>
+              <tr>
+                <td><strong>VLC (optional)</strong></td>
+                <td><span class="pill-auto">Optional</span> used for “Play file” when found; otherwise the default player</td>
+                <td><span class="pill-auto">Optional</span></td>
+                <td><span class="pill-auto">Optional</span></td>
+                <td><span class="pill-ok">Not needed</span></td>
+              </tr>
+              <tr>
+                <td><strong>Slint system libs</strong></td>
+                <td><span class="pill-ok">Not needed</span></td>
+                <td><span class="pill-req">Build only</span> <code>libxkbcommon-dev</code>, <code>libwayland-dev</code>, <code>libxcb*-dev</code>, <code>libfontconfig1-dev</code></td>
+                <td><span class="pill-ok">Not needed</span></td>
+                <td><span class="pill-ok">Not needed</span></td>
+              </tr>
+              <tr>
+                <td><strong>Python</strong></td>
+                <td><span class="pill-ok">Not needed</span> standalone binary</td>
+                <td><span class="pill-ok">Not needed</span></td>
+                <td><span class="pill-ok">Not needed</span></td>
+                <td><span class="pill-ok">Embedded</span> CPython 3.11</td>
+              </tr>
+              <tr>
+                <td><strong>OS version</strong></td>
+                <td>Windows 10 or 11 (x64)</td>
+                <td>Modern glibc distro (X11/Wayland)</td>
+                <td>macOS 11+ (Apple Silicon)</td>
+                <td>Android 11+ (API 30)</td>
+              </tr>
+              <tr>
+                <td><strong>Disk space</strong></td>
+                <td>≈ 15 MB app + ≈ 100 MB engines + your media</td>
+                <td>≈ 15 MB app + ≈ 100 MB engines</td>
+                <td>≈ 15 MB app + ≈ 100 MB engines</td>
+                <td>≈ 60 MB APK + your media</td>
+              </tr>
+              <tr>
+                <td><strong>Internet</strong></td>
+                <td>Required for downloads and one-time engine setup</td>
+                <td>Required for downloads and engine setup</td>
+                <td>Required for downloads and engine setup</td>
+                <td>Required for downloads</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="os-note" style="margin-top:16px">Full per-platform instructions live in <a class="inline-link" href="https://github.com/PrivMITLab/MediaX/blob/main/BUILD.md">BUILD.md</a>, <a class="inline-link" href="https://github.com/PrivMITLab/MediaX/blob/main/WINDOWS.md">WINDOWS.md</a> and <a class="inline-link" href="https://github.com/PrivMITLab/MediaX/blob/main/ANDROID.md">ANDROID.md</a>.</p>
+      </div>
+    </section>
+
+    <!-- ============================== CREDITS ============================== -->
+    <section id="credits">
+      <div class="wrap">
+        <div class="sec-head reveal">
+          <p class="sec-kicker">Credits &amp; thanks</p>
+          <h2>Built on the work of many open-source people.</h2>
+          <p>MediaX would not exist without these projects. Every link goes straight to the upstream repository or homepage — please star, sponsor and support them.</p>
+        </div>
+
+        <div class="credits">
+          <a class="credit reveal" href="https://github.com/yt-dlp/yt-dlp" target="_blank" rel="noopener"><span class="logo">yt</span><span><b>yt-dlp</b><span>Extraction engine · Unlicense</span></span></a>
+          <a class="credit reveal" href="https://ffmpeg.org" target="_blank" rel="noopener"><span class="logo">FF</span><span><b>FFmpeg &amp; ffprobe</b><span>Merge, convert, probe · LGPL/GPL</span></span></a>
+          <a class="credit reveal" href="https://www.rust-lang.org" target="_blank" rel="noopener"><span class="logo">Rs</span><span><b>Rust</b><span>Language &amp; toolchain · MIT/Apache-2.0</span></span></a>
+          <a class="credit reveal" href="https://slint.dev" target="_blank" rel="noopener"><span class="logo">Sl</span><span><b>Slint</b><span>Native UI toolkit · GPL/Commercial</span></span></a>
+          <a class="credit reveal" href="https://sqlite.org" target="_blank" rel="noopener"><span class="logo">DB</span><span><b>SQLite + rusqlite</b><span>History &amp; settings · Public domain / MIT</span></span></a>
+          <a class="credit reveal" href="https://tokio.rs" target="_blank" rel="noopener"><span class="logo">Tk</span><span><b>Tokio</b><span>Async runtime · MIT</span></span></a>
+          <a class="credit reveal" href="https://github.com/tauri-apps/wry" target="_blank" rel="noopener"><span class="logo">wr</span><span><b>wry &amp; tao</b><span>Embedded WebView2 player · MIT/Apache-2.0</span></span></a>
+          <a class="credit reveal" href="https://github.com/hoodie/notify-rust" target="_blank" rel="noopener"><span class="logo">nr</span><span><b>notify-rust</b><span>Native OS notifications · MIT</span></span></a>
+          <a class="credit reveal" href="https://github.com/image-rs/image" target="_blank" rel="noopener"><span class="logo">im</span><span><b>image</b><span>Thumbnail decoding · MIT/Apache-2.0</span></span></a>
+          <a class="credit reveal" href="https://github.com/PolyMeilex/rfd" target="_blank" rel="noopener"><span class="logo">rf</span><span><b>rfd</b><span>Native file dialogs · MIT</span></span></a>
+          <a class="credit reveal" href="https://github.com/Byron/open-rs" target="_blank" rel="noopener"><span class="logo">op</span><span><b>open</b><span>Open files &amp; URLs · MIT</span></span></a>
+          <a class="credit reveal" href="https://github.com/1Password/arboard" target="_blank" rel="noopener"><span class="logo">ar</span><span><b>arboard</b><span>Clipboard URL detection · MIT/Apache-2.0</span></span></a>
+          <a class="credit reveal" href="https://github.com/RustCrypto/hashes" target="_blank" rel="noopener"><span class="logo">sh</span><span><b>sha2</b><span>Engine checksum verification · MIT/Apache-2.0</span></span></a>
+          <a class="credit reveal" href="https://serde.rs" target="_blank" rel="noopener"><span class="logo">sd</span><span><b>serde &amp; serde_json</b><span>yt-dlp JSON parsing · MIT/Apache-2.0</span></span></a>
+          <a class="credit reveal" href="https://github.com/chronotope/chrono" target="_blank" rel="noopener"><span class="logo">ch</span><span><b>chrono</b><span>Local timestamps &amp; scheduling · MIT/Apache-2.0</span></span></a>
+          <a class="credit reveal" href="https://github.com/tokio-rs/tracing" target="_blank" rel="noopener"><span class="logo">tr</span><span><b>tracing</b><span>Structured logs · MIT</span></span></a>
+          <a class="credit reveal" href="https://jrsoftware.org/isinfo.php" target="_blank" rel="noopener"><span class="logo">IS</span><span><b>Inno Setup</b><span>Windows installer · Freeware</span></span></a>
+          <a class="credit reveal" href="https://chaquo.com/chaquopy/" target="_blank" rel="noopener"><span class="logo">Ch</span><span><b>Chaquopy</b><span>CPython on Android · MIT</span></span></a>
+          <a class="credit reveal" href="https://github.com/features/actions" target="_blank" rel="noopener"><span class="logo">CI</span><span><b>GitHub Actions</b><span>CI, builds &amp; releases · GitHub</span></span></a>
+        </div>
+        <p class="os-note" style="margin-top:18px">Also thanks to the maintainers of <code>thiserror</code>, <code>winresource</code>, <code>tracing-appender</code>, <code>tempfile</code>, the AndroidX libraries and the wider Rust, Slint and yt-dlp communities. Full license texts: <a class="inline-link" href="https://github.com/PrivMITLab/MediaX/blob/main/THIRD_PARTY_LICENSES.md">THIRD_PARTY_LICENSES.md</a>.</p>
+      </div>
+    </section>
+
+    <!-- ============================== FAQ ============================== -->
+    <section id="faq">
+      <div class="wrap">
+        <div class="sec-head reveal">
+          <p class="sec-kicker">FAQ</p>
+          <h2>Questions people actually ask.</h2>
+        </div>
+        <div class="faq">
+          <details class="reveal" open>
+            <summary>Why doesn’t “Watch / Preview” open a window?</summary>
+            <p>On Windows the preview plays inside an embedded WebView2 window using a direct stream resolved by yt-dlp. If the WebView2 runtime is missing (some Windows 10 machines), MediaX automatically opens the page in your default browser and tells you why. The <em>Open in browser</em> button on New Download always works as a direct hand-off. On Linux and macOS the system browser is used.</p>
+          </details>
+          <details class="reveal">
+            <summary>I get no notification when a download finishes.</summary>
+            <p>Enable <em>Settings → Show notifications when downloads finish</em>. MediaX then raises a native OS notification (Windows toast, macOS Notification Center, Linux <code>notify-send</code>) in addition to the in-app toast. On Windows, make sure Focus Assist / Do Not Disturb is off.</p>
+          </details>
+          <details class="reveal">
+            <summary>Do I need Python, yt-dlp or FFmpeg installed?</summary>
+            <p>No. The first time MediaX starts it downloads the official <code>yt-dlp</code> and <code>FFmpeg</code> binaries into its own data folder and verifies their SHA-256 checksums. If you already have them on your <code>PATH</code> they are detected and used instead. Engines can be updated any time from Diagnostics.</p>
+          </details>
+          <details class="reveal">
+            <summary>Is my data sent anywhere?</summary>
+            <p>Never. There is no telemetry, no account and no cloud. Settings and history live in a local SQLite database, thumbnails and engines live in the app data folder, and the only network traffic is the URL you ask MediaX to fetch plus the one-time engine downloads.</p>
+          </details>
+          <details class="reveal">
+            <summary>Which sites are supported?</summary>
+            <p>Every site yt-dlp supports: YouTube and YouTube Live, Instagram, Facebook, X/Twitter, TikTok, Twitch, SoundCloud, Dailymotion, Vimeo and hundreds more. Paste any URL and MediaX will try to fetch its metadata.</p>
+          </details>
+          <details class="reveal">
+            <summary>Is MediaX free? What about DRM?</summary>
+            <p>Yes — MIT licensed. MediaX is a front-end for yt-dlp and does not bypass DRM, paywalls or access controls. Please download only content you own or are authorized to save, and respect each site’s terms.</p>
+          </details>
+          <details class="reveal">
+            <summary>Where can I see the exact version and changelog?</summary>
+            <p>The current version is <strong>v<span data-app-version data-raw>0.1.3</span></strong>, tracked in a single <code>VERSION</code> file and verified across every build surface in CI. See the <a href="https://github.com/PrivMITLab/MediaX/releases" target="_blank" rel="noopener">releases page</a> for notes and downloads.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============================== FOOTER ============================== -->
+  <footer>
+    <div class="wrap">
+      <div class="foot-grid">
+        <div class="foot-brand">
+          <a class="brand" href="#top"><img src="icon.png" alt="" width="34" height="34" /><span>Media<b>X</b></span></a>
+          <p>Download. Convert. Manage.<br />A local-first media downloader &amp; converter built in Rust with Slint, yt-dlp and FFmpeg.</p>
+        </div>
+        <div class="foot-cols">
+          <div class="foot-col">
+            <h4>Product</h4>
+            <a href="#features">Features</a>
+            <a href="#screens">Screenshots</a>
+            <a href="#install">Install</a>
+            <a href="#requirements">Requirements</a>
+            <a href="#faq">FAQ</a>
+          </div>
+          <div class="foot-col">
+            <h4>Repository</h4>
+            <a href="https://github.com/PrivMITLab/MediaX" target="_blank" rel="noopener">Source code</a>
+            <a href="https://github.com/PrivMITLab/MediaX/releases" target="_blank" rel="noopener">Releases</a>
+            <a href="https://github.com/PrivMITLab/MediaX/blob/main/BUILD.md" target="_blank" rel="noopener">Build guide</a>
+            <a href="https://github.com/PrivMITLab/MediaX/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a>
+            <a href="https://github.com/PrivMITLab/MediaX/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contributing</a>
+          </div>
+          <div class="foot-col">
+            <h4>Legal</h4>
+            <a href="https://github.com/PrivMITLab/MediaX/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+            <a href="https://github.com/PrivMITLab/MediaX/blob/main/THIRD_PARTY_LICENSES.md" target="_blank" rel="noopener">Third-party licenses</a>
+            <a href="#credits">Credits &amp; thanks</a>
+          </div>
+        </div>
+      </div>
+      <div class="foot-base">
+        <span>© <span id="year">2026</span> PrivMITLab · MediaX <span data-app-version>v0.1.3</span></span>
+        <span>Not affiliated with YouTube or any supported site. Use responsibly.</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="version.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

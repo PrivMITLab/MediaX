@@ -132,6 +132,7 @@ export component PageNewDownload inherits Rectangle {
     callback fetch-metadata(string);
     callback start-download(int);
     callback watch-video();
+    callback open-in-browser();
     callback toggle-embed-subs(bool);
     callback toggle-embed-thumb(bool);
     callback toggle-embed-meta(bool);
@@ -211,8 +212,10 @@ export component PageNewDownload inherits Rectangle {
                     HorizontalLayout {
                         alignment: start;
                         spacing: 10px;
-                        // Watch the video (and live streams) inside MediaX.
+                        // Watch the video (and live streams) inside MediaX,
+                        // or hand the URL to the system browser.
                         Button { text: "Watch / Preview"; clicked => { root.watch-video(); } }
+                        Button { text: "Open in browser"; clicked => { root.open-in-browser(); } }
                     }
                 }
             }

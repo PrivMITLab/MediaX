@@ -8,12 +8,20 @@ android {
     namespace = "com.privmitlab.mediax"
     compileSdk = 34
 
+    // Version SSOT: read the repository-root VERSION file so the Android app
+    // can never drift from the desktop builds. versionCode follows the same
+    // formula as scripts/version.py (major * 10000 + minor * 100 + patch).
+    val mediaxVersion: String = rootProject.file("../VERSION").readText().trim()
+
     defaultConfig {
         applicationId = "com.privmitlab.mediax"
         minSdk = 30            // Android 11+
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.1.3"
+        versionCode = {
+            val (major, minor, patch) = mediaxVersion.split(".").map { it.toInt() }
+            major * 10000 + minor * 100 + patch
+        }()
+        versionName = mediaxVersion
 
         ndk {
             // ARM64 primary; ARMv7 built too (see splits below).

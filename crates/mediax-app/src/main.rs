@@ -37,9 +37,10 @@ use tokio::io::BufReader;
 
 slint::include_modules!();
 
+mod notifier;
 mod player;
 
-const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+const APP_VERSION: &str = env!("MEDIAX_VERSION");
 
 // ---------------------------------------------------------------------------
 // Shared application state (Send + Sync; the UI handle is stored as Weak)
@@ -927,6 +928,12 @@ fn spawn_worker(ctx: &Arc<Ctx>, id: u64) {
                     sync_library_model(ui, &ctx);
                     if ui.get_notifications() {
                         toast(ui, &format!("Finished: {}", title));
+                        // System-level notification: visible even when the
+                        // app is minimised or in the background.
+                        notifier::notify(
+                            "Download finished",
+                            &format!("{} is ready in your library.", title),
+                        );
                     }
                 });
             }
@@ -939,6 +946,9 @@ fn spawn_worker(ctx: &Arc<Ctx>, id: u64) {
                         let ctx = ui_ctx(ui);
                         sync_queue_model(ui, &ctx);
                         toast(ui, &format!("Download failed: {}", message));
+                        if ui.get_notifications() {
+                            notifier::notify("Download failed", &message);
+                        }
                     });
                 }
             }
@@ -1639,6 +1649,12 @@ rt.spawn(async move {
                             if ok {
                                 ui.set_conv_progress(100.0);
                                 toast(ui, &format!("Processing complete: {}", output.display()));
+                                if ui.get_notifications() {
+                                    notifier::notify(
+                                        "Processing complete",
+                                        &format!("Saved to {}", output.display()),
+                                    );
+                                }
                                 let ctx = ui_ctx(ui);
                                 sync_library_model(ui, &ctx);
                             } else {
@@ -1919,17 +1935,103 @@ rt.spawn(async move {
                 toast(&ui, "Fetch metadata first, then press Watch.");
                 return;
             };
-            let url = player::playable_url(
+            let page_url = player::playable_url(
                 &info.id,
                 info.webpage_url.as_deref().unwrap_or(""),
                 info.extractor_key.as_deref().unwrap_or(""),
             );
-            if url.is_empty() {
+            let source_url = info
+                .webpage_url
+                .clone()
+                .filter(|u| !u.is_empty())
+                .unwrap_or_else(|| page_url.clone());
+            if page_url.is_empty() && source_url.is_empty() {
                 toast(&ui, "No playable URL for this item.");
                 return;
             }
-            if let Err(e) = player::open_player(&url, &format!("MediaX - {}", info.title)) {
-                toast(&ui, &e.to_string());
+            let title = info.title.clone();
+            let engine = ctx2.ytdlp.lock().unwrap().clone();
+            let ctx3 = ctx2.clone();
+            ui.set_busy(false);
+            toast(&ui, "Preparing preview...");
+            ctx2.rt.spawn(async move {
+                // Prefer a direct stream URL: a native HTML5 <video> plays
+                // even where site embeds are restricted (YouTube 150/153)
+                // and handles live HLS through hls.js.
+                let stream_url = match &engine {
+                    Some(e) => match e.stream_url(&source_url).await {
+                        Ok(u) => Some(u),
+                        Err(e) => {
+                            tracing::warn!(error = %e, "stream URL resolve failed; using page preview");
+                            None
+                        }
+                    },
+                    None => None,
+                };
+                let req = player::PlayRequest {
+                    title,
+                    page_url,
+                    stream_url,
+                };
+                // Opening the embedded player blocks until the window event
+                // loop starts (up to ~20 s on a cold WebView2 start), so keep
+                // it off the async worker threads.
+                let launched = tokio::task::spawn_blocking(move || player::open(req)).await;
+                let launched = match launched {
+                    Ok(result) => result,
+                    Err(e) => Err(mediax_core::error::MediaxError::Other(format!(
+                        "player task failed: {}",
+                        e
+                    ))),
+                };
+                match launched {
+                    Ok(player::PlayerLaunch::Embedded) => {}
+                    Ok(player::PlayerLaunch::Browser) => {
+                        ui_set(ctx3.ui.clone(), |ui| {
+                            toast(
+                                ui,
+                                "Opened in your default browser (embedded player unavailable).",
+                            )
+                        });
+                    }
+                    Err(e) => {
+                        ui_set(ctx3.ui.clone(), move |ui| {
+                            toast(ui, &format!("Preview failed: {}", e))
+                        });
+                    }
+                }
+            });
+        });
+    }
+
+    // ---- explicit browser hand-off ------------------------------------------------------------
+    {
+        let ctx2 = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_open_in_browser(move || {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let Some(info) = ctx2.metadata.lock().unwrap().clone() else {
+                toast(&ui, "Fetch metadata first, then open the page.");
+                return;
+            };
+            let page = info
+                .webpage_url
+                .clone()
+                .filter(|u| !u.is_empty())
+                .unwrap_or_else(|| {
+                    player::playable_url(
+                        &info.id,
+                        info.webpage_url.as_deref().unwrap_or(""),
+                        info.extractor_key.as_deref().unwrap_or(""),
+                    )
+                });
+            if page.is_empty() {
+                toast(&ui, "No page URL for this item.");
+                return;
+            }
+            match open::that(&page) {
+                Ok(_) => toast(&ui, "Opened in your default browser."),
+                Err(e) => toast(&ui, &format!("Could not open browser: {}", e)),
             }
         });
     }
@@ -2060,6 +2162,12 @@ fn maybe_auto_setup(ctx: &Arc<Ctx>) {
         if ready {
             ui_set(ctx.ui.clone(), |ui| {
                 toast(ui, "Engines ready — downloads are enabled.");
+                if ui.get_notifications() {
+                    notifier::notify(
+                        "Engines ready",
+                        "yt-dlp and FFmpeg are installed. Downloads are enabled.",
+                    );
+                }
             });
         }
     });

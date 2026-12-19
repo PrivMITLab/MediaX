@@ -7,7 +7,7 @@ MediaX's own code is MIT-licensed (see [LICENSE](LICENSE)). It depends on third-
 | Component | License | Home | Notes |
 | --- | --- | --- | --- |
 | yt-dlp | Unlicense | https://github.com/yt-dlp/yt-dlp | Executed as a separate process / Python library on Android. Not bundled on desktop; fetched by the dependency manager from the official releases after SHA-256 verification. |
-| FFmpeg | LGPL-2.1-or-later (default builds; some builds include GPL components) | https://ffmpeg.org | Executed as a separate process. Users obtain it from official distributions; those builds' license notices apply. |
+| FFmpeg | LGPL-2.1-or-later (default builds; some builds include GPL components) | https://ffmpeg.org | Executed as a separate process. On desktop, `ffmpeg` + `ffprobe` are fetched by the dependency manager from the official GyanD `ffmpeg-release-essentials` builds (https://github.com/GyanD/codexffmpeg) after verifying the SHA-256 checksum published by gyan.dev; those builds' license notices apply. |
 | FFprobe | Same as FFmpeg | https://ffmpeg.org | Executed as a separate process. |
 
 Because these are executed as external programs (not linked), the LGPL/GPL obligations of FFmpeg apply to those binaries themselves, not to this application. This application does not modify or statically link FFmpeg. Users must comply with the source sites' terms and applicable copyright law; the app does not circumvent DRM or access controls.
@@ -25,10 +25,17 @@ The dependency tree is resolved by `cargo`; the exact versions per release are r
 | rusqlite (+ bundled SQLite) | MIT / Public-domain SQLite | history & settings storage |
 | sha2 (RustCrypto) | MIT/Apache-2.0 | checksum verification |
 | tracing, tracing-subscriber, tracing-appender | MIT | logging |
+| chrono | MIT/Apache-2.0 | local timestamps & scheduling |
 | rfd | MIT | desktop file dialogs |
-| open | MIT | opening files/folders |
+| open | MIT | opening files/folders/URLs |
 | arboard | MIT/Apache-2.0 | clipboard access |
+| image | MIT/Apache-2.0 | thumbnail decoding (jpg/png/webp) |
+| wry (with webview2-com, windows-sys, …) | MIT/Apache-2.0 | embedded WebView2 player window (Windows) |
+| tao | MIT/Apache-2.0 | player window event loop (Windows) |
+| notify-rust | MIT/Apache-2.0 | native notifications (Windows backend; macOS/Linux use OS commands directly) |
+| tauri-winrt-notification (via notify-rust) | MIT/Apache-2.0 | Windows toast API |
 | tempfile | MIT/Apache-2.0 | test helpers |
+| winresource | MIT | Windows executable resources (icon, version info) |
 
 ### Slint licensing note (important)
 
@@ -46,6 +53,15 @@ Slint is distributed under a dual license: GPL-3.0 or a commercial/royalty-free 
 | yt-dlp (pip-installed into the APK) | Unlicense |
 | AndroidX libraries | Apache-2.0 |
 | Kotlin/JetBrains tooling | Apache-2.0 |
+
+## Tools & services
+
+| Component | License / terms | Home |
+| --- | --- | --- |
+| Inno Setup | Freeware (modified BSD-style) | https://jrsoftware.org/isinfo.php |
+| hls.js (loaded from jsDelivr at runtime for HLS preview only) | Apache-2.0 | https://github.com/video-dev/hls.js |
+| Microsoft Edge WebView2 Runtime (system component) | Microsoft terms | https://developer.microsoft.com/microsoft-edge/webview2/ |
+| GitHub Actions | GitHub terms | https://github.com/features/actions |
 
 ## Compliance summary
 

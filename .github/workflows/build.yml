@@ -22,6 +22,9 @@ jobs:
             target: aarch64-apple-darwin
     steps:
       - uses: actions/checkout@v4
+      - name: Verify version SSOT
+        shell: bash
+        run: python3 scripts/version.py check
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Install Slint system dependencies (Linux)
@@ -32,7 +35,9 @@ jobs:
       - name: Build release
         run: cargo build --release -p mediax-app
       - name: Run tests
-        run: cargo test -p mediax-core
+        run: |
+          cargo test -p mediax-core
+          cargo test -p mediax-app
 
       - name: Collect portable binaries (Windows)
         if: runner.os == 'Windows'
@@ -74,6 +79,18 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      - name: Verify release tag matches VERSION
+        run: |
+          set -euo pipefail
+          FILE_VERSION="$(tr -d '[:space:]' < VERSION)"
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          echo "VERSION=$FILE_VERSION  tag=$GITHUB_REF_NAME"
+          if [ "$FILE_VERSION" != "$TAG_VERSION" ]; then
+            echo "::error::Release tag $GITHUB_REF_NAME does not match VERSION ($FILE_VERSION). Bump with scripts/version.py bump and tag the same version."
+            exit 1
+          fi
+      - name: Verify version SSOT
+        run: python3 scripts/version.py check
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
