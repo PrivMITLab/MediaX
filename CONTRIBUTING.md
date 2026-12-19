@@ -37,6 +37,26 @@ python3 scripts/version.py bump 0.1.4
 
 This updates `VERSION` and every pinned surface (`Cargo.toml`, `Cargo.lock` package entries, `packaging/windows/MediaX.iss`, README release badge, `SECURITY.md` supported-versions table, `docs/version.js`, `docs/index.html` markers). Android derives its version from `VERSION` at Gradle configure time. Release tags must equal `v` + `VERSION`; the release workflow fails otherwise.
 
+## Git Hooks (Lefthook)
+
+MediaX includes [Lefthook](https://github.com/evilmartians/lefthook) configuration in `lefthook.yml`:
+
+- **pre-commit**: runs `scripts/version.py check`, `cargo fmt --all -- --check`, and a staged secret/token check.
+- **commit-msg**: enforces [Conventional Commits](https://www.conventionalcommits.org/) for Release Please.
+- **pre-push**: verifies version SSOT and runs `cargo clippy -p mediax-core --all-targets -- -D warnings` when core files change.
+
+To enable locally:
+
+```bash
+lefthook install
+```
+
+To bypass for a single remote-only commit/push:
+
+```bash
+LEFTHOOK=0 git push
+```
+
 ## Commits and PRs
 
 - Conventional-ish subjects: `feat:`, `fix:`, `docs:`, `refactor:`, `ci:`, `test:`.
