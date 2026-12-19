@@ -94,8 +94,7 @@ pub fn compare_versions(a: &str, b: &str) -> std::cmp::Ordering {
 }
 
 /// Official repository URL prefix for validating MediaX release downloads.
-pub const OFFICIAL_RELEASE_PREFIX: &str =
-    "https://github.com/PrivMITLab/MediaX/releases/download/";
+pub const OFFICIAL_RELEASE_PREFIX: &str = "https://github.com/PrivMITLab/MediaX/releases/download/";
 
 /// Validate that a download URL belongs to the official MediaX GitHub Releases.
 pub fn is_official_release_url(url: &str) -> bool {
@@ -560,10 +559,7 @@ mod tests {
             compare_semver("0.1.0-rc.1", "0.1.0"),
             std::cmp::Ordering::Less
         );
-        assert_eq!(
-            compare_semver("v0.1.0", "0.1.0"),
-            std::cmp::Ordering::Equal
-        );
+        assert_eq!(compare_semver("v0.1.0", "0.1.0"), std::cmp::Ordering::Equal);
         assert_eq!(
             compare_semver("0.1.1", "0.1.0"),
             std::cmp::Ordering::Greater
@@ -574,12 +570,7 @@ mod tests {
     fn update_eligibility_respects_prerelease_flag() {
         assert!(!is_update_available("0.1.0", "v0.1.1-alpha.1", true, false));
         assert!(is_update_available("0.1.0", "v0.1.1-alpha.1", true, true));
-        assert!(is_update_available(
-            "0.1.0-alpha.1",
-            "v0.1.0",
-            false,
-            false
-        ));
+        assert!(is_update_available("0.1.0-alpha.1", "v0.1.0", false, false));
     }
 
     #[test]

@@ -5,8 +5,6 @@ fn main() {
     let version = std::fs::read_to_string("../../VERSION")
         .map(|s| s.trim().to_string())
         .unwrap_or_else(|_| env!("CARGO_PKG_VERSION").to_string());
-    // Numeric core for Windows PE FileVersion / ProductVersion (strips -alpha.1, etc.).
-    let core_version = version.split('-').next().unwrap_or(&version);
     let channel = if let Some((_, pre)) = version.split_once('-') {
         if pre.starts_with("alpha") {
             "alpha"
@@ -38,6 +36,8 @@ fn main() {
     // Embed the application icon + version metadata into the Windows binary.
     #[cfg(target_os = "windows")]
     {
+        // Numeric core for Windows PE FileVersion / ProductVersion (strips -alpha.1, etc.).
+        let core_version = version.split('-').next().unwrap_or(&version);
         let mut res = winresource::WindowsResource::new();
         res.set_icon("../../assets/MediaX.ico");
         res.set("ProductName", "MediaX");
