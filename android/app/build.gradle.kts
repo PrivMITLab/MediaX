@@ -19,14 +19,6 @@ android {
             // ARM64 primary; ARMv7 built too (see splits below).
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
-
-        // Chaquopy: embed CPython 3.11 + pip-installed yt-dlp inside the APK.
-        python {
-            version = "3.11"
-            pip {
-                install("yt-dlp")
-            }
-        }
     }
 
     buildTypes {
@@ -44,6 +36,18 @@ android {
     }
     kotlinOptions {
         jvmTarget = "17"
+    }
+}
+
+// Chaquopy: embed CPython 3.11 + pip-installed yt-dlp inside the APK.
+// (Chaquopy 15+ replaced the legacy `python` block inside android.defaultConfig
+// with this top-level `chaquopy` block — the old syntax is Groovy-only.)
+chaquopy {
+    defaultConfig {
+        version = "3.11"
+        pip {
+            install("yt-dlp")
+        }
     }
 }
 
