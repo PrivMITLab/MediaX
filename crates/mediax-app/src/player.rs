@@ -16,6 +16,10 @@
 //! The player thread uses `ControlFlow::Wait` so an idle player window
 //! consumes no CPU.
 
+// The embedded player and its HTML builder are only used on Windows (and in
+// unit tests); on Linux/macOS the preview hands off to the system browser.
+#![cfg_attr(not(target_os = "windows"), allow(dead_code))]
+
 use mediax_core::error::{MediaxError, Result};
 
 /// Where the preview ended up: the embedded window or the system browser.

@@ -1,0 +1,34 @@
+name: Screenshots
+
+# Manual-only: builds the Windows desktop app on a real Windows runner, opens
+# it, walks through all 12 screens and uploads real captures as an artifact.
+# Downstream: download the artifact into docs/screenshots/ and commit.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    name: Capture Windows screenshots
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build desktop app (release)
+        run: cargo build --release -p mediax-app
+
+      - name: Capture all 12 screens
+        shell: pwsh
+        run: ./scripts/capture-screenshots.ps1 -Exe "target/release/MediaX.exe" -OutDir "docs/screenshots"
+
+      - name: Upload screenshots artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mediax-screenshots
+          path: docs/screenshots/*.png
+          if-no-files-found: error
