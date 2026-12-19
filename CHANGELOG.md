@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Releases are automated via [Release Please](https://github.com/googleapis/release-please)
 with manual tag approval (`vMAJOR.MINOR.PATCH`).
 
+## [0.2.0](https://github.com/PrivMITLab/MediaX/compare/v0.1.3...v0.2.0) (2026-12-19)
+
+
+### Features
+
+* version SSOT, reliable preview player, native OS notifications, showcase site and polished docs ([20dccc5](https://github.com/PrivMITLab/MediaX/commit/20dccc50937cd9ead2efe30a0624eb656a14f266))
+
+
+### Bug Fixes
+
+* **ci:** update trivy-action tag to v0.36.0 ([695dca2](https://github.com/PrivMITLab/MediaX/commit/695dca289bb0748a406aa0aebb8ec524e2d80962))
+* FFmpeg staging path collision, robust CI screenshot capture, app tests in CI ([835bba8](https://github.com/PrivMITLab/MediaX/commit/835bba86452f3cff0550b96fc4e4e9f6a0e203b3))
+* silence non-Windows player dead-code warnings, add Pages enablement check and screenshot workflow ([4ef5125](https://github.com/PrivMITLab/MediaX/commit/4ef5125ab41c53c435b50513d76f9a37fc014508))
+
 ## [Unreleased]
 
 ### Added
