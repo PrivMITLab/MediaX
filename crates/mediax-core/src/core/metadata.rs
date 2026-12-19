@@ -75,6 +75,14 @@ mod tests {
             validate_url("https://youtube.com/playlist?list=RDV1oczq_8L0E&playnext=1&si=r9KlpnXWe8ZB9Yn3")
                 .is_ok()
         );
+        assert!(
+            validate_url("https://www.instagram.com/p/Dg9uedpI5xG/?img_index=4&cnvx=MWhzenk4dWwyODI2cA==")
+                .is_ok()
+        );
+        assert!(
+            validate_url("https://www.facebook.com/watch/?v=1234567890&ref=sharing")
+                .is_ok()
+        );
         assert!(validate_url("http://example.com/a/b?x=1").is_ok());
         assert!(validate_url("  https://example.com  ").is_ok());
     }
