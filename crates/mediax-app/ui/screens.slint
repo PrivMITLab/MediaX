@@ -535,6 +535,12 @@ export component PagePlaylist inherits Rectangle {
     in property <int> pl-total;
     in property <bool> has-playlist;
     in property <bool> busy;
+    in property <image> thumbnail;
+    in property <bool> has-thumb;
+    in-out property <int> mode-index;
+    in-out property <int> quality-index;
+    in-out property <int> video-ext-index;
+    in-out property <int> audio-ext-index;
     in property <[PlaylistRowData]> entries;
     out property <string> url-text <=> pl-url.text;
 
@@ -546,55 +552,150 @@ export component PagePlaylist inherits Rectangle {
 
     background: transparent;
 
-    VerticalLayout {
-        spacing: 16px;
-        PageHeader {
-            title: "Playlist Manager";
-            subtitle: "Fetch a playlist, pick entries, download what you need";
-        }
+    ScrollView {
+        VerticalLayout {
+            spacing: 16px;
+            padding-right: 10px;
+            PageHeader {
+                title: "Playlist Manager";
+                subtitle: "Fetch a playlist, preview cover art, pick quality/format, and download what you need";
+            }
 
-        Card {
-            height: 92px;
-            VerticalLayout {
-                padding: 14px;
-                spacing: 10px;
-                pl-url := LineEdit { placeholder-text: "https:// playlist URL"; accepted(url) => { root.fetch-playlist(url); } }
-                HorizontalLayout {
+            Card {
+                height: 92px;
+                VerticalLayout {
+                    padding: 14px;
                     spacing: 10px;
-                    Button { text: root.busy ? "Fetching..." : "Fetch playlist"; enabled: !root.busy; clicked => { root.fetch-playlist(pl-url.text); } }
-                }
-            }
-        }
-
-        if root.has-playlist : HorizontalLayout {
-            spacing: 12px;
-            Text { text: root.pl-title + "  (" + root.pl-total + " entries)"; font-size: 15px; font-weight: 700; color: Theme.text; width: parent.width - 320px; overflow: elide; vertical-alignment: center; }
-            Button { text: "Select all"; clicked => { root.select-all-entries(true); } }
-            Button { text: "Deselect all"; clicked => { root.select-all-entries(false); } }
-        }
-
-        if root.has-playlist : Card {
-            height: 320px;
-            ListView {
-                for e[i] in root.entries : Rectangle {
-                    height: 40px;
+                    pl-url := LineEdit { placeholder-text: "https:// playlist URL"; accepted(url) => { root.fetch-playlist(url); } }
                     HorizontalLayout {
-                        padding-left: 12px;
-                        spacing: 12px;
-                        CheckBox { checked: e.selected; toggled => { root.toggle-entry(i); } }
-                        Text { text: e.position; width: 46px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
-                        Text { text: e.title; font-size: 13px; color: Theme.text; width: parent.width - 170px; overflow: elide; vertical-alignment: center; }
-                        Text { text: e.duration; width: 70px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                        spacing: 10px;
+                        Button { text: root.busy ? "Fetching..." : "Fetch playlist"; enabled: !root.busy; clicked => { root.fetch-playlist(pl-url.text); } }
                     }
-                    Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.border; }
                 }
             }
-        }
 
-        if root.has-playlist : HorizontalLayout {
-            spacing: 10px;
-            Button { text: "Download selected"; clicked => { root.download-selected(); } }
-            Button { text: "Download full playlist"; clicked => { root.download-full(); } }
+            if root.has-playlist : Card {
+                height: 120px;
+                HorizontalLayout {
+                    padding: 14px;
+                    spacing: 14px;
+                    Rectangle {
+                        width: 164px;
+                        border-radius: Theme.radius-sm;
+                        clip: true;
+                        background: Theme.surface-2;
+                        if root.has-thumb : Image {
+                            source: root.thumbnail;
+                            width: parent.width;
+                            height: parent.height;
+                            image-fit: cover;
+                        }
+                        if !root.has-thumb : VerticalLayout {
+                            alignment: center;
+                            Text {
+                                text: "No thumbnail";
+                                font-size: 11px;
+                                color: Theme.text-dim;
+                                horizontal-alignment: center;
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 6px;
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        Text { text: root.pl-title; font-size: 15px; font-weight: 700; color: Theme.text; overflow: elide; }
+                        Text { text: root.pl-channel != "" ? root.pl-channel + " · " + root.pl-total + " entries" : root.pl-total + " entries"; font-size: 12px; color: Theme.text-dim; }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: start;
+                            Button { text: "Select all"; clicked => { root.select-all-entries(true); } }
+                            Button { text: "Deselect all"; clicked => { root.select-all-entries(false); } }
+                        }
+                    }
+                }
+            }
+
+            if root.has-playlist && root.pl-total == 0 : Card {
+                height: 76px;
+                HorizontalLayout {
+                    padding: 16px;
+                    Text {
+                        text: "No playlist entries found. If you pasted a single video link, use the New Download page.";
+                        font-size: 12px;
+                        color: Theme.warning;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            if root.has-playlist && root.pl-total > 0 : Card {
+                height: 124px;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    Text { text: "Download format & quality"; font-size: 14px; font-weight: 700; color: Theme.text; }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text { text: "Mode:"; width: 52px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                        ComboBox {
+                            width: 132px;
+                            model: ["Video", "Audio only"];
+                            current-index <=> root.mode-index;
+                        }
+                        if root.mode-index == 0 : Text { text: "Quality:"; width: 52px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                        if root.mode-index == 0 : ComboBox {
+                            width: 142px;
+                            model: ["Best available", "1080p", "720p", "480p", "360p"];
+                            current-index <=> root.quality-index;
+                        }
+                        if root.mode-index == 0 : Text { text: "Format:"; width: 52px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                        if root.mode-index == 0 : ComboBox {
+                            width: 104px;
+                            model: ["MP4", "MKV", "WebM"];
+                            current-index <=> root.video-ext-index;
+                        }
+                        if root.mode-index == 1 : Text { text: "Audio:"; width: 52px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                        if root.mode-index == 1 : ComboBox {
+                            width: 124px;
+                            model: ["MP3", "M4A", "FLAC", "Original"];
+                            current-index <=> root.audio-ext-index;
+                        }
+                    }
+                    Text {
+                        text: root.mode-index == 0 ? "Downloads selected/all items as video with merged audio." : "Extracts audio only in the chosen format with best available bitrate.";
+                        font-size: 11px;
+                        color: Theme.text-dim;
+                    }
+                }
+            }
+
+            if root.has-playlist && root.pl-total > 0 : Card {
+                height: 300px;
+                ListView {
+                    for e[i] in root.entries : Rectangle {
+                        height: 44px;
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 12px;
+                            CheckBox { checked: e.selected; toggled => { root.toggle-entry(i); } }
+                            Text { text: e.position; width: 46px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                            Text { text: e.title; font-size: 13px; color: Theme.text; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
+                            Text { text: e.duration; width: 70px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                        }
+                        Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.border; }
+                    }
+                }
+            }
+
+            if root.has-playlist && root.pl-total > 0 : HorizontalLayout {
+                spacing: 10px;
+                Button { text: "Download selected"; clicked => { root.download-selected(); } }
+                Button { text: "Download full playlist"; clicked => { root.download-full(); } }
+            }
+            Rectangle { height: 12px; background: transparent; }
         }
     }
 }

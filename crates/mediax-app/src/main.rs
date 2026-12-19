@@ -1256,11 +1256,32 @@ rt.spawn(async move {
                 match engine.playlist(&url, 120).await {
                     Ok(pl) => {
                         let (entries, removed) = dedupe_entries(pl.entries.clone());
+                        let total = entries.len();
+                        let thumb_url = pl.entries.iter().find_map(|e| e.thumbnail.clone());
+                        let thumb_path = match thumb_url {
+                            Some(turl) if !turl.is_empty() => {
+                                let dir = ctx.data_dir.join("thumbs");
+                                let _ = std::fs::create_dir_all(&dir);
+                                let dest = dir.join(format!("pl_{}.jpg", hash_name(&turl)));
+                                match dep_update::download_file(&turl, &dest).await {
+                                    Ok(_) => Some(dest),
+                                    Err(_) => None,
+                                }
+                            }
+                            _ => None,
+                        };
+                        let thumb_px = thumb_path.as_deref().and_then(load_thumbnail_rgba);
+                        let has_thumb = thumb_px.is_some();
                         *ctx.playlist_entries.lock().unwrap() = entries;
                         *ctx.playlist.lock().unwrap() = Some(pl.clone());
-                        ctx.playlist_plan.lock().unwrap().deselect_all();
-                        let total = ctx.playlist_plan.lock().unwrap().total;
+                        *ctx.playlist_plan.lock().unwrap() =
+                            mediax_core::core::playlist::PlaylistPlan::new(total);
                         ui_set(ctx.ui.clone(), move |ui| {
+                            if let Some((px, w, h)) = thumb_px {
+                                let buf = slint::SharedPixelBuffer::clone_from_slice(&px, w, h);
+                                ui.set_pl_thumbnail(slint::Image::from_rgba8(buf));
+                            }
+                            ui.set_pl_has_thumb(has_thumb);
                             ui.set_pl_title(pl.title.clone().into());
                             ui.set_pl_channel(pl.uploader.clone().unwrap_or_default().into());
                             ui.set_pl_total(total as i32);
@@ -1268,7 +1289,12 @@ rt.spawn(async move {
                             ui.set_pl_busy(false);
                             let ctx = ui_ctx(ui);
                             sync_playlist_model(ui, &ctx);
-                            if removed > 0 {
+                            if total == 0 {
+                                toast(
+                                    ui,
+                                    "No playlist entries found — use New Download for single videos.",
+                                );
+                            } else if removed > 0 {
                                 toast(ui, &format!("Removed {} duplicate entries.", removed));
                             }
                         });
@@ -2139,9 +2165,43 @@ fn download_playlist(ctx: &Arc<Ctx>, items_arg: Option<String>, msg: &str) {
     if url.is_empty() {
         return;
     }
+    let (mode_idx, qual_idx, vext_idx, aext_idx) = match ctx.ui.upgrade() {
+        Some(ui) => (
+            ui.get_pl_mode_index(),
+            ui.get_pl_quality_index(),
+            ui.get_pl_video_ext_index(),
+            ui.get_pl_audio_ext_index(),
+        ),
+        None => (0, 0, 0, 0),
+    };
     let mut req = base_request(ctx, &url, &pl.title);
-    req.kind = DownloadKind::Video;
-    req.format_selector = fs::best_video_audio(None);
+    if mode_idx == 1 {
+        req.kind = DownloadKind::Audio;
+        req.format_selector = "bestaudio/best".to_string();
+        req.audio_codec = Some(match aext_idx {
+            1 => AudioCodec::M4a,
+            2 => AudioCodec::Flac,
+            3 => AudioCodec::Original,
+            _ => AudioCodec::Mp3,
+        });
+    } else {
+        req.kind = DownloadKind::Video;
+        let max_height = match qual_idx {
+            1 => Some(1080),
+            2 => Some(720),
+            3 => Some(480),
+            4 => Some(360),
+            _ => None,
+        };
+        req.format_selector = fs::best_video_audio(max_height);
+        let ext = match vext_idx {
+            1 => "mkv",
+            2 => "webm",
+            _ => "mp4",
+        };
+        req.extra_args.push("--merge-output-format".to_string());
+        req.extra_args.push(ext.to_string());
+    }
     req.playlist_items = items_arg;
     push_request(ctx, req, Priority::Normal, msg);
 }

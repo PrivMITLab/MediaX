@@ -77,6 +77,12 @@ export component AppWindow inherits Window {
     in-out property <int> pl-total;
     in-out property <bool> has-playlist;
     in-out property <bool> pl-busy;
+    in-out property <image> pl-thumbnail;
+    in-out property <bool> pl-has-thumb;
+    in-out property <int> pl-mode-index;
+    in-out property <int> pl-quality-index;
+    in-out property <int> pl-video-ext-index;
+    in-out property <int> pl-audio-ext-index;
     in-out property <[PlaylistRowData]> pl-entries;
 
     // ----- audio studio ----------------------------------------------------
@@ -335,6 +341,12 @@ export component AppWindow inherits Window {
                         pl-total: pl-total;
                         has-playlist: has-playlist;
                         busy: pl-busy;
+                        thumbnail: pl-thumbnail;
+                        has-thumb: pl-has-thumb;
+                        mode-index <=> pl-mode-index;
+                        quality-index <=> pl-quality-index;
+                        video-ext-index <=> pl-video-ext-index;
+                        audio-ext-index <=> pl-audio-ext-index;
                         entries: pl-entries;
                         fetch-playlist(url) => { fetch-playlist(url); }
                         toggle-entry(i) => { toggle-playlist-entry(i); }
