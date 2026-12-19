@@ -598,6 +598,10 @@ fn main() {
     ui.set_diag_version(APP_VERSION.into());
     ui.set_diag_data_dir(data_dir.to_string_lossy().to_string().into());
     ui.set_diag_log_dir(logs.to_string_lossy().to_string().into());
+    ui.set_diag_channel(env!("MEDIAX_CHANNEL").into());
+    ui.set_diag_commit(env!("MEDIAX_GIT_SHA").into());
+    // Default to including prereleases while running on alpha/beta/rc builds.
+    ui.set_app_include_prerelease(env!("MEDIAX_CHANNEL") != "stable");
     // Preferred playback backend shown in Diagnostics.
     ui.set_diag_player(
         match mediax_core::platform::find_vlc() {
@@ -1930,6 +1934,50 @@ rt.spawn(async move {
                 let _ = open::that(url);
             }
         });
+        let w = weak_ui.clone();
+        let ctx2 = ctx.clone();
+        ui.on_check_app_update(move || {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let include_pre = ui.get_app_include_prerelease();
+            ui.set_app_update_busy(true);
+            ui.set_app_update_status("Checking GitHub Releases...".into());
+            ui.set_app_update_url("".into());
+            let ui_weak = ctx2.ui.clone();
+            ctx2.rt.spawn(async move {
+                let res =
+                    tokio::task::spawn_blocking(move || fetch_latest_app_release(include_pre))
+                        .await;
+                let msg = match res {
+                    Ok(Ok(Some((tag, pre, html_url)))) => {
+                        let kind = if pre { "pre-release" } else { "stable" };
+                        (
+                            format!(
+                                "Update available: {} ({}) — current: v{}",
+                                tag,
+                                kind,
+                                env!("MEDIAX_VERSION")
+                            ),
+                            html_url,
+                        )
+                    }
+                    Ok(Ok(None)) => (
+                        format!(
+                            "Up to date: v{} ({})",
+                            env!("MEDIAX_VERSION"),
+                            env!("MEDIAX_CHANNEL")
+                        ),
+                        String::new(),
+                    ),
+                    Ok(Err(e)) => (format!("Update check failed: {}", e), String::new()),
+                    Err(e) => (format!("Update check failed: {}", e), String::new()),
+                };
+                ui_set(ui_weak, move |ui| {
+                    ui.set_app_update_busy(false);
+                    ui.set_app_update_status(msg.0.into());
+                    ui.set_app_update_url(msg.1.into());
+                });
+            });
+        });
     }
 
     // ---- in-app player -----------------------------------------------------------------------
@@ -1992,12 +2040,17 @@ rt.spawn(async move {
                     ))),
                 };
                 match launched {
+                    Ok(player::PlayerLaunch::Vlc) => {
+                        ui_set(ctx3.ui.clone(), |ui| {
+                            toast(ui, "Opening in VLC player with full controls.")
+                        });
+                    }
                     Ok(player::PlayerLaunch::Embedded) => {}
                     Ok(player::PlayerLaunch::Browser) => {
                         ui_set(ctx3.ui.clone(), |ui| {
                             toast(
                                 ui,
-                                "Opened in your default browser (embedded player unavailable).",
+                                "Opened watch page in your default browser.",
                             )
                         });
                     }
@@ -2247,4 +2300,63 @@ async fn update_ytdlp(ctx: &Arc<Ctx>) -> Result<String, String> {
     let v = y.version().await.map_err(|e| e.to_string())?;
     *ctx.ytdlp.lock().unwrap() = Some(y);
     Ok(v)
+}
+
+/// Query GitHub Releases for a newer MediaX version (manual check only).
+/// Validates the returned URL origin and skips prereleases unless requested.
+fn fetch_latest_app_release(
+    include_prerelease: bool,
+) -> Result<Option<(String, bool, String)>, String> {
+    let out = std::process::Command::new("curl")
+        .args([
+            "-sSL",
+            "--fail",
+            "--max-time",
+            "15",
+            "-H",
+            "Accept: application/vnd.github+json",
+            "-H",
+            "User-Agent: MediaX",
+            "https://api.github.com/repos/PrivMITLab/MediaX/releases?per_page=15",
+        ])
+        .output()
+        .map_err(|e| format!("could not run curl: {}", e))?;
+    if !out.status.success() {
+        return Err("GitHub Releases API unreachable".into());
+    }
+    let releases: Vec<serde_json::Value> =
+        serde_json::from_slice(&out.stdout).map_err(|e| format!("invalid JSON: {}", e))?;
+    let current = env!("MEDIAX_VERSION");
+    let mut best: Option<(String, bool, String)> = None;
+    for r in releases {
+        if r.get("draft").and_then(|v| v.as_bool()).unwrap_or(false) {
+            continue;
+        }
+        let pre = r
+            .get("prerelease")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let Some(tag) = r.get("tag_name").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let Some(html_url) = r.get("html_url").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        if !html_url.starts_with("https://github.com/PrivMITLab/MediaX/releases/") {
+            continue;
+        }
+        if !dep_update::is_update_available(current, tag, pre, include_prerelease) {
+            continue;
+        }
+        let is_newer = match &best {
+            None => true,
+            Some((prev_tag, _, _)) => {
+                dep_update::compare_semver(tag, prev_tag) == std::cmp::Ordering::Greater
+            }
+        };
+        if is_newer {
+            best = Some((tag.to_string(), pre, html_url.to_string()));
+        }
+    }
+    Ok(best)
 }

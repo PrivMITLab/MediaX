@@ -135,10 +135,16 @@ export component AppWindow inherits Window {
     in-out property <[DepRowData]> dep-rows;
     in-out property <string> diag-platform;
     in-out property <string> diag-version;
+    in-out property <string> diag-channel;
+    in-out property <string> diag-commit;
     in-out property <string> diag-data-dir;
     in-out property <string> diag-log-dir;
     in-out property <string> diag-player;
     in-out property <bool> deps-busy;
+    in-out property <string> app-update-status;
+    in-out property <string> app-update-url;
+    in-out property <bool> app-update-busy;
+    in-out property <bool> app-include-prerelease;
     in-out property <string> setup-status;
 
     // ----- toast -----------------------------------------------------------
@@ -186,6 +192,7 @@ export component AppWindow inherits Window {
     callback preview-command();
     callback check-dependencies();
     callback update-engines();
+    callback check-app-update();
     callback open-logs();
     callback open-link(string);
     callback use-clipboard-url();
@@ -267,55 +274,51 @@ export component AppWindow inherits Window {
                         open-diagnostics => { current-page = 11; }
                         use-clipboard => { use-clipboard-url(); }
                     }
-                    // Tall static pages get their own vertical scroll so no
-                    // section is ever clipped on small windows.
-                    if current-page == 1 : Flickable {
-                        PageNewDownload {
-                            meta-title: meta-title;
-                            meta-channel: meta-channel;
-                            meta-duration: meta-duration;
-                            meta-extractor: meta-extractor;
-                            meta-description: meta-description;
-                            thumbnail: thumbnail;
-                            has-thumb: has-thumb;
-                            has-metadata: has-metadata;
-                            busy: busy;
-                            resolutions: resolutions;
-                            url-text <=> new-url-text;
-                            clipboard-url: clipboard-url;
-                            selected-resolution <=> selected-resolution;
-                            embed-subs <=> embed-subs;
-                            embed-thumb <=> embed-thumb;
-                            embed-meta <=> embed-meta;
-                            best-video-info: best-video-info;
-                            best-audio-info: best-audio-info;
-                            merge-info: merge-info;
-                            has-dup: has-dup;
-                            dup-info: dup-info;
-                            save-as <=> save-as;
-                            fetch-metadata(url) => { fetch-metadata(url); }
-                            start-download(idx) => { start-auto-download(idx); }
-                            watch-video() => { watch-video(); }
-                            open-in-browser() => { open-in-browser(); }
-                            toggle-embed-subs(v) => { toggle-embed-subs(v); }
-                            toggle-embed-thumb(v) => { toggle-embed-thumb(v); }
-                            toggle-embed-meta(v) => { toggle-embed-meta(v); }
-                        }
+                    // Tall pages provide their own ScrollView so every section
+                    // (including Download options) is scrollable with a scrollbar.
+                    if current-page == 1 : PageNewDownload {
+                        meta-title: meta-title;
+                        meta-channel: meta-channel;
+                        meta-duration: meta-duration;
+                        meta-extractor: meta-extractor;
+                        meta-description: meta-description;
+                        thumbnail: thumbnail;
+                        has-thumb: has-thumb;
+                        has-metadata: has-metadata;
+                        busy: busy;
+                        resolutions: resolutions;
+                        url-text <=> new-url-text;
+                        clipboard-url: clipboard-url;
+                        selected-resolution <=> selected-resolution;
+                        embed-subs <=> embed-subs;
+                        embed-thumb <=> embed-thumb;
+                        embed-meta <=> embed-meta;
+                        best-video-info: best-video-info;
+                        best-audio-info: best-audio-info;
+                        merge-info: merge-info;
+                        has-dup: has-dup;
+                        dup-info: dup-info;
+                        save-as <=> save-as;
+                        fetch-metadata(url) => { fetch-metadata(url); }
+                        start-download(idx) => { start-auto-download(idx); }
+                        watch-video() => { watch-video(); }
+                        open-in-browser() => { open-in-browser(); }
+                        toggle-embed-subs(v) => { toggle-embed-subs(v); }
+                        toggle-embed-thumb(v) => { toggle-embed-thumb(v); }
+                        toggle-embed-meta(v) => { toggle-embed-meta(v); }
                     }
-                    if current-page == 2 : Flickable {
-                        PageFormats {
-                            has-metadata: has-metadata;
-                            video-formats: video-formats;
-                            audio-formats: audio-formats;
-                            subtitles: subtitles;
-                            picked-video-id <=> picked-video-id;
-                            picked-audio-id <=> picked-audio-id;
-                            use-video-format(id) => { picked-video-id = id; }
-                            use-audio-format(id) => { picked-audio-id = id; }
-                            toggle-sub(i) => { toggle-sub(i); }
-                            download-subtitles-only => { download-subtitles-only(); }
-                            start-manual-merge => { start-manual-merge(); }
-                        }
+                    if current-page == 2 : PageFormats {
+                        has-metadata: has-metadata;
+                        video-formats: video-formats;
+                        audio-formats: audio-formats;
+                        subtitles: subtitles;
+                        picked-video-id <=> picked-video-id;
+                        picked-audio-id <=> picked-audio-id;
+                        use-video-format(id) => { picked-video-id = id; }
+                        use-audio-format(id) => { picked-audio-id = id; }
+                        toggle-sub(i) => { toggle-sub(i); }
+                        download-subtitles-only => { download-subtitles-only(); }
+                        start-manual-merge => { start-manual-merge(); }
                     }
                     if current-page == 3 : PageQueue {
                         queue-items: queue-items;
@@ -420,12 +423,19 @@ export component AppWindow inherits Window {
                         deps: dep-rows;
                         diag-platform: diag-platform;
                         diag-version: diag-version;
+                        diag-channel: diag-channel;
+                        diag-commit: diag-commit;
                         diag-data-dir: diag-data-dir;
                         diag-log-dir: diag-log-dir;
                         diag-player: diag-player;
                         deps-busy: deps-busy;
+                        app-update-status: app-update-status;
+                        app-update-url: app-update-url;
+                        app-update-busy: app-update-busy;
+                        app-include-prerelease <=> app-include-prerelease;
                         check-dependencies => { check-dependencies(); }
                         update-engines => { update-engines(); }
+                        check-app-update => { check-app-update(); }
                         open-logs => { open-logs(); }
                         open-link(url) => { open-link(url); }
                     }
