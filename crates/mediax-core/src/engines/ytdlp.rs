@@ -64,11 +64,12 @@ impl YtDlp {
     }
 
     /// Arguments for resolving a direct playable stream URL (preview, not download).
+    /// Prefers a muxed video+audio stream so VLC / HTML5 <video> gets both.
     pub fn stream_args(url: &str) -> Vec<String> {
         vec![
             "-g".into(),
             "-f".into(),
-            "best[height<=720][ext=mp4]/best[height<=720]/best".into(),
+            "best[acodec!=none][vcodec!=none][height<=720][ext=mp4]/best[acodec!=none][vcodec!=none][height<=720]/best[acodec!=none][vcodec!=none]/best".into(),
             "--no-playlist".into(),
             "--no-warnings".into(),
             url.to_string(),

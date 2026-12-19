@@ -54,34 +54,45 @@ impl PlayRequest {
 
 /// Build VLC CLI arguments safely (no shell interpolation).
 pub fn vlc_args(req: &PlayRequest) -> Vec<String> {
-    let mut args = vec!["--no-video-title-show".to_string()];
+    let mut args = vec![
+        "--no-video-title-show".to_string(),
+        "--network-caching=2000".to_string(),
+    ];
     if !req.title.trim().is_empty() {
         args.push(format!("--meta-title={}", req.title.trim()));
+    }
+    if !req.page_url.is_empty() && req.page_url.starts_with("http") {
+        args.push(format!("--http-referrer={}", req.page_url));
     }
     args.push(req.vlc_target());
     args
 }
 
-/// Open the preview using VLC first, then embedded WebView2 (Windows), then
-/// the system default browser.
+/// Open the preview using VLC first (only when we have a direct stream URL —
+/// VLC's built-in YouTube Lua fails on raw watch URLs and shows 00:00), then
+/// embedded WebView2 (Windows), then the system default browser.
 pub fn open(req: PlayRequest) -> Result<PlayerLaunch> {
     if req.page_url.is_empty() && req.stream_url.is_none() {
         return Err(MediaxError::Other("no video URL to play".into()));
     }
 
-    // 1. Prefer VLC when installed: full controls and zero embed restrictions.
-    if let Some(vlc_path) = mediax_core::platform::find_vlc() {
-        let args = vlc_args(&req);
-        match std::process::Command::new(&vlc_path)
-            .args(&args)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-        {
-            Ok(_) => return Ok(PlayerLaunch::Vlc),
-            Err(e) => {
-                tracing::warn!(error = %e, "VLC launch failed; falling back");
+    let has_direct_stream = req.stream_url.as_deref().is_some_and(|s| !s.is_empty());
+
+    // 1. Prefer VLC when installed AND we have a direct stream URL.
+    if has_direct_stream {
+        if let Some(vlc_path) = mediax_core::platform::find_vlc() {
+            let args = vlc_args(&req);
+            match std::process::Command::new(&vlc_path)
+                .args(&args)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+            {
+                Ok(_) => return Ok(PlayerLaunch::Vlc),
+                Err(e) => {
+                    tracing::warn!(error = %e, "VLC launch failed; falling back");
+                }
             }
         }
     }
