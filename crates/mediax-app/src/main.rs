@@ -1393,7 +1393,20 @@ rt.spawn(async move {
                 .and_then(|i| i.output_path.clone());
             match path {
                 Some(p) if PathBuf::from(&p).exists() => play_file(&p),
-                _ => ui_set(ctx2.ui.clone(), |ui| {
+                Some(p) => {
+                    let parent = PathBuf::from(&p).parent().map(|d| d.to_path_buf());
+                    if let Some(dir) = parent.filter(|d| d.exists()) {
+                        let _ = open::that(&dir);
+                        ui_set(ctx2.ui.clone(), |ui| {
+                            toast(ui, "File not found at saved path — opened folder.")
+                        });
+                    } else {
+                        ui_set(ctx2.ui.clone(), |ui| {
+                            toast(ui, "That file no longer exists.")
+                        });
+                    }
+                }
+                None => ui_set(ctx2.ui.clone(), |ui| {
                     toast(ui, "That file no longer exists.")
                 }),
             }
