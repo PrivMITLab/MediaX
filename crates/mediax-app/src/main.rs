@@ -61,6 +61,9 @@ struct Ctx {
     playlist_plan: Arc<Mutex<PlaylistPlan>>,
     subs_selected: Arc<Mutex<std::collections::HashSet<String>>>,
     conv_cancel: Arc<tokio::sync::Notify>,
+    extractors: Arc<Mutex<Vec<mediax_core::core::platform_detector::ExtractorEntry>>>,
+    image_dir: Arc<Mutex<PathBuf>>,
+    live_cancel: Arc<tokio::sync::Notify>,
     data_dir: PathBuf,
     thumb_dir: PathBuf,
 }
@@ -628,9 +631,19 @@ fn main() {
         playlist_plan: Arc::new(Mutex::new(PlaylistPlan::default())),
         subs_selected: Arc::new(Mutex::new(std::collections::HashSet::new())),
         conv_cancel: Arc::new(tokio::sync::Notify::new()),
+        extractors: Arc::new(Mutex::new(Vec::new())),
+        image_dir: Arc::new(Mutex::new(PathBuf::from(&settings.download_dir).join("Images"))),
+        live_cancel: Arc::new(tokio::sync::Notify::new()),
         thumb_dir: data_dir.join("thumbs"),
         data_dir,
     });
+    ui.set_image_dir(
+        PathBuf::from(&settings.download_dir)
+            .join("Images")
+            .to_string_lossy()
+            .to_string()
+            .into(),
+    );
     *APP_CTX.lock().unwrap() = Some(ctx.clone());
 
     wire_callbacks(&ui, &ctx);
@@ -2199,6 +2212,485 @@ rt.spawn(async move {
         ui.set_new_url_text(url.into());
         ui.set_current_page(1);
     });
+
+    // ---- social media / platform detector & live yt-dlp extractor list -----
+    {
+        let w = weak_ui.clone();
+        ui.on_social_inspect(move |raw_url| {
+            let Some(ui) = w.upgrade() else { return };
+            let url = raw_url.trim().to_string();
+            if url.is_empty() {
+                ui.set_social_platform("".into());
+                ui.set_social_kind("".into());
+                ui.set_social_note("".into());
+                return;
+            }
+            let platform = mediax_core::core::platform_detector::detect_platform(&url);
+            let kind = mediax_core::core::platform_detector::classify_url(&url);
+            ui.set_social_platform(platform.label().into());
+            ui.set_social_kind(kind.label().into());
+            ui.set_social_note(platform.support_note().into());
+        });
+    }
+    {
+        let w = weak_ui.clone();
+        ui.on_social_open_in_new(move |raw_url| {
+            let Some(ui) = w.upgrade() else { return };
+            let url = raw_url.trim().to_string();
+            if !url.is_empty() {
+                ui.set_new_url_text(url.into());
+                ui.set_current_page(1);
+            }
+        });
+    }
+    {
+        let ctx = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_filter_extractors(move |query| {
+            let Some(ui) = w.upgrade() else { return };
+            let list = ctx.extractors.lock().unwrap();
+            let q = query.trim().to_lowercase();
+            let rows: Vec<ExtractorRowData> = list
+                .iter()
+                .filter(|e| q.is_empty() || e.name.to_lowercase().contains(&q))
+                .take(400)
+                .map(|e| ExtractorRowData {
+                    name: e.name.clone().into(),
+                    note: e.note.clone().into(),
+                })
+                .collect();
+            ui.set_extractors(ModelRc::new(VecModel::from(rows)));
+        });
+    }
+    {
+        let ctx = ctx.clone();
+        ui.on_load_extractors(move || {
+            let ctx = ctx.clone();
+            ui_set(ctx.ui.clone(), |ui| ui.set_extractors_busy(true));
+            ctx.rt.spawn(async move {
+                let ytdlp = ctx
+                    .ytdlp
+                    .lock()
+                    .unwrap()
+                    .clone()
+                    .or_else(|| YtDlp::detect(&ctx.engine_dirs()).ok());
+                let Some(ytdlp) = ytdlp else {
+                    ui_set(ctx.ui.clone(), |ui| {
+                        ui.set_extractors_busy(false);
+                        toast(ui, "yt-dlp not found. Open Diagnostics to install/repair.");
+                    });
+                    return;
+                };
+                let args = vec!["--list-extractors".to_string()];
+                match ytdlp.run_text(&args).await {
+                    Ok(out) => {
+                        let parsed =
+                            mediax_core::core::platform_detector::parse_extractor_list(&out);
+                        let total = parsed.len() as i32;
+                        *ctx.extractors.lock().unwrap() = parsed.clone();
+                        ui_set(ctx.ui.clone(), move |ui| {
+                            let q = ui.get_extractor_search().trim().to_lowercase();
+                            let rows: Vec<ExtractorRowData> = parsed
+                                .iter()
+                                .filter(|e| q.is_empty() || e.name.to_lowercase().contains(&q))
+                                .take(400)
+                                .map(|e| ExtractorRowData {
+                                    name: e.name.clone().into(),
+                                    note: e.note.clone().into(),
+                                })
+                                .collect();
+                            ui.set_extractor_count(total);
+                            ui.set_extractors(ModelRc::new(VecModel::from(rows)));
+                            ui.set_extractors_busy(false);
+                            toast(ui, &format!("Loaded {} yt-dlp extractors", total));
+                        });
+                    }
+                    Err(e) => {
+                        ui_set(ctx.ui.clone(), move |ui| {
+                            ui.set_extractors_busy(false);
+                            toast(ui, &format!("Failed to list extractors: {}", e));
+                        });
+                    }
+                }
+            });
+        });
+    }
+
+    // ---- direct image URL downloader (SSRF + magic-byte verified) ----------
+    {
+        let ctx = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_image_choose_dir(move || {
+            let current = ctx.image_dir.lock().unwrap().clone();
+            let picked = rfd::FileDialog::new().set_directory(current).pick_folder();
+            if let Some(dir) = picked {
+                let s = dir.to_string_lossy().to_string();
+                *ctx.image_dir.lock().unwrap() = dir;
+                if let Some(ui) = w.upgrade() {
+                    ui.set_image_dir(s.into());
+                }
+            }
+        });
+    }
+    {
+        let ctx = ctx.clone();
+        ui.on_download_image(move |raw_url, custom_name| {
+            let ctx = ctx.clone();
+            let url = raw_url.trim().to_string();
+            let custom = custom_name.trim().to_string();
+            if let Err(e) = mediax_core::core::image_downloader::validate_image_url(&url) {
+                ui_set(ctx.ui.clone(), move |ui| {
+                    ui.set_image_status(format!("Blocked / invalid URL: {}", e).into());
+                });
+                return;
+            }
+            ui_set(ctx.ui.clone(), |ui| {
+                ui.set_image_busy(true);
+                ui.set_image_status("Downloading and verifying image bytes...".into());
+                ui.set_image_info("".into());
+            });
+            ctx.rt.spawn(async move {
+                let dir = ctx.image_dir.lock().unwrap().clone();
+                if let Err(e) = std::fs::create_dir_all(&dir) {
+                    ui_set(ctx.ui.clone(), move |ui| {
+                        ui.set_image_busy(false);
+                        ui.set_image_status(format!("Cannot create output folder: {}", e).into());
+                    });
+                    return;
+                }
+                let tmp = dir.join(format!(".mediax-img-{}.tmp", std::process::id()));
+                let mut cmd = tokio::process::Command::new("curl");
+                cmd.args([
+                    "-sSL",
+                    "--fail",
+                    "--max-filesize",
+                    &mediax_core::core::image_downloader::MAX_IMAGE_BYTES.to_string(),
+                    "--max-time",
+                    "30",
+                    "-o",
+                    &tmp.to_string_lossy(),
+                    "--",
+                    &url,
+                ])
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::piped());
+                mediax_core::platform::hide_console_tokio(&mut cmd);
+                let out = cmd.output().await;
+                let ok = match out {
+                    Ok(o) if o.status.success() => true,
+                    Ok(o) => {
+                        let msg = String::from_utf8_lossy(&o.stderr).trim().to_string();
+                        let _ = std::fs::remove_file(&tmp);
+                        ui_set(ctx.ui.clone(), move |ui| {
+                            ui.set_image_busy(false);
+                            ui.set_image_status(
+                                format!(
+                                    "Download failed: {}",
+                                    if msg.is_empty() { "HTTP error or size limit exceeded" } else { &msg }
+                                )
+                                .into(),
+                            );
+                        });
+                        false
+                    }
+                    Err(e) => {
+                        let _ = std::fs::remove_file(&tmp);
+                        ui_set(ctx.ui.clone(), move |ui| {
+                            ui.set_image_busy(false);
+                            ui.set_image_status(format!("curl failed: {}", e).into());
+                        });
+                        false
+                    }
+                };
+                if !ok {
+                    return;
+                }
+                let bytes = match std::fs::read(&tmp) {
+                    Ok(b) => b,
+                    Err(e) => {
+                        let _ = std::fs::remove_file(&tmp);
+                        ui_set(ctx.ui.clone(), move |ui| {
+                            ui.set_image_busy(false);
+                            ui.set_image_status(format!("Read error: {}", e).into());
+                        });
+                        return;
+                    }
+                };
+                let _ = std::fs::remove_file(&tmp);
+                if (bytes.len() as u64) > mediax_core::core::image_downloader::MAX_IMAGE_BYTES {
+                    ui_set(ctx.ui.clone(), |ui| {
+                        ui.set_image_busy(false);
+                        ui.set_image_status("Rejected: image exceeds 50 MiB limit.".into());
+                    });
+                    return;
+                }
+                let Some(fmt) = mediax_core::core::image_downloader::detect_image_format(&bytes)
+                else {
+                    ui_set(ctx.ui.clone(), |ui| {
+                        ui.set_image_busy(false);
+                        ui.set_image_status(
+                            "Rejected: response is not a supported image (JPEG, PNG, WebP, GIF, AVIF)."
+                                .into(),
+                        );
+                    });
+                    return;
+                };
+                let derived_stem = if !custom.is_empty() {
+                    custom
+                } else {
+                    url.split(['?', '#'])
+                        .next()
+                        .unwrap_or(&url)
+                        .rsplit('/')
+                        .next()
+                        .unwrap_or("image")
+                        .split('.')
+                        .next()
+                        .unwrap_or("image")
+                        .to_string()
+                };
+                let dest = mediax_core::core::image_downloader::unique_output_path(
+                    &dir,
+                    &derived_stem,
+                    fmt.ext(),
+                );
+                if let Err(e) = std::fs::write(&dest, &bytes) {
+                    ui_set(ctx.ui.clone(), move |ui| {
+                        ui.set_image_busy(false);
+                        ui.set_image_status(format!("Write failed: {}", e).into());
+                    });
+                    return;
+                }
+                let size_str = mediax_core::models::video::human_size(bytes.len() as u64);
+                let info_str = format!("{} · {}", fmt.label(), size_str);
+                let saved_str = dest.to_string_lossy().to_string();
+                let preview_px = load_thumbnail_rgba(&dest);
+                ui_set(ctx.ui.clone(), move |ui| {
+                    if let Some((px, w, h)) = preview_px {
+                        let buf = slint::SharedPixelBuffer::clone_from_slice(&px, w, h);
+                        ui.set_image_preview(slint::Image::from_rgba8(buf));
+                        ui.set_has_image_preview(true);
+                    } else {
+                        ui.set_has_image_preview(false);
+                    }
+                    ui.set_image_info(info_str.into());
+                    ui.set_image_status(format!("Saved: {}", saved_str).into());
+                    ui.set_image_busy(false);
+                    toast(ui, "Image downloaded and verified");
+                });
+            });
+        });
+    }
+
+    // ---- live streams detection & recording -------------------------------
+    {
+        let ctx = ctx.clone();
+        ui.on_live_check(move |raw_url| {
+            let ctx = ctx.clone();
+            let url = raw_url.trim().to_string();
+            if let Err(e) = validate_url(&url) {
+                ui_set(ctx.ui.clone(), move |ui| {
+                    ui.set_live_message(format!("Invalid URL: {}", e).into());
+                });
+                return;
+            }
+            ui_set(ctx.ui.clone(), |ui| {
+                ui.set_live_busy(true);
+                ui.set_live_status("".into());
+                ui.set_live_message("Checking live stream status via yt-dlp...".into());
+            });
+            ctx.rt.spawn(async move {
+                let ytdlp = ctx
+                    .ytdlp
+                    .lock()
+                    .unwrap()
+                    .clone()
+                    .or_else(|| YtDlp::detect(&ctx.engine_dirs()).ok());
+                let Some(ytdlp) = ytdlp else {
+                    ui_set(ctx.ui.clone(), |ui| {
+                        ui.set_live_busy(false);
+                        ui.set_live_message("yt-dlp not found. Open Diagnostics to install/repair.".into());
+                    });
+                    return;
+                };
+                let args = vec![
+                    "--dump-single-json".to_string(),
+                    "--no-playlist".to_string(),
+                    "--no-warnings".to_string(),
+                    "--".to_string(),
+                    url.clone(),
+                ];
+                match ytdlp.run_text(&args).await {
+                    Ok(raw) => {
+                        let parsed: serde_json::Value =
+                            serde_json::from_str(&raw).unwrap_or_default();
+                        let is_live = parsed.get("is_live").and_then(|v| v.as_bool());
+                        let live_status = parsed.get("live_status").and_then(|v| v.as_str());
+                        let status = mediax_core::core::live_stream::classify_live_status(
+                            is_live,
+                            live_status,
+                        );
+                        let title = parsed
+                            .get("title")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        let channel = parsed
+                            .get("channel")
+                            .or_else(|| parsed.get("uploader"))
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        let thumb_url = parsed
+                            .get("thumbnail")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        let thumb_px = if !thumb_url.is_empty() {
+                            let base = ctx.thumb_dir.join("live-preview");
+                            let _ = std::fs::create_dir_all(&ctx.thumb_dir);
+                            ytdlp
+                                .thumbnail(&thumb_url, &base)
+                                .await
+                                .ok()
+                                .flatten()
+                                .and_then(|p| load_thumbnail_rgba(&p))
+                        } else {
+                            None
+                        };
+                        let status_label = status.label().to_string();
+                        let msg = format!(
+                            "Status: {}. No fabricated % or ETA is shown for live recordings.",
+                            status_label
+                        );
+                        ui_set(ctx.ui.clone(), move |ui| {
+                            if let Some((px, w, h)) = thumb_px {
+                                let buf = slint::SharedPixelBuffer::clone_from_slice(&px, w, h);
+                                ui.set_live_thumb(slint::Image::from_rgba8(buf));
+                                ui.set_live_has_thumb(true);
+                            } else {
+                                ui.set_live_has_thumb(false);
+                            }
+                            ui.set_live_status(status_label.into());
+                            ui.set_live_title(title.into());
+                            ui.set_live_channel(channel.into());
+                            ui.set_live_message(msg.into());
+                            ui.set_live_busy(false);
+                        });
+                    }
+                    Err(e) => {
+                        ui_set(ctx.ui.clone(), move |ui| {
+                            ui.set_live_busy(false);
+                            ui.set_live_status("Unknown".into());
+                            ui.set_live_message(format!("Status check failed: {}", e).into());
+                        });
+                    }
+                }
+            });
+        });
+    }
+    {
+        let ctx = ctx.clone();
+        ui.on_live_start(move |raw_url, audio_only, qual_idx, container_idx| {
+            let ctx = ctx.clone();
+            let url = raw_url.trim().to_string();
+            if let Err(e) = validate_url(&url) {
+                ui_set(ctx.ui.clone(), move |ui| {
+                    ui.set_live_message(format!("Invalid URL: {}", e).into());
+                });
+                return;
+            }
+            let max_height = match qual_idx {
+                1 => Some(1080),
+                2 => Some(720),
+                3 => Some(480),
+                _ => None,
+            };
+            let container = match container_idx {
+                1 => "mkv",
+                2 => "ts",
+                _ => "mp4",
+            };
+            let dl_dir = ctx.settings.lock().unwrap().download_dir.clone();
+            let out_tmpl = PathBuf::from(&dl_dir)
+                .join("%(title)s [live].%(ext)s")
+                .to_string_lossy()
+                .to_string();
+            let cancel = ctx.live_cancel.clone();
+            ui_set(ctx.ui.clone(), |ui| {
+                ui.set_live_recording(true);
+                ui.set_live_message("Recording started (MPEG-TS stream)... click Stop recording to end.".into());
+            });
+            ctx.rt.spawn(async move {
+                let ytdlp = ctx
+                    .ytdlp
+                    .lock()
+                    .unwrap()
+                    .clone()
+                    .or_else(|| YtDlp::detect(&ctx.engine_dirs()).ok());
+                let Some(ytdlp) = ytdlp else {
+                    ui_set(ctx.ui.clone(), |ui| {
+                        ui.set_live_recording(false);
+                        ui.set_live_message("yt-dlp not found. Open Diagnostics to install/repair.".into());
+                    });
+                    return;
+                };
+                let args = mediax_core::core::live_stream::live_record_args(
+                    &url,
+                    &out_tmpl,
+                    audio_only,
+                    max_height,
+                    container,
+                );
+                let mut cmd = tokio::process::Command::new(&ytdlp.binary);
+                cmd.args(&args)
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::piped())
+                    .kill_on_drop(true);
+                mediax_core::platform::hide_console_tokio(&mut cmd);
+                let mut child = match cmd.spawn() {
+                    Ok(c) => c,
+                    Err(e) => {
+                        ui_set(ctx.ui.clone(), move |ui| {
+                            ui.set_live_recording(false);
+                            ui.set_live_message(format!("Failed to start recording: {}", e).into());
+                        });
+                        return;
+                    }
+                };
+                tokio::select! {
+                    status = child.wait() => {
+                        let msg = match status {
+                            Ok(s) if s.success() => "Recording finished cleanly.".to_string(),
+                            Ok(s) => format!("Recording exited with status {}.", s),
+                            Err(e) => format!("Recording error: {}", e),
+                        };
+                        ui_set(ctx.ui.clone(), move |ui| {
+                            ui.set_live_recording(false);
+                            ui.set_live_message(msg.into());
+                            toast(ui, "Live recording stopped");
+                        });
+                    }
+                    _ = cancel.notified() => {
+                        let _ = child.kill().await;
+                        ui_set(ctx.ui.clone(), |ui| {
+                            ui.set_live_recording(false);
+                            ui.set_live_message("Recording stopped by user.".into());
+                            toast(ui, "Live recording stopped");
+                        });
+                    }
+                }
+            });
+        });
+    }
+    {
+        let ctx = ctx.clone();
+        ui.on_live_stop(move || {
+            ctx.live_cancel.notify_waiters();
+        });
+    }
 }
 
 fn find_history(ctx: &Arc<Ctx>, id: i64) -> Option<mediax_core::storage::database::HistoryEntry> {

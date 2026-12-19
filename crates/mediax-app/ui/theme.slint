@@ -90,6 +90,11 @@ export struct SubtitleRowData {
     selected: bool,
 }
 
+export struct ExtractorRowData {
+    name: string,
+    note: string,
+}
+
 // ---------------------------------------------------------------------------
 // Small reusable components.
 // ---------------------------------------------------------------------------
@@ -182,6 +187,31 @@ export component LinkChip inherits Rectangle {
     touch := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+    }
+}
+
+// Tiny uppercase section label inside the expanded sidebar.
+export component NavSection inherits Rectangle {
+    in property <string> label;
+    in property <bool> collapsed: false;
+    height: root.collapsed ? 6px : 18px;
+    background: transparent;
+
+    if !root.collapsed : Text {
+        x: 10px;
+        y: 3px;
+        text: root.label;
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.9px;
+        color: Theme.text-dim.with-alpha(0.75);
+    }
+    if root.collapsed : Rectangle {
+        x: 8px;
+        y: 3px;
+        width: parent.width - 16px;
+        height: 1px;
+        background: Theme.border;
     }
 }
 
