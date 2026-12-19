@@ -46,13 +46,7 @@ pub fn playable_url(id: &str, webpage_url: &str, extractor_key: &str) -> String 
 fn run_player_window(url: &str, title: &str) {
     use wry::WebViewBuilder;
 
-    let event_loop = match tao::event_loop::EventLoop::new() {
-        Ok(el) => el,
-        Err(e) => {
-            tracing::error!("player event loop failed: {}", e);
-            return;
-        }
-    };
+    let event_loop = tao::event_loop::EventLoop::new();
     let window = match tao::window::WindowBuilder::new()
         .with_title(title)
         .with_inner_size(tao::dpi::LogicalSize::new(1024.0, 600.0))
