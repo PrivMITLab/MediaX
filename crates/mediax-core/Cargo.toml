@@ -14,7 +14,7 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 rusqlite = { version = "0.32", features = ["bundled"] }
-sha2 = "0.10"
+sha2 = "0.11"
 chrono.workspace = true
 
 [dev-dependencies]
