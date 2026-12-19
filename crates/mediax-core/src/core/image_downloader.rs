@@ -174,7 +174,10 @@ mod tests {
 
     #[test]
     fn detects_magic_bytes_and_rejects_html() {
-        assert_eq!(detect_image_format(&[0xFF, 0xD8, 0xFF, 0xE0]), Some(ImageFormat::Jpeg));
+        assert_eq!(
+            detect_image_format(&[0xFF, 0xD8, 0xFF, 0xE0]),
+            Some(ImageFormat::Jpeg)
+        );
         assert_eq!(
             detect_image_format(b"\x89PNG\r\n\x1a\n\x00"),
             Some(ImageFormat::Png)

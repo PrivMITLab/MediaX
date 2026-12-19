@@ -632,7 +632,9 @@ fn main() {
         subs_selected: Arc::new(Mutex::new(std::collections::HashSet::new())),
         conv_cancel: Arc::new(tokio::sync::Notify::new()),
         extractors: Arc::new(Mutex::new(Vec::new())),
-        image_dir: Arc::new(Mutex::new(PathBuf::from(&settings.download_dir).join("Images"))),
+        image_dir: Arc::new(Mutex::new(
+            PathBuf::from(&settings.download_dir).join("Images"),
+        )),
         live_cancel: Arc::new(tokio::sync::Notify::new()),
         thumb_dir: data_dir.join("thumbs"),
         data_dir,
@@ -2267,7 +2269,8 @@ rt.spawn(async move {
         ui.on_load_extractors(move || {
             let ctx = ctx.clone();
             ui_set(ctx.ui.clone(), |ui| ui.set_extractors_busy(true));
-            ctx.rt.spawn(async move {
+            let rt = ctx.rt.clone();
+            rt.spawn(async move {
                 let ytdlp = ctx
                     .ytdlp
                     .lock()
@@ -2349,7 +2352,8 @@ rt.spawn(async move {
                 ui.set_image_status("Downloading and verifying image bytes...".into());
                 ui.set_image_info("".into());
             });
-            ctx.rt.spawn(async move {
+            let rt = ctx.rt.clone();
+            rt.spawn(async move {
                 let dir = ctx.image_dir.lock().unwrap().clone();
                 if let Err(e) = std::fs::create_dir_all(&dir) {
                     ui_set(ctx.ui.clone(), move |ui| {
@@ -2500,7 +2504,8 @@ rt.spawn(async move {
                 ui.set_live_status("".into());
                 ui.set_live_message("Checking live stream status via yt-dlp...".into());
             });
-            ctx.rt.spawn(async move {
+            let rt = ctx.rt.clone();
+            rt.spawn(async move {
                 let ytdlp = ctx
                     .ytdlp
                     .lock()
@@ -2510,7 +2515,9 @@ rt.spawn(async move {
                 let Some(ytdlp) = ytdlp else {
                     ui_set(ctx.ui.clone(), |ui| {
                         ui.set_live_busy(false);
-                        ui.set_live_message("yt-dlp not found. Open Diagnostics to install/repair.".into());
+                        ui.set_live_message(
+                            "yt-dlp not found. Open Diagnostics to install/repair.".into(),
+                        );
                     });
                     return;
                 };
@@ -2620,9 +2627,12 @@ rt.spawn(async move {
             let cancel = ctx.live_cancel.clone();
             ui_set(ctx.ui.clone(), |ui| {
                 ui.set_live_recording(true);
-                ui.set_live_message("Recording started (MPEG-TS stream)... click Stop recording to end.".into());
+                ui.set_live_message(
+                    "Recording started (MPEG-TS stream)... click Stop recording to end.".into(),
+                );
             });
-            ctx.rt.spawn(async move {
+            let rt = ctx.rt.clone();
+            rt.spawn(async move {
                 let ytdlp = ctx
                     .ytdlp
                     .lock()
@@ -2632,16 +2642,14 @@ rt.spawn(async move {
                 let Some(ytdlp) = ytdlp else {
                     ui_set(ctx.ui.clone(), |ui| {
                         ui.set_live_recording(false);
-                        ui.set_live_message("yt-dlp not found. Open Diagnostics to install/repair.".into());
+                        ui.set_live_message(
+                            "yt-dlp not found. Open Diagnostics to install/repair.".into(),
+                        );
                     });
                     return;
                 };
                 let args = mediax_core::core::live_stream::live_record_args(
-                    &url,
-                    &out_tmpl,
-                    audio_only,
-                    max_height,
-                    container,
+                    &url, &out_tmpl, audio_only, max_height, container,
                 );
                 let mut cmd = tokio::process::Command::new(&ytdlp.binary);
                 cmd.args(&args)

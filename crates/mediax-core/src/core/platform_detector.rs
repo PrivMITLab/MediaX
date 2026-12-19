@@ -158,10 +158,7 @@ pub fn parse_extractor_list(output: &str) -> Vec<ExtractorEntry> {
         } else {
             "extractor".to_string()
         };
-        let clean_name = name
-            .replace("(CURRENTLY BROKEN)", "")
-            .trim()
-            .to_string();
+        let clean_name = name.replace("(CURRENTLY BROKEN)", "").trim().to_string();
         if !clean_name.is_empty() {
             entries.push(ExtractorEntry {
                 name: clean_name,
