@@ -21,7 +21,7 @@ jobs:
           - os: macos-latest
             target: aarch64-apple-darwin
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Verify version SSOT
         shell: bash
         run: python3 scripts/version.py check
@@ -72,7 +72,7 @@ jobs:
           Remove-Item dist/MediaX-Portable.exe -Force
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mediax-${{ matrix.os }}
           path: dist/*
@@ -86,7 +86,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Verify release tag matches VERSION
         run: |
           set -euo pipefail
@@ -100,7 +100,7 @@ jobs:
       - name: Verify version SSOT
         run: python3 scripts/version.py check
       - name: Download all artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: dist-artifacts
       - name: Flatten and checksum
@@ -111,7 +111,7 @@ jobs:
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
       - name: Create release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: release/*
           prerelease: ${{ contains(github.ref_name, '-') }}
