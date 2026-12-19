@@ -1,17 +1,17 @@
-# Support
+﻿# Support
 
 Need help with MediaX?
 
 ## Documentation
 
 - **Website**: https://privmitlab.github.io/MediaX/
-- **Installation**: [INSTALLATION.md](INSTALLATION.md)
-- **System Requirements**: [SYSTEM_REQUIREMENTS.md](SYSTEM_REQUIREMENTS.md)
-- **Troubleshooting**: [TROUBLESHOOTING.md](TROUBLESHOOTING.md)
-- **Windows Guide**: [WINDOWS.md](WINDOWS.md)
-- **Android Guide**: [ANDROID.md](ANDROID.md)
-- **Linux Guide**: [LINUX.md](LINUX.md)
-- **macOS Guide**: [MACOS.md](MACOS.md)
+- **Installation**: [INSTALLATION.md](docs/guides/INSTALLATION.md)
+- **System Requirements**: [SYSTEM_REQUIREMENTS.md](docs/guides/SYSTEM_REQUIREMENTS.md)
+- **Troubleshooting**: [TROUBLESHOOTING.md](docs/guides/TROUBLESHOOTING.md)
+- **Windows Guide**: [WINDOWS.md](docs/guides/WINDOWS.md)
+- **Android Guide**: [ANDROID.md](docs/guides/ANDROID.md)
+- **Linux Guide**: [LINUX.md](docs/guides/LINUX.md)
+- **macOS Guide**: [MACOS.md](docs/guides/MACOS.md)
 
 ## Reporting Issues
 
