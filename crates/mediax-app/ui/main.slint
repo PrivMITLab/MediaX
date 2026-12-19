@@ -247,20 +247,28 @@ export component AppWindow inherits Window {
                     spacing: 8px;
                     alignment: sidebar.collapsed ? center : space-between;
                     if !sidebar.collapsed : HorizontalLayout {
-                        spacing: 8px;
+                        spacing: 9px;
                         alignment: start;
                         Image {
                             source: @image-url("app_icon.png");
-                            width: 24px;
-                            height: 24px;
+                            width: 28px;
+                            height: 28px;
                             image-fit: contain;
                         }
-                        Text {
-                            text: "MediaX";
-                            font-size: 16px;
-                            font-weight: 800;
-                            color: Theme.accent;
-                            vertical-alignment: center;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 0px;
+                            Text {
+                                text: "MediaX";
+                                font-size: 16px;
+                                font-weight: 800;
+                                color: Theme.text;
+                            }
+                            Text {
+                                text: "Download. Convert. Manage.";
+                                font-size: 9px;
+                                color: Theme.text-dim;
+                            }
                         }
                     }
                     Rectangle {
@@ -288,7 +296,7 @@ export component AppWindow inherits Window {
                 NavButton { icon: "⌂"; label: "Dashboard"; active: current-page == 0; collapsed: sidebar.collapsed; clicked => { current-page = 0; } }
                 NavButton { icon: "⬇"; label: "New Download"; active: current-page == 1; collapsed: sidebar.collapsed; clicked => { current-page = 1; } }
                 NavButton { icon: "⊞"; label: "Format Explorer"; active: current-page == 2; collapsed: sidebar.collapsed; clicked => { current-page = 2; } }
-                NavButton { icon: "≡"; label: "Download Queue"; active: current-page == 3; collapsed: sidebar.collapsed; clicked => { current-page = 3; } }
+                NavButton { icon: "≡"; label: "Download Queue"; active: current-page == 3; collapsed: sidebar.collapsed; badge: stat-active; clicked => { current-page = 3; } }
                 NavButton { icon: "☰"; label: "Playlists"; active: current-page == 4; collapsed: sidebar.collapsed; clicked => { current-page = 4; } }
                 NavButton { icon: "♪"; label: "Audio Studio"; active: current-page == 5; collapsed: sidebar.collapsed; clicked => { current-page = 5; } }
                 NavButton { icon: "⇄"; label: "FFmpeg Converter"; active: current-page == 6; collapsed: sidebar.collapsed; clicked => { current-page = 6; } }
@@ -301,11 +309,67 @@ export component AppWindow inherits Window {
                 NavButton { icon: "⚡"; label: "Advanced"; active: current-page == 10; collapsed: sidebar.collapsed; clicked => { current-page = 10; } }
                 NavButton { icon: "ℹ"; label: "Diagnostics"; active: current-page == 11; collapsed: sidebar.collapsed; clicked => { current-page = 11; } }
                 Rectangle { vertical-stretch: 1; background: transparent; }
-                if !sidebar.collapsed : Text {
-                    text: "powered by yt-dlp + FFmpeg";
-                    font-size: 10px;
-                    color: Theme.text-dim;
-                    horizontal-alignment: center;
+                // Clickable version & channel card at sidebar bottom (opens Diagnostics/Updates).
+                if !sidebar.collapsed : Rectangle {
+                    height: 50px;
+                    border-radius: 10px;
+                    background: ver-ta.has-hover ? Theme.surface-2 : Theme.bg.with-alpha(0.55);
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 8px;
+                        alignment: start;
+                        Text {
+                            text: "✦";
+                            font-size: 16px;
+                            color: Theme.accent;
+                            vertical-alignment: center;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 1px;
+                            horizontal-stretch: 1;
+                            Text {
+                                text: "v" + diag-version;
+                                font-size: 11px;
+                                font-weight: 700;
+                                color: Theme.text;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: diag-channel + " channel";
+                                font-size: 9.5px;
+                                color: Theme.success;
+                            }
+                        }
+                    }
+                    ver-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { current-page = 11; }
+                    }
+                }
+                if !sidebar.collapsed : Rectangle { height: 4px; background: transparent; }
+                // Theme toggle pill.
+                Rectangle {
+                    height: 30px;
+                    border-radius: 8px;
+                    background: theme-ta.has-hover ? Theme.surface-2 : transparent;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    Text {
+                        text: sidebar.collapsed ? (Theme.dark ? "☀" : "☾") : (Theme.dark ? "☀  Light mode" : "☾  Dark mode");
+                        font-size: 11px;
+                        font-weight: 600;
+                        color: Theme.text-dim;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    theme-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { apply-theme(!Theme.dark); }
+                    }
                 }
             }
         }

@@ -25,79 +25,139 @@ export component PageDashboard inherits Rectangle {
 
     background: transparent;
 
-    VerticalLayout {
-        spacing: 16px;
-        PageHeader {
-            title: "Dashboard";
-            subtitle: "MediaX — local-first, no account, no telemetry";
-        }
-
-        if !root.engines-ready : Card {
-            height: 64px;
-            HorizontalLayout {
-                padding: 12px;
-                spacing: 12px;
-                Text {
-                    width: parent.width - 150px;
-                    text: "yt-dlp or FFmpeg was not found. Open Diagnostics to install or repair the download engines.";
-                    color: Theme.warning;
-                    font-size: 13px;
-                    vertical-alignment: center;
-                    wrap: word-wrap;
-                }
-                Button { text: "Diagnostics"; clicked => { root.open-diagnostics(); } }
-            }
-        }
-
-        HorizontalLayout {
+    ScrollView {
+        VerticalLayout {
             spacing: 16px;
-            height: 100px;
-            StatCard { label: "completed downloads"; value: root.stat-total; tint: Theme.success; }
-            StatCard { label: "active now"; value: root.stat-active; tint: Theme.accent; }
-            StatCard { label: "failed"; value: root.stat-failed; tint: Theme.danger; }
-            StatCard { label: "library size"; value: root.stat-size; tint: Theme.warning; }
-        }
-
-        Card {
-            height: 120px;
-            VerticalLayout {
-                padding: 16px;
-                spacing: 10px;
-                Text {
-                    text: "Quick download";
-                    font-size: 15px;
-                    font-weight: 700;
-                    color: Theme.text;
-                }
-                Text {
-                    text: "Open the New Download page, paste a URL and pick a quality. Playlists, audio extraction and subtitle handling are supported.";
-                    font-size: 12px;
-                    color: Theme.text-dim;
-                    wrap: word-wrap;
-                }
-                HorizontalLayout {
-                    spacing: 10px;
-                    Button { text: "New download"; clicked => { root.open-new-download(); } }
-                    Button { text: "View queue"; clicked => { root.open-queue(); } }
-                }
-            }
-        }
-
-        if root.clipboard-url != "" : Card {
-            height: 64px;
+            padding-right: 10px;
             HorizontalLayout {
-                padding: 12px;
-                spacing: 10px;
-                Text {
-                    width: parent.width - 150px;
-                    text: "Media URL detected in your clipboard:\n" + root.clipboard-url;
-                    font-size: 12px;
-                    color: Theme.text-dim;
-                    wrap: word-wrap;
-                    vertical-alignment: center;
+                spacing: 12px;
+                Rectangle {
+                    width: 4px;
+                    height: 44px;
+                    border-radius: 2px;
+                    background: @linear-gradient(180deg, Theme.accent, Theme.accent-2);
+                    y: 2px;
                 }
-                Button { text: "Use URL"; clicked => { root.use-clipboard(); } }
+                VerticalLayout {
+                    spacing: 2px;
+                    Text { text: "Dashboard"; font-size: 26px; font-weight: 800; color: Theme.text; }
+                    Text { text: "Your all-in-one local-first media downloader and manager"; font-size: 12.5px; color: Theme.text-dim; }
+                }
             }
+
+            if !root.engines-ready : Card {
+                height: 64px;
+                HorizontalLayout {
+                    padding: 12px;
+                    spacing: 12px;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: "yt-dlp or FFmpeg was not found. Open Diagnostics to install or repair the download engines.";
+                        color: Theme.warning;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    Button { text: "Diagnostics"; clicked => { root.open-diagnostics(); } }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 14px;
+                height: 104px;
+                StatCard { icon: "⬇"; label: "Completed Downloads"; value: root.stat-total; tint: #38bdf8; }
+                StatCard { icon: "▶"; label: "Active Downloads"; value: root.stat-active; tint: Theme.accent; }
+                StatCard { icon: "✕"; label: "Failed"; value: root.stat-failed; tint: Theme.danger; }
+                StatCard { icon: "⛁"; label: "Total Library Size"; value: root.stat-size; tint: Theme.warning; }
+            }
+
+            Card {
+                height: 136px;
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 10px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: "⚡"; font-size: 16px; color: Theme.warning; vertical-alignment: center; }
+                        Text { text: "Quick Download"; font-size: 16px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                    }
+                    Text {
+                        text: "Paste a video or playlist URL on New Download to fetch metadata, preview with VLC, choose quality/format, and manage subtitles.";
+                        font-size: 12px;
+                        color: Theme.text-dim;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        Rectangle {
+                            width: 164px;
+                            height: 36px;
+                            border-radius: 9px;
+                            background: qd-ta.has-hover ? @linear-gradient(90deg, #8378ff, #5c90ff) : @linear-gradient(90deg, Theme.accent, Theme.accent-2);
+                            Text {
+                                text: "⬇  New Download";
+                                font-size: 13px;
+                                font-weight: 700;
+                                color: #ffffff;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            qd-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.open-new-download(); }
+                            }
+                        }
+                        Button { text: "View queue"; clicked => { root.open-queue(); } }
+                        Button { text: "Check updates"; clicked => { root.open-diagnostics(); } }
+                    }
+                }
+            }
+
+            if root.clipboard-url != "" : Card {
+                height: 68px;
+                HorizontalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: "Media URL detected in your clipboard:\n" + root.clipboard-url;
+                        font-size: 12px;
+                        color: Theme.text-dim;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                    }
+                    Button { text: "Use URL"; clicked => { root.use-clipboard(); } }
+                }
+            }
+
+            // Features & supported platforms banner
+            Card {
+                height: 128px;
+                HorizontalLayout {
+                    padding: 18px;
+                    spacing: 20px;
+                    VerticalLayout {
+                        spacing: 5px;
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        Text { text: "Powerful Features"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                        Text { text: "✓  Download Videos, Audio & Playlists (yt-dlp)"; font-size: 11.5px; color: Theme.text-dim; }
+                        Text { text: "✓  Convert & Remux with FFmpeg + FFprobe"; font-size: 11.5px; color: Theme.text-dim; }
+                        Text { text: "✓  VLC Playback, Live Progress & Local SQLite History"; font-size: 11.5px; color: Theme.text-dim; }
+                    }
+                    Rectangle { width: 1px; background: Theme.border; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: center;
+                        StateBadge { label: "Windows 10/11"; tint: #38bdf8; }
+                        StateBadge { label: "Linux"; tint: Theme.warning; }
+                        StateBadge { label: "macOS"; tint: Theme.text; }
+                        StateBadge { label: "Android"; tint: Theme.success; }
+                    }
+                }
+            }
+            Rectangle { height: 12px; background: transparent; }
         }
     }
 }
