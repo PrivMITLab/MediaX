@@ -160,7 +160,7 @@ pub async fn check_dependencies(
                 version: ver,
                 path: path.to_string_lossy().to_string(),
                 healthy: true,
-                message: "playback engine ready".into(),
+                message: "VLC ready".into(),
             }
         }
         None => DependencyStatus::missing("vlc", "optional — install VLC for full playback"),

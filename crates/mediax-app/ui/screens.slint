@@ -915,6 +915,7 @@ export component PageLibrary inherits Rectangle {
     in property <[LibraryRowData]> files;
     in property <string> library-dir;
     callback refresh;
+    callback choose-dir;
     callback open-file(int);
 
     background: transparent;
@@ -927,8 +928,11 @@ export component PageLibrary inherits Rectangle {
         }
 
         HorizontalLayout {
+            height: 38px;
             spacing: 10px;
+            alignment: start;
             Button { text: "Refresh"; clicked => { root.refresh(); } }
+            Button { text: "Change folder"; clicked => { root.choose-dir(); } }
         }
 
         if root.files.length == 0 : Card {
@@ -942,18 +946,23 @@ export component PageLibrary inherits Rectangle {
         }
 
         if root.files.length > 0 : Card {
+            vertical-stretch: 1;
             VerticalLayout {
                 padding: 8px;
                 ListView {
                     for f[i] in root.files : Rectangle {
-                        height: 44px;
+                        height: 48px;
+                        property <bool> hov: lib-ta.has-hover;
+                        background: hov ? Theme.surface-2.with-alpha(0.45) : transparent;
+                        lib-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-file(i); } }
                         HorizontalLayout {
                             padding-left: 12px;
+                            padding-right: 12px;
                             spacing: 12px;
-                            Text { text: f.name; font-size: 13px; color: Theme.text; width: parent.width - 220px; overflow: elide; vertical-alignment: center; }
-                            Text { text: f.ext; width: 60px; font-size: 12px; color: Theme.accent; vertical-alignment: center; }
-                            Text { text: f.size; width: 110px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
-                            Button { text: "Open"; clicked => { root.open-file(i); } }
+                            Text { text: f.name; font-size: 13px; color: Theme.text; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
+                            StateBadge { label: f.ext; tint: Theme.accent; }
+                            Text { text: f.size; width: 88px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                            Button { text: "Play"; clicked => { root.open-file(i); } }
                         }
                         Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.border; }
                     }
@@ -989,15 +998,16 @@ export component PageHistory inherits Rectangle {
         }
 
         HorizontalLayout {
+            height: 38px;
             spacing: 10px;
             search := LineEdit {
-                width: 320px;
+                horizontal-stretch: 1;
                 placeholder-text: "Search title or URL";
                 text <=> root.search-text;
                 accepted(text) => { root.refresh(self.text, root.filter-kind); }
             }
             Button { text: "Search"; clicked => { root.refresh(search.text, root.filter-kind); } }
-            Button { text: root.filter-kind == "" ? "All" : "All *"; clicked => { root.set-filter(""); root.refresh(search.text, ""); } }
+            Button { text: root.filter-kind == "" ? "All *" : "All"; clicked => { root.set-filter(""); root.refresh(search.text, ""); } }
             Button { text: root.filter-kind == "video" ? "Videos *" : "Videos"; clicked => { root.set-filter("video"); root.refresh(search.text, "video"); } }
             Button { text: root.filter-kind == "audio" ? "Audio *" : "Audio"; clicked => { root.set-filter("audio"); root.refresh(search.text, "audio"); } }
             Button { text: "Clear history"; clicked => { root.clear-history(); } }
@@ -1009,6 +1019,7 @@ export component PageHistory inherits Rectangle {
         }
 
         if root.rows.length > 0 : Card {
+            vertical-stretch: 1;
             VerticalLayout {
                 padding: 8px;
                 ListView {
@@ -1025,7 +1036,7 @@ export component PageHistory inherits Rectangle {
                             spacing: 8px;
                             HorizontalLayout {
                                 spacing: 10px;
-                                Text { text: h.title; font-size: 13px; font-weight: 600; color: Theme.text; width: parent.width - 490px; overflow: elide; vertical-alignment: center; }
+                                Text { text: h.title; font-size: 13px; font-weight: 600; color: Theme.text; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
                                 StateBadge { label: h.kind; tint: h.kind == "audio" ? Theme.warning : Theme.accent; }
                                 Text { text: h.size; width: 100px; font-size: 12px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
                                 Text {

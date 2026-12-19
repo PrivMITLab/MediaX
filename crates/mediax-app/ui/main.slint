@@ -389,6 +389,7 @@ export component AppWindow inherits Window {
                         files: library-files;
                         library-dir: library-dir;
                         refresh => { refresh-library(); }
+                        choose-dir => { choose-download-dir(); }
                         open-file(i) => { open-library-file(i); }
                     }
                     if current-page == 8 : PageHistory {
