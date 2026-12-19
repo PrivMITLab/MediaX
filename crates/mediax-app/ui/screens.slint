@@ -1,0 +1,1115 @@
+// All application screens. Each component declares its own data
+// properties and callbacks; main.slint binds them to the Rust backend.
+
+import { Button, LineEdit, CheckBox, ComboBox, SpinBox, Switch, ScrollView, ListView } from "std-widgets.slint";
+import {
+    Theme, PageHeader, Card, ProgressBar, NavButton, StatCard, StateBadge,
+    FormatRowData, QueueItemData, HistoryRowData, PlaylistRowData,
+    DepRowData, LibraryRowData, SubtitleRowData,
+} from "theme.slint";
+
+// ---------------------------------------------------------------------------
+// 1. Dashboard
+// ---------------------------------------------------------------------------
+export component PageDashboard inherits Rectangle {
+    in property <string> stat-total;
+    in property <string> stat-active;
+    in property <string> stat-failed;
+    in property <string> stat-size;
+    in property <string> clipboard-url;
+    in property <bool> engines-ready;
+    callback open-new-download;
+    callback use-clipboard;
+    callback open-queue;
+    callback open-diagnostics;
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 16px;
+        PageHeader {
+            title: "Dashboard";
+            subtitle: "MediaX — local-first, no account, no telemetry";
+        }
+
+        if !root.engines-ready : Card {
+            height: 64px;
+            HorizontalLayout {
+                padding: 12px;
+                spacing: 12px;
+                Text {
+                    width: parent.width - 150px;
+                    text: "yt-dlp or FFmpeg was not found. Open Diagnostics to install or repair the download engines.";
+                    color: Theme.warning;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+                Button { text: "Diagnostics"; clicked => { root.open-diagnostics(); } }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 16px;
+            height: 100px;
+            StatCard { label: "completed downloads"; value: root.stat-total; tint: Theme.success; }
+            StatCard { label: "active now"; value: root.stat-active; tint: Theme.accent; }
+            StatCard { label: "failed"; value: root.stat-failed; tint: Theme.danger; }
+            StatCard { label: "library size"; value: root.stat-size; tint: Theme.warning; }
+        }
+
+        Card {
+            height: 120px;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                Text {
+                    text: "Quick download";
+                    font-size: 15px;
+                    font-weight: 700;
+                    color: Theme.text;
+                }
+                Text {
+                    text: "Open the New Download page, paste a URL and pick a quality. Playlists, audio extraction and subtitle handling are supported.";
+                    font-size: 12px;
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Button { text: "New download"; clicked => { root.open-new-download(); } }
+                    Button { text: "View queue"; clicked => { root.open-queue(); } }
+                }
+            }
+        }
+
+        if root.clipboard-url != "" : Card {
+            height: 64px;
+            HorizontalLayout {
+                padding: 12px;
+                spacing: 10px;
+                Text {
+                    width: parent.width - 150px;
+                    text: "Media URL detected in your clipboard:\n" + root.clipboard-url;
+                    font-size: 12px;
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                }
+                Button { text: "Use URL"; clicked => { root.use-clipboard(); } }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 2. New Download
+// ---------------------------------------------------------------------------
+export component PageNewDownload inherits Rectangle {
+    in property <string> meta-title;
+    in property <string> meta-channel;
+    in property <string> meta-duration;
+    in property <string> meta-extractor;
+    in property <string> meta-description;
+    in property <image> thumbnail;
+    in property <bool> has-metadata;
+    in property <bool> busy;
+    in property <[string]> resolutions;
+    in property <string> clipboard-url;
+    in-out property <int> selected-resolution;
+    in-out property <bool> embed-subs;
+    in-out property <bool> embed-thumb;
+    in-out property <bool> embed-meta;
+    in-out property <string> url-text <=> url-field.text;
+
+    callback fetch-metadata(string);
+    callback start-download(int);
+    callback toggle-embed-subs(bool);
+    callback toggle-embed-thumb(bool);
+    callback toggle-embed-meta(bool);
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 16px;
+        PageHeader {
+            title: "New Download";
+            subtitle: "Paste one URL, fetch its metadata, choose a quality";
+        }
+
+        Card {
+            height: 92px;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                url-field := LineEdit {
+                    placeholder-text: "https:// (video, playlist or media URL)";
+                    accepted(url) => { root.fetch-metadata(url); }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Button { text: root.busy ? "Fetching..." : "Fetch metadata"; enabled: !root.busy; clicked => { root.fetch-metadata(url-field.text); } }
+                    Button { text: "Paste"; clicked => { url-field.text = root.clipboard-url; } }
+                }
+            }
+        }
+
+        if root.busy : Card {
+            height: 60px;
+            HorizontalLayout {
+                padding: 16px;
+                Text { text: "Extracting metadata with yt-dlp..."; color: Theme.text-dim; vertical-alignment: center; }
+            }
+        }
+
+        if root.has-metadata && !root.busy : Card {
+            height: 150px;
+            HorizontalLayout {
+                spacing: 14px;
+                padding: 14px;
+                Rectangle {
+                    width: 210px;
+                    border-radius: Theme.radius-sm;
+                    clip: true;
+                    background: Theme.surface-2;
+                    Image {
+                        source: root.thumbnail;
+                        width: parent.width;
+                        height: parent.height;
+                    }
+                }
+                VerticalLayout {
+                    spacing: 6px;
+                    Text { text: root.meta-title; font-size: 16px; font-weight: 700; color: Theme.text; overflow: elide; }
+                    Text { text: root.meta-channel; font-size: 13px; color: Theme.text-dim; }
+                    HorizontalLayout {
+                        spacing: 14px;
+                        Text { text: root.meta-duration; font-size: 12px; color: Theme.accent; }
+                        Text { text: "source: " + root.meta-extractor; font-size: 12px; color: Theme.text-dim; }
+                    }
+                    Text { text: root.meta-description; font-size: 11px; color: Theme.text-dim; wrap: word-wrap; overflow: elide; }
+                }
+            }
+        }
+
+        if root.has-metadata && !root.busy : Card {
+            height: 190px;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                Text { text: "Download options"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { text: "Quality:"; vertical-alignment: center; color: Theme.text-dim; font-size: 13px; width: 90px; }
+                    ComboBox {
+                        width: 220px;
+                        model: root.resolutions;
+                        current-index <=> root.selected-resolution;
+                    }
+                    Button { text: "Download best"; clicked => { root.start-download(-1); } }
+                    Button { text: "Download selected"; clicked => { root.start-download(root.selected-resolution); } }
+                }
+                HorizontalLayout {
+                    spacing: 24px;
+                    CheckBox { text: "Embed subtitles"; checked <=> root.embed-subs; toggled => { root.toggle-embed-subs(self.checked); } }
+                    CheckBox { text: "Embed thumbnail"; checked <=> root.embed-thumb; toggled => { root.toggle-embed-thumb(self.checked); } }
+                    CheckBox { text: "Embed metadata"; checked <=> root.embed-meta; toggled => { root.toggle-embed-meta(self.checked); } }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 3. Format Explorer
+// ---------------------------------------------------------------------------
+export component PageFormats inherits Rectangle {
+    in property <bool> has-metadata;
+    in property <[FormatRowData]> video-formats;
+    in property <[FormatRowData]> audio-formats;
+    in property <[SubtitleRowData]> subtitles;
+    callback use-video-format(string);
+    callback use-audio-format(string);
+    callback toggle-sub(int);
+    callback download-subtitles-only();
+    callback start-manual-merge();
+
+    in-out property <string> picked-video-id;
+    in-out property <string> picked-audio-id;
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 16px;
+        PageHeader {
+            title: "Format Explorer";
+            subtitle: "Every format the source offers — nothing unavailable is shown";
+        }
+
+        if !root.has-metadata : Card {
+            height: 70px;
+            HorizontalLayout { padding: 16px; Text { text: "Fetch a URL first (New Download page) to list its formats."; color: Theme.text-dim; vertical-alignment: center; } }
+        }
+
+        if root.has-metadata : VerticalLayout {
+            spacing: 12px;
+            Text { text: "Video formats"; font-size: 14px; font-weight: 700; color: Theme.text; }
+            Card {
+                height: 220px;
+                ListView {
+                    for f in root.video-formats : Rectangle {
+                        height: 44px;
+                        background: root.picked-video-id == f.format-id ? Theme.accent-dim : transparent;
+                        ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.picked-video-id = f.format-id;
+                                root.use-video-format(f.format-id);
+                            }
+                        }
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 12px;
+                            Text { text: f.format-id; width: 70px; font-size: 12px; color: Theme.text; vertical-alignment: center; }
+                            Text { text: f.label; width: 110px; font-size: 12px; font-weight: 700; color: Theme.accent; vertical-alignment: center; }
+                            Text { text: f.ext; width: 60px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                            Text { text: f.vcodec; width: 130px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; overflow: elide; }
+                            Text { text: f.fps; width: 70px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                            Text { text: f.size; width: 110px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                            Text { text: f.note; font-size: 11px; color: Theme.warning; vertical-alignment: center; overflow: elide; }
+                        }
+                        Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.border; }
+                    }
+                }
+            }
+
+            Text { text: "Audio-only formats"; font-size: 14px; font-weight: 700; color: Theme.text; }
+            Card {
+                height: 150px;
+                ListView {
+                    for f in root.audio-formats : Rectangle {
+                        height: 44px;
+                        background: root.picked-audio-id == f.format-id ? Theme.accent-dim : transparent;
+                        ta-audio := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.picked-audio-id = f.format-id;
+                                root.use-audio-format(f.format-id);
+                            }
+                        }
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            spacing: 12px;
+                            Text { text: f.format-id; width: 70px; font-size: 12px; color: Theme.text; vertical-alignment: center; }
+                            Text { text: f.label; width: 110px; font-size: 12px; font-weight: 700; color: Theme.accent; vertical-alignment: center; }
+                            Text { text: f.ext; width: 60px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                            Text { text: f.acodec; width: 130px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; overflow: elide; }
+                            Text { text: f.size; width: 110px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                            Text { text: f.note; font-size: 11px; color: Theme.warning; vertical-alignment: center; overflow: elide; }
+                        }
+                        Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.border; }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: "picked: video=" + root.picked-video-id + "  audio=" + root.picked-audio-id;
+                    font-size: 12px;
+                    color: Theme.text-dim;
+                    vertical-alignment: center;
+                    width: parent.width - 260px;
+                }
+                Button { text: "Merge selected formats (FFmpeg)"; clicked => { root.start-manual-merge(); } }
+            }
+
+            Text { text: "Subtitles"; font-size: 14px; font-weight: 700; color: Theme.text; }
+            Card {
+                height: 140px;
+                ListView {
+                    for s[i] in root.subtitles : Rectangle {
+                        height: 40px;
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            spacing: 12px;
+                            CheckBox {
+                                checked: s.selected;
+                                toggled => { root.toggle-sub(i); }
+                            }
+                            Text { text: s.language; width: 80px; font-size: 13px; color: Theme.text; vertical-alignment: center; }
+                            Text { text: s.ext; width: 60px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                            Text { text: s.kind; font-size: 12px; color: s.kind == "auto" ? Theme.warning : Theme.success; vertical-alignment: center; }
+                        }
+                        Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.border; }
+                    }
+                }
+            }
+            Button { text: "Download subtitles only"; clicked => { root.download-subtitles-only(); } }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 4. Download Queue
+// ---------------------------------------------------------------------------
+export component PageQueue inherits Rectangle {
+    in property <[QueueItemData]> queue-items;
+    callback cancel-download(int);
+    callback pause-download(int);
+    callback resume-download(int);
+    callback retry-download(int);
+    callback clear-finished;
+    callback open-output(int);
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 16px;
+        PageHeader {
+            title: "Download Queue";
+            subtitle: "Priority scheduling, live progress, pause / resume / retry";
+        }
+
+        HorizontalLayout {
+            spacing: 10px;
+            Rectangle { width: 1px; }
+            Button { text: "Clear finished"; clicked => { root.clear-finished(); } }
+        }
+
+        if root.queue-items.length == 0 : Card {
+            height: 110px;
+            VerticalLayout {
+                padding: 20px;
+                spacing: 8px;
+                Text { text: "The queue is empty"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                Text { text: "Start a download from New Download, Format Explorer, Audio Studio or the Playlist Manager."; font-size: 12px; color: Theme.text-dim; wrap: word-wrap; }
+            }
+        }
+
+        if root.queue-items.length > 0 : Card {
+            VerticalLayout {
+                padding: 8px;
+                ListView {
+                    for item in root.queue-items : Rectangle {
+                        height: 84px;
+                        VerticalLayout {
+                            padding: 10px;
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 6px;
+                            HorizontalLayout {
+                                spacing: 10px;
+                                Text { text: item.title; font-size: 13px; font-weight: 600; color: Theme.text; width: parent.width - 330px; overflow: elide; vertical-alignment: center; }
+                                StateBadge { label: item.state; tint: item.state == "Completed" ? Theme.success : item.state == "Failed" ? Theme.danger : item.state == "Downloading" ? Theme.accent : Theme.warning; }
+                                Text { text: item.size; width: 150px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                                Text { text: item.speed; width: 90px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                                Text { text: "ETA " + item.eta; width: 90px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                            }
+                            ProgressBar { value: item.percent; }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: item.error == "" ? "" : "error: " + item.error;
+                                    font-size: 11px;
+                                    color: Theme.danger;
+                                    overflow: elide;
+                                    width: parent.width - 240px;
+                                    vertical-alignment: center;
+                                }
+                                if item.can-pause : Button { text: "Pause"; clicked => { root.pause-download(item.id); } }
+                                if item.can-resume : Button { text: "Resume"; clicked => { root.resume-download(item.id); } }
+                                if item.can-retry : Button { text: "Retry"; clicked => { root.retry-download(item.id); } }
+                                if item.can-cancel : Button { text: "Cancel"; clicked => { root.cancel-download(item.id); } }
+                                if item.state == "Completed" : Button { text: "Open"; clicked => { root.open-output(item.id); } }
+                            }
+                        }
+                        Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.border; }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 5. Playlist Manager
+// ---------------------------------------------------------------------------
+export component PagePlaylist inherits Rectangle {
+    in property <string> pl-title;
+    in property <string> pl-channel;
+    in property <int> pl-total;
+    in property <bool> has-playlist;
+    in property <bool> busy;
+    in property <[PlaylistRowData]> entries;
+    out property <string> url-text <=> pl-url.text;
+
+    callback fetch-playlist(string);
+    callback toggle-entry(int);
+    callback select-all-entries(bool);
+    callback download-selected;
+    callback download-full;
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 16px;
+        PageHeader {
+            title: "Playlist Manager";
+            subtitle: "Fetch a playlist, pick entries, download what you need";
+        }
+
+        Card {
+            height: 92px;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                pl-url := LineEdit { placeholder-text: "https:// playlist URL"; accepted(url) => { root.fetch-playlist(url); } }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Button { text: root.busy ? "Fetching..." : "Fetch playlist"; enabled: !root.busy; clicked => { root.fetch-playlist(pl-url.text); } }
+                }
+            }
+        }
+
+        if root.has-playlist : HorizontalLayout {
+            spacing: 12px;
+            Text { text: root.pl-title + "  (" + root.pl-total + " entries)"; font-size: 15px; font-weight: 700; color: Theme.text; width: parent.width - 320px; overflow: elide; vertical-alignment: center; }
+            Button { text: "Select all"; clicked => { root.select-all-entries(true); } }
+            Button { text: "Deselect all"; clicked => { root.select-all-entries(false); } }
+        }
+
+        if root.has-playlist : Card {
+            height: 320px;
+            ListView {
+                for e[i] in root.entries : Rectangle {
+                    height: 40px;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        spacing: 12px;
+                        CheckBox { checked: e.selected; toggled => { root.toggle-entry(i); } }
+                        Text { text: e.position; width: 46px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                        Text { text: e.title; font-size: 13px; color: Theme.text; width: parent.width - 170px; overflow: elide; vertical-alignment: center; }
+                        Text { text: e.duration; width: 70px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                    }
+                    Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.border; }
+                }
+            }
+        }
+
+        if root.has-playlist : HorizontalLayout {
+            spacing: 10px;
+            Button { text: "Download selected"; clicked => { root.download-selected(); } }
+            Button { text: "Download full playlist"; clicked => { root.download-full(); } }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 6. Audio Studio
+// ---------------------------------------------------------------------------
+export component PageAudio inherits Rectangle {
+    in property <bool> has-metadata;
+    in property <[FormatRowData]> audio-formats;
+    in-out property <int> codec-index;
+    in-out property <int> bitrate;
+    in property <string> source-note;
+    callback start-audio(int, int);
+    callback set-codec-index(int);
+    callback set-bitrate(int);
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 16px;
+        PageHeader {
+            title: "Audio Studio";
+            subtitle: "Extract or convert audio with metadata and thumbnail embedding";
+        }
+
+        if !root.has-metadata : Card {
+            height: 70px;
+            HorizontalLayout { padding: 16px; Text { text: "Fetch a URL first (New Download page), then extract audio here."; color: Theme.text-dim; vertical-alignment: center; } }
+        }
+
+        if root.has-metadata : Card {
+            height: 210px;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                Text { text: "Conversion target"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                Text { text: root.source-note; font-size: 12px; color: Theme.text-dim; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { text: "Codec:"; vertical-alignment: center; color: Theme.text-dim; font-size: 13px; width: 80px; }
+                    ComboBox {
+                        width: 240px;
+                        model: ["Original (no conversion)", "MP3 (lossy)", "M4A (lossy)", "AAC (lossy)", "WAV (lossless PCM)", "FLAC (lossless)"];
+                        current-index <=> root.codec-index;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { text: "Bitrate (kbit/s, lossy only):"; vertical-alignment: center; color: Theme.text-dim; font-size: 13px; width: 190px; }
+                    SpinBox { width: 110px; minimum: 32; maximum: 320; step-size: 32; value <=> root.bitrate; }
+                }
+                Button { text: "Download audio"; clicked => { root.start-audio(root.codec-index, root.bitrate); } }
+            }
+        }
+
+        if root.has-metadata : Text {
+            text: "Available audio streams at the source";
+            font-size: 14px;
+            font-weight: 700;
+            color: Theme.text;
+        }
+
+        if root.has-metadata : Card {
+            height: 160px;
+            ListView {
+                for f in root.audio-formats : Rectangle {
+                    height: 40px;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        spacing: 12px;
+                        Text { text: f.format-id; width: 70px; font-size: 12px; color: Theme.text; vertical-alignment: center; }
+                        Text { text: f.ext; width: 60px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                        Text { text: f.acodec; width: 150px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; overflow: elide; }
+                        Text { text: f.label; width: 90px; font-size: 12px; color: Theme.accent; vertical-alignment: center; }
+                        Text { text: f.size; width: 110px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                    }
+                    Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.border; }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 7. FFmpeg Converter
+// ---------------------------------------------------------------------------
+export component PageConverter inherits Rectangle {
+    in property <string> conv-input;
+    in property <string> conv-info;
+    in property <bool> conv-running;
+    in property <float> conv-progress;
+    in property <string> conv-output;
+    in-out property <int> vcodec-index;
+    in-out property <int> acodec-index;
+    in-out property <int> quality-index;
+    in-out property <int> target-height;
+    in-out property <int> target-fps;
+    in-out property <int> audio-bitrate;
+    in-out property <bool> remove-audio;
+    in-out property <int> remux-only;
+
+    callback pick-input;
+    callback pick-output;
+    callback run-conversion;
+    callback cancel-conversion;
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 16px;
+        PageHeader {
+            title: "FFmpeg Converter";
+            subtitle: "Remux, transcode, extract audio — inputs are inspected with FFprobe first";
+        }
+
+        Card {
+            height: 130px;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: "Input: " + (root.conv-input == "" ? "(none selected)" : root.conv-input); font-size: 12px; color: Theme.text-dim; width: parent.width - 150px; overflow: elide; vertical-alignment: center; }
+                    Button { text: "Browse..."; clicked => { root.pick-input(); } }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: "Output: " + (root.conv-output == "" ? "(auto: alongside input)" : root.conv-output); font-size: 12px; color: Theme.text-dim; width: parent.width - 150px; overflow: elide; vertical-alignment: center; }
+                    Button { text: "Output to..."; clicked => { root.pick-output(); } }
+                }
+                Text { text: root.conv-info; font-size: 11px; color: Theme.accent; wrap: word-wrap; }
+            }
+        }
+
+        Card {
+            height: 260px;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                Text { text: "Processing options"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { text: "Mode:"; width: 110px; color: Theme.text-dim; vertical-alignment: center; font-size: 13px; }
+                    ComboBox {
+                        width: 260px;
+                        model: ["Remux (stream copy)", "Transcode"];
+                        current-index <=> root.remux-only;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { text: "Video codec:"; width: 110px; color: Theme.text-dim; vertical-alignment: center; font-size: 13px; }
+                    ComboBox {
+                        width: 260px;
+                        model: ["H.264 (x264)", "H.265 (x265)", "VP9", "Copy (no re-encode)"];
+                        current-index <=> root.vcodec-index;
+                    }
+                    Text { text: "Container:"; width: 80px; color: Theme.text-dim; vertical-alignment: center; font-size: 13px; }
+                    ComboBox {
+                        width: 160px;
+                        model: ["MP4", "MKV"];
+                        current-index <=> root.quality-index;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { text: "Audio codec:"; width: 110px; color: Theme.text-dim; vertical-alignment: center; font-size: 13px; }
+                    ComboBox {
+                        width: 260px;
+                        model: ["AAC", "MP3", "FLAC", "Opus", "WAV (PCM)", "Copy"];
+                        current-index <=> root.acodec-index;
+                    }
+                    Text { text: "kbit/s:"; width: 60px; color: Theme.text-dim; vertical-alignment: center; font-size: 13px; }
+                    SpinBox { width: 110px; minimum: 32; maximum: 512; step-size: 32; value <=> root.audio-bitrate; }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { text: "Height:"; width: 110px; color: Theme.text-dim; vertical-alignment: center; font-size: 13px; }
+                    ComboBox {
+                        width: 160px;
+                        model: ["keep", "2160", "1440", "1080", "720", "480", "360"];
+                        current-index <=> root.target-height;
+                    }
+                    Text { text: "FPS:"; width: 60px; color: Theme.text-dim; vertical-alignment: center; font-size: 13px; }
+                    ComboBox {
+                        width: 160px;
+                        model: ["keep", "60", "30", "24"];
+                        current-index <=> root.target-fps;
+                    }
+                    CheckBox { text: "Remove audio"; checked <=> root.remove-audio; }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Button { text: root.conv-running ? "Working..." : "Start processing"; enabled: !root.conv-running && root.conv-input != ""; clicked => { root.run-conversion(); } }
+                    if root.conv-running : Button { text: "Cancel"; clicked => { root.cancel-conversion(); } }
+                }
+            }
+        }
+
+        if root.conv-running || root.conv-progress > 0.0 : Card {
+            height: 80px;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+                Text { text: "Processing: " + root.conv-progress + "%"; font-size: 12px; color: Theme.text-dim; }
+                ProgressBar { value: root.conv-progress; }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 8. Media Library
+// ---------------------------------------------------------------------------
+export component PageLibrary inherits Rectangle {
+    in property <[LibraryRowData]> files;
+    in property <string> library-dir;
+    callback refresh;
+    callback open-file(int);
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 16px;
+        PageHeader {
+            title: "Media Library";
+            subtitle: root.library-dir;
+        }
+
+        HorizontalLayout {
+            spacing: 10px;
+            Button { text: "Refresh"; clicked => { root.refresh(); } }
+        }
+
+        if root.files.length == 0 : Card {
+            height: 90px;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text { text: "No media files yet"; font-size: 14px; font-weight: 700; color: Theme.text; }
+                Text { text: "Completed downloads appear here automatically. Files stay on disk even if the app is uninstalled."; font-size: 12px; color: Theme.text-dim; wrap: word-wrap; }
+            }
+        }
+
+        if root.files.length > 0 : Card {
+            VerticalLayout {
+                padding: 8px;
+                ListView {
+                    for f[i] in root.files : Rectangle {
+                        height: 44px;
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            spacing: 12px;
+                            Text { text: f.name; font-size: 13px; color: Theme.text; width: parent.width - 220px; overflow: elide; vertical-alignment: center; }
+                            Text { text: f.ext; width: 60px; font-size: 12px; color: Theme.accent; vertical-alignment: center; }
+                            Text { text: f.size; width: 110px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                            Button { text: "Open"; clicked => { root.open-file(i); } }
+                        }
+                        Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.border; }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 9. Download History
+// ---------------------------------------------------------------------------
+export component PageHistory inherits Rectangle {
+    in property <[HistoryRowData]> rows;
+    in property <string> filter-kind; // "", "video", "audio"
+    in-out property <string> search-text;
+
+    callback refresh(string, string);
+    callback set-filter(string);
+    callback open-location(int);
+    callback copy-url(int);
+    callback re-download(int);
+    callback delete-entry(int);
+    callback clear-history;
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 16px;
+        PageHeader {
+            title: "Download History";
+            subtitle: "Searchable, sortable, stored locally in SQLite";
+        }
+
+        HorizontalLayout {
+            spacing: 10px;
+            search := LineEdit {
+                width: 320px;
+                placeholder-text: "Search title or URL";
+                text <=> root.search-text;
+                accepted(text) => { root.refresh(self.text, root.filter-kind); }
+            }
+            Button { text: "Search"; clicked => { root.refresh(search.text, root.filter-kind); } }
+            Button { text: root.filter-kind == "" ? "All" : "All *"; clicked => { root.set-filter(""); root.refresh(search.text, ""); } }
+            Button { text: root.filter-kind == "video" ? "Videos *" : "Videos"; clicked => { root.set-filter("video"); root.refresh(search.text, "video"); } }
+            Button { text: root.filter-kind == "audio" ? "Audio *" : "Audio"; clicked => { root.set-filter("audio"); root.refresh(search.text, "audio"); } }
+            Button { text: "Clear history"; clicked => { root.clear-history(); } }
+        }
+
+        if root.rows.length == 0 : Card {
+            height: 80px;
+            HorizontalLayout { padding: 16px; Text { text: "No history entries match."; color: Theme.text-dim; vertical-alignment: center; } }
+        }
+
+        if root.rows.length > 0 : Card {
+            VerticalLayout {
+                padding: 8px;
+                ListView {
+                    for h in root.rows : Rectangle {
+                        height: 56px;
+                        VerticalLayout {
+                            padding: 8px;
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 4px;
+                            HorizontalLayout {
+                                spacing: 10px;
+                                Text { text: h.title; font-size: 13px; font-weight: 600; color: Theme.text; width: parent.width - 420px; overflow: elide; vertical-alignment: center; }
+                                StateBadge { label: h.kind; tint: h.kind == "audio" ? Theme.warning : Theme.accent; }
+                                Text { text: h.size; width: 100px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                                Text { text: h.date; width: 170px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; overflow: elide; }
+                                if h.file-missing : Text { text: "file moved"; font-size: 11px; color: Theme.warning; vertical-alignment: center; }
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Button { text: "Open folder"; clicked => { root.open-location(h.id); } }
+                                Button { text: "Copy URL"; clicked => { root.copy-url(h.id); } }
+                                Button { text: "Re-download"; clicked => { root.re-download(h.id); } }
+                                Button { text: "Delete"; clicked => { root.delete-entry(h.id); } }
+                            }
+                        }
+                        Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.border; }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 10. Settings
+// ---------------------------------------------------------------------------
+export component PageSettings inherits Rectangle {
+    in property <string> download-dir;
+    in-out property <int> max-concurrent;
+    in-out property <int> fragment-concurrency;
+    in-out property <int> auto-retries;
+    in-out property <string> rate-limit;
+    in-out property <string> schedule-time;
+    in-out property <bool> use-archive;
+    in-out property <bool> dark-theme;
+    in-out property <bool> notifications;
+    in-out property <string> output-template;
+    in-out property <string> subtitle-langs;
+    in-out property <bool> prefer-srt;
+    in-out property <bool> cleanup-temp;
+
+    callback save-settings;
+    callback choose-dir;
+    callback toggle-theme(bool);
+
+    background: transparent;
+
+    ScrollView {
+        VerticalLayout {
+            spacing: 16px;
+            PageHeader {
+                title: "Settings";
+                subtitle: "Stored locally in SQLite; nothing is sent anywhere";
+            }
+
+            Card {
+                height: 150px;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    Text { text: "Storage"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text { text: root.download-dir; font-size: 12px; color: Theme.text-dim; width: 640px; overflow: elide; vertical-alignment: center; }
+                        Button { text: "Change..."; clicked => { root.choose-dir(); } }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text { text: "Max concurrent downloads:"; color: Theme.text-dim; vertical-alignment: center; font-size: 13px; width: 200px; }
+                        SpinBox { width: 100px; minimum: 1; maximum: 10; value <=> root.max-concurrent; }
+                        Text { text: "Fragment concurrency:"; color: Theme.text-dim; vertical-alignment: center; font-size: 13px; width: 180px; }
+                        SpinBox { width: 100px; minimum: 1; maximum: 16; value <=> root.fragment-concurrency; }
+                    }
+                }
+            }
+
+            Card {
+                height: 190px;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    Text { text: "Network"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text { text: "Rate limit (e.g. 5M, blank = off):"; color: Theme.text-dim; vertical-alignment: center; font-size: 13px; width: 220px; }
+                        rate-edit := LineEdit { width: 140px; text <=> root.rate-limit; placeholder-text: "unlimited"; }
+                        Text { text: "Auto retries:"; color: Theme.text-dim; vertical-alignment: center; font-size: 13px; width: 120px; }
+                        SpinBox { width: 100px; minimum: 0; maximum: 10; value <=> root.auto-retries; }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text { text: "Schedule downloads at (HH:MM):"; color: Theme.text-dim; vertical-alignment: center; font-size: 13px; width: 220px; }
+                        sched-edit := LineEdit { width: 120px; text <=> root.schedule-time; placeholder-text: "immediate"; }
+                    }
+                    Switch { text: "Keep a download archive (skip re-downloaded items)"; checked <=> root.use-archive; }
+                }
+            }
+
+            Card {
+                height: 230px;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    Text { text: "Output"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text { text: "yt-dlp output template:"; color: Theme.text-dim; vertical-alignment: center; font-size: 13px; width: 220px; }
+                        tpl-edit := LineEdit { width: 420px; text <=> root.output-template; }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text { text: "Subtitle languages (en,hi,...):"; color: Theme.text-dim; vertical-alignment: center; font-size: 13px; width: 220px; }
+                        langs-edit := LineEdit { width: 200px; text <=> root.subtitle-langs; }
+                    }
+                    HorizontalLayout {
+                        spacing: 24px;
+                        Switch { text: "Convert subtitles to SRT"; checked <=> root.prefer-srt; }
+                        Switch { text: "Clean temp files at startup"; checked <=> root.cleanup-temp; }
+                    }
+                }
+            }
+
+            Card {
+                height: 130px;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    Text { text: "Appearance & notifications"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                    Switch { text: "Dark theme"; checked <=> root.dark-theme; toggled => { root.toggle-theme(self.checked); } }
+                    Switch { text: "Show notifications when downloads finish"; checked <=> root.notifications; }
+                }
+            }
+
+            Button { text: "Save settings"; clicked => { root.save-settings(); } }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 11. Advanced Settings
+// ---------------------------------------------------------------------------
+export component PageAdvanced inherits Rectangle {
+    in-out property <string> extractor-args;
+    in-out property <string> custom-args;
+    in-out property <bool> write-desc;
+    in-out property <bool> write-comments;
+    in-out property <int> socket-timeout;
+    in-out property <bool> no-overwrite;
+    in property <string> command-preview;
+    callback preview-command;
+
+    background: transparent;
+
+    ScrollView {
+        VerticalLayout {
+            spacing: 16px;
+            PageHeader {
+                title: "Advanced Settings";
+                subtitle: "Power-user yt-dlp options with a live command preview";
+            }
+
+            Card {
+                height: 220px;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    Text { text: "Extractor & custom arguments"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                    Text { text: "One argument per line. Values are passed as argument-array entries to yt-dlp — never through a shell — but are still validated: shell metacharacters are rejected."; font-size: 11px; color: Theme.text-dim; wrap: word-wrap; }
+                    Text { text: "Extractor arguments (--extractor-args), e.g. youtube:player_client=default"; font-size: 12px; color: Theme.text-dim; }
+                    ex-edit := LineEdit { text <=> root.extractor-args; placeholder-text: "youtube:player_client=default"; }
+                    Text { text: "Extra yt-dlp arguments, e.g. --age-limit 0"; font-size: 12px; color: Theme.text-dim; }
+                    custom-edit := LineEdit { text <=> root.custom-args; placeholder-text: "--age-limit 0"; }
+                }
+            }
+
+            Card {
+                height: 190px;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    Text { text: "Behaviour"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text { text: "Socket timeout (s):"; color: Theme.text-dim; vertical-alignment: center; font-size: 13px; width: 160px; }
+                        SpinBox { width: 110px; minimum: 5; maximum: 120; value <=> root.socket-timeout; }
+                    }
+                    Switch { text: "Write video description to file"; checked <=> root.write-desc; }
+                    Switch { text: "Write comments to file"; checked <=> root.write-comments; }
+                    Switch { text: "Never overwrite existing files (-w)"; checked <=> root.no-overwrite; }
+                }
+            }
+
+            Card {
+                height: 130px;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    Text { text: "Command preview"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                    ScrollView {
+                        height: 60px;
+                        Text { text: root.command-preview; font-size: 11px; color: Theme.accent; wrap: word-wrap; }
+                    }
+                }
+            }
+
+            Button { text: "Preview command"; clicked => { root.preview-command(); } }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 12. Diagnostics
+// ---------------------------------------------------------------------------
+export component PageDiagnostics inherits Rectangle {
+    in property <[DepRowData]> deps;
+    in property <string> diag-platform;
+    in property <string> diag-version;
+    in property <string> diag-data-dir;
+    in property <string> diag-log-dir;
+    in property <bool> deps-busy;
+    callback check-dependencies;
+    callback update-engines;
+    callback open-logs;
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 16px;
+        PageHeader {
+            title: "Diagnostics & Dependencies";
+            subtitle: "Engine health, versions and repair";
+        }
+
+        Card {
+            height: 120px;
+            HorizontalLayout {
+                padding: 14px;
+                spacing: 14px;
+                VerticalLayout {
+                    spacing: 4px;
+                    Text { text: "platform: " + root.diag-platform + "    app: " + root.diag-version; font-size: 12px; color: Theme.text-dim; }
+                    Text { text: "data: " + root.diag-data-dir; font-size: 12px; color: Theme.text-dim; overflow: elide; }
+                    Text { text: "logs: " + root.diag-log-dir; font-size: 12px; color: Theme.text-dim; overflow: elide; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    Button { text: root.deps-busy ? "Checking..." : "Check dependencies"; enabled: !root.deps-busy; clicked => { root.check-dependencies(); } }
+                    Button { text: "Update engines"; clicked => { root.update-engines(); } }
+                    Button { text: "Open log folder"; clicked => { root.open-logs(); } }
+                }
+            }
+        }
+
+        Card {
+            VerticalLayout {
+                padding: 8px;
+                ListView {
+                    for d in root.deps : Rectangle {
+                        height: 64px;
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 12px;
+                            Text { text: d.name; width: 90px; font-size: 14px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                            StateBadge { label: d.available ? "OK" : "missing"; tint: d.available ? Theme.success : Theme.danger; }
+                            Text { text: d.version; width: 200px; font-size: 12px; color: Theme.accent; vertical-alignment: center; overflow: elide; }
+                            Text { text: d.path; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; overflow: elide; width: parent.width - 480px; }
+                            Text { text: d.message; width: 130px; font-size: 11px; color: Theme.warning; vertical-alignment: center; overflow: elide; }
+                        }
+                        Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.border; }
+                    }
+                }
+            }
+        }
+
+        Card {
+            height: 80px;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 6px;
+                Text { text: "Update policy"; font-size: 13px; font-weight: 700; color: Theme.text; }
+                Text { text: "Engines are updated only from official release channels and only after SHA-256 checksum verification. A working binary is never silently replaced — updates go through a staging directory with rollback."; font-size: 11px; color: Theme.text-dim; wrap: word-wrap; }
+            }
+        }
+    }
+}

@@ -1,0 +1,102 @@
+# ARCHITECTURE.md
+
+## Goals
+
+1. Business logic is fully separated from the GUI (`mediax-core` has **zero** UI dependencies and is the only crate with unit tests).
+2. External engines are subprocesses, invoked with argument arrays — never shell strings.
+3. Progress comes from yt-dlp's structured `--progress-template "download:%(progress)j"` JSON output — never from terminal text scraping.
+4. The GUI thread never blocks: all engine work runs on a Tokio runtime and hops back with `slint::invoke_from_event_loop`.
+
+## Crate map
+
+```text
+mediax-core/src/
+├── models/          # serde data structures shared across layers
+│   ├── video.rs         # VideoInfo, VideoFormat, SubtitleTrack, PlaylistInfo
+│   ├── download.rs      # DownloadRequest, DownloadState, ProgressEvent
+│   └── settings.rs      # AppSettings
+├── engines/         # external process engines
+│   ├── ytdlp.rs         # binary discovery, arg builders, metadata/playlist/thumbnail
+│   ├── ffmpeg.rs        # remux/transcode/thumbnail/subtitle-embed arg builders
+│   └── ffprobe.rs       # JSON probe parsing (MediaInfo/StreamInfo)
+├── core/            # orchestration (pure logic + async runner)
+│   ├── downloader.rs    # run_download(): spawns yt-dlp, streams ProgressEvents,
+│   │                    # cancellation via tokio::sync::Notify, ProcessManager
+│   ├── progress.rs      # JSON progress line parser (ignored for non-JSON lines)
+│   ├── format_selector.rs # yt-dlp selector strings + resolution ladder
+│   ├── playlist.rs      # selection plan -> --playlist-items argument
+│   ├── metadata.rs      # URL validation, playlist heuristics
+│   ├── queue.rs         # DownloadQueue: priorities, slots, retry policy
+│   ├── scheduler.rs     # HH:MM schedule -> unix-ms marker consumed by the queue
+│   ├── history.rs       # history facade (file existence, folders)
+│   └── settings.rs      # AppSettings <-> SQLite persistence
+├── storage/
+│   ├── database.rs      # rusqlite (bundled SQLite): history, playlist history,
+│   │                    # settings, VACUUM-INTO backups, RFC-3339 timestamps
+│   └── filesystem.rs    # filename sanitization, traversal guards, temp cleanup
+├── platform/        # per-OS adapters (data dirs, download dirs, logs)
+│   ├── desktop.rs       # cross-platform dispatch
+│   ├── windows.rs / linux.rs / macos.rs / android.rs
+└── services/
+    ├── update.rs        # version compare, SHA-256 verify, staged atomic swap
+    ├── diagnostics.rs   # dependency health report
+    └── notification.rs  # NotificationSink trait (UI implements toasts)
+
+mediax-app/src/main.rs    # one file wiring: models -> Slint callbacks
+mediax-app/ui/            # theme.slint (globals, cards) / screens.slint (12 screens)
+                          # / main.slint (shell, navigation, toast)
+```
+
+## Download data flow
+
+```text
+UI: New Download
+   └─ on_fetch_metadata ─► tokio::spawn ─► YtDlp::metadata(url)
+          │                                  (yt-dlp --dump-single-json)
+          └─ VideoInfo stored in Ctx; formats/resolutions/subtitles
+             synced into Slint models
+
+UI: Start download
+   └─ DownloadRequest built (selector, output template, rate limit, …)
+   └─ DownloadQueue::push (priority)  + duplicate check vs SQLite history
+
+Queue runner (tokio loop, 400 ms tick)
+   └─ queue.next_ready() when a concurrency slot is free
+   └─ spawn_worker():
+        run_download(engine, request, tx, cancel_token)
+          ├─ yt-dlp stdout: JSON progress lines ─► parse_progress_line()
+          │                                        ─► ProgressEvent ─► queue.update_progress
+          │                                          ─► UI model sync (event-loop hop)
+          ├─ cancel token: pause/cancel ─► child.kill() ─► Failed{"cancelled"}
+          └─ exit code ─► Completed{path} | Failed{stderr tail}
+             Completed ─► history row + library rescan + toast
+```
+
+Pause/resume reuses yt-dlp's `.part` files: pausing kills the process, resuming requeues the same request and yt-dlp continues the partial download.
+
+## Storage
+
+- `<data-dir>/mediax.sqlite` — tables `history`, `playlist_history`, `settings`.
+- `<data-dir>/bin` — managed yt-dlp/FFmpeg binaries (dependency manager).
+- `<data-dir>/thumbs` — cached video thumbnails.
+- `<data-dir>/archive` — yt-dlp download archive (when enabled).
+- Downloads land in the user-chosen folder and remain playable if the app is uninstalled.
+
+Data dirs: Windows `%APPDATA%\MediaX`, Linux `~/.local/share/…`, macOS `~/Library/Application Support/…`, Android app-private external dir (JNI-exported).
+
+## Security model (summary — full text in SECURITY.md)
+
+- No shell interpolation anywhere; URLs and paths are validated (`validate_url`, `sanitize_filename`, traversal guard).
+- Engine updates: official URLs only, SHA-256 verified, staged swap with `.bak` rollback.
+- FFmpeg never overwrites (`-n`) and the app refuses to start a job whose output exists.
+- No telemetry, no accounts, no network calls except engine downloads and yt-dlp's own extraction of the requested URL.
+
+## Threading
+
+| Thread | Work |
+| --- | --- |
+| Slint UI thread | callbacks, model sync, file dialogs, toasts |
+| Tokio workers | yt-dlp/FFmpeg/ffprobe processes, metadata fetch, dependency checks |
+| Clipboard thread | 1.5 s poll (desktop only) |
+
+Shared state (`Ctx`) uses `Arc<Mutex<…>>` around the queue, engine handles, metadata and the database. The queue itself is pure logic (`core/queue.rs`) and fully unit-tested without I/O.

@@ -1,0 +1,224 @@
+//! The download runner: executes one yt-dlp process end-to-end.
+//!
+//! Emits structured [`ProgressEvent`]s through a tokio channel, supports
+//! cancellation via a [`tokio::sync::Notify`] token and never blocks the
+//! caller (async, designed to be spawned on a tokio worker).
+
+use crate::core::progress::{classify_line, parse_progress_line};
+use crate::engines::ytdlp::YtDlp;
+use crate::error::{Result, MediaxError};
+use crate::models::{DownloadRequest, DownloadState, ProgressEvent};
+use std::process::Stdio;
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::process::{Child, Command};
+use tokio::sync::mpsc;
+
+/// Outcome of one finished download attempt.
+#[derive(Debug)]
+pub enum DownloadOutcome {
+    Completed { output_path: Option<String> },
+    Failed { message: String },
+}
+
+/// Spawn yt-dlp for `request`, streaming progress into `tx`.
+///
+/// `cancel` terminates the process (pause / cancel). The function returns
+/// `Failed { message: "cancelled" }` in that case; the caller decides how
+/// to interpret it against the queue state.
+pub async fn run_download(
+    engine: &YtDlp,
+    request: &DownloadRequest,
+    tx: mpsc::Sender<ProgressEvent>,
+    cancel: std::sync::Arc<tokio::sync::Notify>,
+) -> Result<DownloadOutcome> {
+    let args = YtDlp::build_download_args(request);
+    tracing::info!(url = %request.url, "starting download");
+
+    let mut child: Child = Command::new(&engine.binary)
+        .args(&args)
+        .stdin(Stdio::null())
+        .stderr(Stdio::piped())
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()?;
+
+    let stdout = child.stdout.take().expect("stdout piped");
+    let stderr = child.stderr.take().expect("stderr piped");
+
+    // Drain stderr into an error buffer (yt-dlp reports errors here).
+    let stderr_task = tokio::spawn(async move {
+        let mut buf = String::new();
+        let mut lines = BufReader::new(stderr).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            if buf.len() < 16_000 {
+                buf.push_str(&line);
+                buf.push('\n');
+            }
+        }
+        buf
+    });
+
+    // Reader task: JSON progress lines + yt-dlp phase lines.
+    let (done_tx, done_rx) = tokio::sync::oneshot::channel::<()>();
+    let read_tx = tx.clone();
+    let read_task = tokio::spawn(async move {
+        let mut last_filename = String::new();
+        let mut final_path: Option<String> = None;
+        let mut lines = BufReader::new(stdout).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            if let Some(mut ev) = parse_progress_line(&line) {
+                if ev.filename.is_empty() {
+                    ev.filename = last_filename.clone();
+                } else {
+                    last_filename = ev.filename.clone();
+                    // Remember the last non-temporary filename as likely output.
+                    if !ev.filename.ends_with(".part") {
+                        final_path = Some(ev.filename.clone());
+                    }
+                }
+                let _ = read_tx.send(ev).await;
+            } else {
+                let state = classify_line(&line);
+                if state == DownloadState::Processing {
+                    let _ = read_tx
+                        .send(ProgressEvent {
+                            state,
+                            filename: last_filename.clone(),
+                            message: Some(line.clone()),
+                            ..Default::default()
+                        })
+                        .await;
+                } else if let Some(path) = extract_destination(&line) {
+                    final_path = Some(path);
+                }
+            }
+        }
+        // stdout EOF: the process ended on its own (or was killed).
+        let _ = done_tx.send(());
+        final_path
+    });
+
+    // Cancellation race: kill on notify; otherwise reap when done.
+    let cancel_task = tokio::spawn(async move {
+        tokio::select! {
+            _ = cancel.notified() => {
+                let _ = child.kill().await;
+                let _ = child.wait().await;
+                false
+            }
+            _ = done_rx => {
+                let _ = child.wait().await;
+                true
+            }
+        }
+    });
+
+    let final_path = read_task.await.unwrap_or(None);
+    let natural = cancel_task.await.unwrap_or(true);
+    let _stderr_buf = stderr_task.await.unwrap_or_default();
+
+    if natural {
+        if let Some(p) = final_path.clone() {
+            let _ = tx
+                .send(ProgressEvent {
+                    state: DownloadState::Completed,
+                    percent: 100.0,
+                    filename: p,
+                    ..Default::default()
+                })
+                .await;
+        }
+        Ok(DownloadOutcome::Completed {
+            output_path: final_path,
+        })
+    } else {
+        Ok(DownloadOutcome::Failed {
+            message: "cancelled".to_string(),
+        })
+    }
+}
+
+/// Extract the destination path from `[download] Destination: <path>` lines.
+fn extract_destination(line: &str) -> Option<String> {
+    let l = line.trim();
+    if let Some(rest) = l.strip_prefix("[download] Destination:") {
+        let p = rest.trim();
+        if !p.is_empty() {
+            return Some(p.to_string());
+        }
+    }
+    None
+}
+
+/// Registry of running download processes, keyed by queue id.
+#[derive(Debug, Default)]
+pub struct ProcessManager {
+    children: std::collections::HashMap<u64, Child>,
+}
+
+impl ProcessManager {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn insert(&mut self, id: u64, child: Child) {
+        self.children.insert(id, child);
+    }
+
+    /// Terminate a running download (cancel). Returns true if it existed.
+    pub async fn cancel(&mut self, id: u64) -> bool {
+        if let Some(mut child) = self.children.remove(&id) {
+            let _ = child.kill().await;
+            tracing::info!(id, "download process killed");
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Whether any process is registered for `id`.
+    pub fn is_running(&self, id: u64) -> bool {
+        self.children.contains_key(&id)
+    }
+
+    pub fn running_ids(&self) -> Vec<u64> {
+        self.children.keys().copied().collect()
+    }
+}
+
+impl Drop for ProcessManager {
+    fn drop(&mut self) {
+        // kill_on_drop(true) is set on every spawn, so children are
+        // terminated when the manager (and the process) exits.
+        for (id, _) in self.children.drain() {
+            tracing::debug!(id, "dropping download child (kill_on_drop)");
+        }
+    }
+}
+
+/// Locate a yt-dlp binary, convenience wrapper used by the app.
+pub fn detect_engine(dirs: &[std::path::PathBuf]) -> Result<YtDlp> {
+    YtDlp::detect(dirs).map_err(|_| MediaxError::EngineNotFound("yt-dlp".into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn destination_extraction() {
+        assert_eq!(
+            extract_destination("[download] Destination: videos/My Video.f303.mp4"),
+            Some("videos/My Video.f303.mp4".to_string())
+        );
+        assert_eq!(extract_destination("[Merger] Merging"), None);
+        assert_eq!(extract_destination("[download] Destination:"), None);
+    }
+
+    #[test]
+    fn process_manager_registry() {
+        let pm = ProcessManager::new();
+        assert!(!pm.is_running(1));
+        assert!(pm.running_ids().is_empty());
+    }
+}

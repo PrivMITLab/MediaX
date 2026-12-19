@@ -1,0 +1,336 @@
+//! yt-dlp engine: binary discovery, argument construction, metadata
+//! extraction and download execution.
+//!
+//! Security model: every invocation uses an argument array (`Command::arg`),
+//! never a shell string, so URLs and filenames cannot inject shell syntax.
+
+use crate::error::{Result, MediaxError};
+use crate::models::{AudioCodec, DownloadKind, DownloadRequest, PlaylistInfo, VideoInfo};
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use tokio::process::Command;
+
+/// Known names of the yt-dlp binary per platform.
+const BINARY_NAMES: [&str; 2] = if cfg!(windows) {
+    ["yt-dlp.exe", "yt-dlp"]
+} else {
+    ["yt-dlp", "yt-dlp"]
+};
+
+/// Handle to a detected yt-dlp binary.
+#[derive(Debug, Clone)]
+pub struct YtDlp {
+    pub binary: PathBuf,
+}
+
+impl YtDlp {
+    /// Detect yt-dlp on PATH or in the app's managed-binaries directory.
+    pub fn detect(extra_dirs: &[PathBuf]) -> Result<Self> {
+        let mut dirs: Vec<PathBuf> = extra_dirs.to_vec();
+        if let Ok(path) = std::env::var("PATH") {
+            dirs.extend(std::env::split_paths(&path));
+        }
+        for dir in dirs {
+            for name in BINARY_NAMES {
+                let candidate = dir.join(name);
+                if candidate.is_file() {
+                    tracing::info!(binary = %candidate.display(), "yt-dlp detected");
+                    return Ok(Self { binary: candidate });
+                }
+            }
+        }
+        Err(MediaxError::EngineNotFound("yt-dlp".to_string()))
+    }
+
+    /// Run yt-dlp and capture stdout as raw text.
+    pub async fn run_text(&self, args: &[String]) -> Result<String> {
+        let out = Command::new(&self.binary)
+            .args(args)
+            .stdin(Stdio::null())
+            .stderr(Stdio::piped())
+            .stdout(Stdio::piped())
+            .kill_on_drop(true)
+            .output()
+            .await?;
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+            return Err(MediaxError::EngineFailure {
+                engine: "yt-dlp".into(),
+                code: out.status.code().unwrap_or(-1),
+                stderr: stderr.lines().rev().take(8).collect::<Vec<_>>().join("\n"),
+            });
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).to_string())
+    }
+
+    /// Query the installed yt-dlp version string.
+    pub async fn version(&self) -> Result<String> {
+        let out = self.run_text(&["--version".to_string()]).await?;
+        Ok(out.trim().to_string())
+    }
+
+    /// Extract single-video metadata as JSON.
+    pub async fn metadata(&self, url: &str, timeout_secs: u64) -> Result<VideoInfo> {
+        let args = Self::metadata_args(url, false);
+        let fut = self.run_text(&args);
+        let out = tokio::time::timeout(std::time::Duration::from_secs(timeout_secs), fut)
+            .await
+            .map_err(|_| MediaxError::Other("metadata extraction timed out".into()))??;
+        let json: VideoInfo = serde_json::from_str(out.trim())?;
+        Ok(json)
+    }
+
+    /// Extract flat playlist metadata (no per-video formats).
+    pub async fn playlist(&self, url: &str, timeout_secs: u64) -> Result<PlaylistInfo> {
+        let args = Self::metadata_args(url, true);
+        let fut = self.run_text(&args);
+        let out = tokio::time::timeout(std::time::Duration::from_secs(timeout_secs), fut)
+            .await
+            .map_err(|_| MediaxError::Other("playlist extraction timed out".into()))??;
+        let json: PlaylistInfo = serde_json::from_str(out.trim())?;
+        Ok(json)
+    }
+
+    /// Argument array for metadata extraction. When `flat` is true the
+    /// playlist is listed without resolving each entry (fast).
+    pub fn metadata_args(url: &str, flat: bool) -> Vec<String> {
+        let mut args: Vec<String> = vec![
+            "--dump-single-json".into(),
+            "--no-warnings".into(),
+            "--no-check-certificates".into(),
+        ];
+        if flat {
+            args.push("--flat-playlist".into());
+        }
+        args.push(url.to_string());
+        args
+    }
+
+    /// Argument array for a full download. Composed entirely from
+    /// [`DownloadRequest`]; the caller must validate `extra_args`.
+    pub fn build_download_args(req: &DownloadRequest) -> Vec<String> {
+        let mut a: Vec<String> = vec![
+            "--progress".into(),
+            "--newline".into(),
+            // Structured JSON progress: one JSON object per line. This is
+            // machine output, NOT terminal text scraping.
+            "--progress-template".into(),
+            "download:%(progress)j".into(),
+            "-f".into(),
+            req.format_selector.clone(),
+            "-o".into(),
+            req.output_template.clone(),
+        ];
+
+        if let Some(items) = &req.playlist_items {
+            a.push("--yes-playlist".into());
+            a.push("--playlist-items".into());
+            a.push(items.clone());
+        } else {
+            a.push("--no-playlist".into());
+        }
+
+        match req.kind {
+            DownloadKind::Video => {
+                // Prefer already-merged containers; otherwise merge via FFmpeg.
+                a.push("--merge-output-format".into());
+                a.push("mp4".into());
+            }
+            DownloadKind::Audio => {
+                let codec = req.audio_codec.unwrap_or(AudioCodec::Original);
+                if codec != AudioCodec::Original {
+                    a.push("-x".into());
+                    a.push("--audio-format".into());
+                    a.push(codec.as_str().to_string());
+                    if let Some(br) = req.audio_bitrate {
+                        a.push("--audio-quality".into());
+                        a.push(format!("{}K", br));
+                    }
+                } else {
+                    a.push("-x".into());
+                }
+            }
+        }
+
+        if !req.subtitle_languages.is_empty() {
+            a.push("--sub-langs".into());
+            a.push(req.subtitle_languages.join(","));
+            if req.include_auto_subtitles {
+                a.push("--write-auto-subs".into());
+            } else {
+                a.push("--write-subs".into());
+            }
+            if let Some(fmt) = &req.subtitle_format {
+                a.push("--convert-subs".into());
+                a.push(fmt.clone());
+            }
+            if req.embed_subtitles {
+                a.push("--embed-subs".into());
+            }
+        }
+
+        if req.embed_thumbnail {
+            a.push("--write-thumbnail".into());
+            a.push("--embed-thumbnail".into());
+        }
+        if req.embed_metadata {
+            a.push("--embed-metadata".into());
+        }
+        if let Some(rl) = &req.rate_limit {
+            if !rl.is_empty() {
+                a.push("-r".into());
+                a.push(rl.clone());
+            }
+        }
+        if let Some(n) = req.concurrent_fragments {
+            a.push("-N".into());
+            a.push(n.to_string());
+        }
+        if let Some(n) = req.retries {
+            a.push("--retries".into());
+            a.push(n.to_string());
+        }
+        if let Some(n) = req.fragment_retries {
+            a.push("--fragment-retries".into());
+            a.push(n.to_string());
+        }
+        if let Some(t) = req.socket_timeout {
+            a.push("--socket-timeout".into());
+            a.push(t.to_string());
+        }
+
+        a.extend(req.extra_args.iter().cloned());
+        a.push(req.url.clone());
+        a
+    }
+
+    /// Download only the thumbnail of a video into `dest_base` + extension.
+    /// Returns the path of the written image, when one was produced.
+    pub async fn thumbnail(&self, url: &str, dest_base: &Path) -> Result<Option<PathBuf>> {
+        let dir = dest_base.parent().unwrap_or_else(|| Path::new("."));
+        std::fs::create_dir_all(dir)?;
+        let template = dest_base.to_string_lossy().to_string();
+        let args: Vec<String> = vec![
+            "--no-playlist".into(),
+            "--skip-download".into(),
+            "--write-thumbnail".into(),
+            "-o".into(),
+            template,
+            "--no-warnings".into(),
+            url.to_string(),
+        ];
+        let result = self.run_text(&args).await;
+        if let Err(e) = result {
+            tracing::warn!(error = %e, "thumbnail fetch failed");
+            return Ok(None);
+        }
+        // yt-dlp writes `<base>.<thumbext>`; scan for it.
+        let mut found = None;
+        if let Ok(entries) = std::fs::read_dir(dir) {
+            let stem = dest_base
+                .file_name()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_default();
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                if name.starts_with(&stem) && name != stem {
+                    found = Some(entry.path());
+                    break;
+                }
+            }
+        }
+        Ok(found)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn metadata_args_are_ordered() {
+        let args = YtDlp::metadata_args("https://example.com/watch?v=1", false);
+        assert_eq!(args[0], "--dump-single-json");
+        assert_eq!(*args.last().unwrap(), "https://example.com/watch?v=1");
+        assert!(!args.iter().any(|a| a == "--flat-playlist"));
+    }
+
+    #[test]
+    fn playlist_args_include_flat() {
+        let args = YtDlp::metadata_args("https://example.com/pl", true);
+        assert!(args.contains(&"--flat-playlist".to_string()));
+    }
+
+    #[test]
+    fn download_args_video() {
+        let req = DownloadRequest {
+            url: "https://example.com/v".into(),
+            kind: DownloadKind::Video,
+            format_selector: "bv*+ba/b".into(),
+            output_template: "%(title)s.%(ext)s".into(),
+            embed_metadata: true,
+            rate_limit: Some("2M".into()),
+            concurrent_fragments: Some(4),
+            ..Default::default()
+        };
+        let args = YtDlp::build_download_args(&req);
+        assert!(args.contains(&"-f".to_string()));
+        assert!(args.contains(&"bv*+ba/b".to_string()));
+        assert!(args.contains(&"--embed-metadata".to_string()));
+        assert!(args.contains(&"-r".to_string()));
+        assert!(args.contains(&"-N".to_string()));
+        assert!(args.contains(&"4".to_string()));
+        // URL must be the LAST argument.
+        assert_eq!(*args.last().unwrap(), "https://example.com/v");
+    }
+
+    #[test]
+    fn download_args_audio_mp3() {
+        let req = DownloadRequest {
+            url: "https://example.com/v".into(),
+            kind: DownloadKind::Audio,
+            format_selector: "bestaudio/best".into(),
+            audio_codec: Some(AudioCodec::Mp3),
+            audio_bitrate: Some(320),
+            ..Default::default()
+        };
+        let args = YtDlp::build_download_args(&req);
+        let idx = args.iter().position(|a| a == "--audio-format").unwrap();
+        assert_eq!(args[idx + 1], "mp3");
+        let q = args.iter().position(|a| a == "--audio-quality").unwrap();
+        assert_eq!(args[q + 1], "320K");
+    }
+
+    #[test]
+    fn download_args_subtitles() {
+        let req = DownloadRequest {
+            url: "https://example.com/v".into(),
+            format_selector: "best".into(),
+            subtitle_languages: vec!["en".into(), "hi".into()],
+            subtitle_format: Some("srt".into()),
+            embed_subtitles: true,
+            ..Default::default()
+        };
+        let args = YtDlp::build_download_args(&req);
+        let i = args.iter().position(|a| a == "--sub-langs").unwrap();
+        assert_eq!(args[i + 1], "en,hi");
+        assert!(args.contains(&"--convert-subs".to_string()));
+        assert!(args.contains(&"srt".to_string()));
+        assert!(args.contains(&"--embed-subs".to_string()));
+    }
+
+    #[test]
+    fn progress_template_is_json() {
+        let req = DownloadRequest {
+            url: "https://example.com/v".into(),
+            format_selector: "best".into(),
+            ..Default::default()
+        };
+        let args = YtDlp::build_download_args(&req);
+        let i = args
+            .iter()
+            .position(|a| a == "--progress-template")
+            .unwrap();
+        assert!(args[i + 1].starts_with("download:%(progress)j"));
+    }
+}

@@ -1,0 +1,59 @@
+plugins {
+    id("com.android.application")
+    id("com.chaquo.python")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "com.privmitlab.mediax"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "com.privmitlab.mediax"
+        minSdk = 30            // Android 11+
+        targetSdk = 34
+        versionCode = 1
+        versionName = "0.1.0"
+
+        ndk {
+            // ARM64 primary; ARMv7 built too (see splits below).
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+
+        // Chaquopy: embed CPython 3.11 + pip-installed yt-dlp inside the APK.
+        python {
+            version = "3.11"
+            pip {
+                install("yt-dlp")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            // Signing for release is configured in CI via environment
+            // variables; local builds fall back to the debug key.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    // FFmpeg on Android: ffmpeg-kit is discontinued upstream, so this
+    // project executes a bundled static ffmpeg binary per ABI from
+    // jniLibs (see ANDROID.md "FFmpeg on Android"). No Gradle dependency
+    // is required for it.
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.lifecycle:lifecycle-service:2.8.4")
+    implementation("androidx.documentfile:documentfile:1.0.1")
+}

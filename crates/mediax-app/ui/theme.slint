@@ -1,0 +1,223 @@
+// Shared theme, structs and small components for MediaX.
+
+// ---------------------------------------------------------------------------
+// Theme: dark / light palette with a single switch.
+// ---------------------------------------------------------------------------
+export global Theme {
+    in-out property <bool> dark: true;
+
+    out property <color> bg: dark ? #17171f : #f5f6fa;
+    out property <color> surface: dark ? #22222e : #ffffff;
+    out property <color> surface-2: dark ? #2a2a38 : #eef0f6;
+    out property <color> border: dark ? #34344a : #d9dce6;
+    out property <color> text: dark ? #e8e8f0 : #1c1c26;
+    out property <color> text-dim: dark ? #9a9ab0 : #5c5c72;
+    out property <color> accent: #6c7bff;
+    out property <color> accent-dim: #6c7bff33;
+    out property <color> success: #37c978;
+    out property <color> warning: #f0b13a;
+    out property <color> danger: #ef5b6e;
+    out property <length> radius: 12px;
+    out property <length> radius-sm: 8px;
+}
+
+// ---------------------------------------------------------------------------
+// Data structs bridged to Rust.
+// ---------------------------------------------------------------------------
+export struct FormatRowData {
+    format-id: string,
+    label: string,
+    ext: string,
+    vcodec: string,
+    acodec: string,
+    fps: string,
+    size: string,
+    note: string,
+}
+
+export struct QueueItemData {
+    id: int,
+    title: string,
+    state: string,
+    percent: float,
+    speed: string,
+    eta: string,
+    size: string,
+    error: string,
+    can-pause: bool,
+    can-resume: bool,
+    can-cancel: bool,
+    can-retry: bool,
+}
+
+export struct HistoryRowData {
+    id: int,
+    title: string,
+    kind: string,
+    size: string,
+    date: string,
+    url: string,
+    file-missing: bool,
+}
+
+export struct PlaylistRowData {
+    position: int,
+    title: string,
+    duration: string,
+    selected: bool,
+}
+
+export struct DepRowData {
+    name: string,
+    available: bool,
+    version: string,
+    path: string,
+    message: string,
+}
+
+export struct LibraryRowData {
+    path: string,
+    name: string,
+    size: string,
+    ext: string,
+}
+
+export struct SubtitleRowData {
+    language: string,
+    ext: string,
+    kind: string,
+    selected: bool,
+}
+
+// ---------------------------------------------------------------------------
+// Small reusable components.
+// ---------------------------------------------------------------------------
+
+// A section header with an optional right-side slot area.
+export component PageHeader inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    height: 64px;
+    background: transparent;
+
+    HorizontalLayout {
+        spacing: 12px;
+        alignment: start;
+        VerticalLayout {
+            spacing: 2px;
+            Text {
+                text: root.title;
+                font-size: 22px;
+                font-weight: 700;
+                color: Theme.text;
+            }
+            Text {
+                text: root.subtitle;
+                font-size: 12px;
+                color: Theme.text-dim;
+            }
+        }
+    }
+}
+
+// Rounded card container.
+export component Card inherits Rectangle {
+    background: Theme.surface;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+}
+
+// Thin horizontal progress bar.
+export component ProgressBar inherits Rectangle {
+    in property <float> value; // 0..100
+    height: 6px;
+    border-radius: 3px;
+    background: Theme.surface-2;
+
+    Rectangle {
+        x: 0;
+        y: 0;
+        height: parent.height;
+        width: parent.width * clamp(parent.value, 0.0, 100.0) / 100.0;
+        border-radius: 3px;
+        background: parent.value >= 100.0 ? Theme.success : Theme.accent;
+        animate width { duration: 120ms; }
+    }
+}
+
+// Sidebar navigation entry.
+export component NavButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    callback clicked;
+
+    height: 38px;
+    border-radius: Theme.radius-sm;
+    background: active ? Theme.accent-dim : transparent;
+    border-width: 1px;
+    border-color: active ? Theme.accent : transparent;
+    animate background { duration: 120ms; }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 8px;
+        alignment: start;
+        Text {
+            text: root.label;
+            font-size: 14px;
+            font-weight: active ? 700 : 400;
+            color: active ? Theme.accent : Theme.text-dim;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Simple stat tile for the dashboard.
+export component StatCard inherits Card {
+    in property <string> label;
+    in property <string> value;
+    in property <color> tint;
+
+    height: 92px;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 6px;
+        Text {
+            text: root.value;
+            font-size: 26px;
+            font-weight: 800;
+            color: root.tint;
+        }
+        Text {
+            text: root.label;
+            font-size: 12px;
+            color: Theme.text-dim;
+        }
+    }
+}
+
+// Status pill (state badge in the queue).
+export component StateBadge inherits Rectangle {
+    in property <string> label;
+    in property <color> tint;
+    height: 24px;
+    min-width: tl.preferred-width + 24px;
+    border-radius: 12px;
+    background: tint.with-alpha(0.18);
+
+    tl := Text {
+        text: root.label;
+        font-size: 11px;
+        font-weight: 700;
+        color: root.tint;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+        width: self.preferred-width;
+    }
+}

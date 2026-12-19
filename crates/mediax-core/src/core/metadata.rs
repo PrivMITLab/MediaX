@@ -1,0 +1,96 @@
+//! URL validation and metadata pre-processing.
+
+use crate::error::{Result, MediaxError};
+use crate::models::VideoInfo;
+
+/// Validate a media URL before handing it to yt-dlp.
+///
+/// Rules:
+/// - must be http or https (yt-dlp supports other schemes, but we only
+///   expose web sources in the GUI)
+/// - must contain no control characters or whitespace
+/// - must be at most 2048 characters
+pub fn validate_url(url: &str) -> Result<()> {
+    let url = url.trim();
+    if url.is_empty() {
+        return Err(MediaxError::InvalidUrl("URL is empty".into()));
+    }
+    if url.len() > 2048 {
+        return Err(MediaxError::InvalidUrl("URL exceeds 2048 characters".into()));
+    }
+    if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err(MediaxError::InvalidUrl(
+            "URL contains whitespace or control characters".into(),
+        ));
+    }
+    let lower = url.to_lowercase();
+    if !(lower.starts_with("http://") || lower.starts_with("https://")) {
+        return Err(MediaxError::InvalidUrl(
+            "URL must start with http:// or https://".into(),
+        ));
+    }
+    // Reject obvious shell metacharacters even though we never use a shell.
+    if url.contains('`')
+        || url.contains(';')
+        || url.contains('|')
+        || url.contains('&')
+        || url.contains('$')
+    {
+        return Err(MediaxError::InvalidUrl(
+            "URL contains characters that are not allowed".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Heuristic: does this URL likely point at a playlist?
+/// yt-dlp itself decides, but this drives the "Playlist Manager" workflow.
+pub fn looks_like_playlist(url: &str) -> bool {
+    let u = url.to_lowercase();
+    u.contains("list=") // youtube
+        || u.contains("/playlist") // youtube / soundcloud
+        || u.contains("playlist?") // vimeo
+        || u.contains("&list=")
+        || u.contains("album")
+        || u.contains("/sets/")
+}
+
+/// Attach computed labels to parsed metadata so the UI has everything.
+pub fn enrich(info: &mut VideoInfo) {
+    if info.webpage_url.is_none() {
+        info.webpage_url = Some(info.id.clone());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepts_valid_urls() {
+        assert!(validate_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ").is_ok());
+        assert!(validate_url("http://example.com/a/b?x=1").is_ok());
+        assert!(validate_url("  https://example.com  ").is_ok());
+    }
+
+    #[test]
+    fn rejects_invalid_urls() {
+        assert!(validate_url("").is_err());
+        assert!(validate_url("ftp://example.com/x").is_err());
+        assert!(validate_url("https://exa mple.com/x").is_err());
+        assert!(validate_url("https://example.com/x\nrm -rf /").is_err());
+        assert!(validate_url("https://example.com/$(cmd)").is_err());
+        assert!(validate_url("not a url").is_err());
+    }
+
+    #[test]
+    fn playlist_detection() {
+        assert!(looks_like_playlist(
+            "https://www.youtube.com/playlist?list=PL123"
+        ));
+        assert!(looks_like_playlist(
+            "https://www.youtube.com/watch?v=1&list=PL123"
+        ));
+        assert!(!looks_like_playlist("https://www.youtube.com/watch?v=1"));
+    }
+}
