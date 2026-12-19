@@ -222,7 +222,9 @@ export component AppWindow inherits Window {
         }
     }
 
+    VerticalLayout {
     HorizontalLayout {
+        vertical-stretch: 1;
         // ---------------- sidebar (expandable / collapsible) ----------------
         sidebar := Rectangle {
             property <bool> collapsed: false;
@@ -571,6 +573,80 @@ export component AppWindow inherits Window {
                 }
             }
         }
+    }
+
+    // ---------------- full-width bottom status bar ----------------
+    Rectangle {
+        height: 30px;
+        background: Theme.surface;
+        Rectangle { x: 0; y: 0; width: parent.width; height: 1px; background: Theme.border; }
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            spacing: 16px;
+            HorizontalLayout {
+                spacing: 7px;
+                alignment: start;
+                Rectangle {
+                    width: 8px;
+                    height: 8px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 4px;
+                    background: stat-active == "0" || stat-active == "" ? Theme.success : Theme.accent;
+                }
+                Text {
+                    text: stat-active == "0" || stat-active == "" ? "Ready to download" : stat-active + " active download(s)";
+                    font-size: 11px;
+                    color: Theme.text-dim;
+                    vertical-alignment: center;
+                }
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: "https://github.com/PrivMITLab/MediaX";
+                font-size: 11px;
+                color: gh-ta.has-hover ? Theme.accent : Theme.text-dim;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                gh-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { open-link("https://github.com/PrivMITLab/MediaX"); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 14px;
+                alignment: end;
+                Text {
+                    text: "ℹ About";
+                    font-size: 11px;
+                    color: ab-ta.has-hover ? Theme.accent : Theme.text-dim;
+                    vertical-alignment: center;
+                    ab-ta := TouchArea { mouse-cursor: pointer; clicked => { current-page = 11; } }
+                }
+                Text {
+                    text: "⇄ Changelog";
+                    font-size: 11px;
+                    color: cl-ta.has-hover ? Theme.accent : Theme.text-dim;
+                    vertical-alignment: center;
+                    cl-ta := TouchArea { mouse-cursor: pointer; clicked => { open-link("https://github.com/PrivMITLab/MediaX/blob/main/CHANGELOG.md"); } }
+                }
+                Text {
+                    text: "⬇ Releases";
+                    font-size: 11px;
+                    color: rl-ta.has-hover ? Theme.accent : Theme.text-dim;
+                    vertical-alignment: center;
+                    rl-ta := TouchArea { mouse-cursor: pointer; clicked => { open-link("https://github.com/PrivMITLab/MediaX/releases"); } }
+                }
+                Text {
+                    text: "♥ Support";
+                    font-size: 11px;
+                    color: sp-ta.has-hover ? Theme.danger : Theme.text-dim;
+                    vertical-alignment: center;
+                    sp-ta := TouchArea { mouse-cursor: pointer; clicked => { open-link("https://github.com/PrivMITLab/MediaX/issues"); } }
+                }
+            }
+        }
+    }
     }
 
     // ---------------- setup progress banner ----------------
