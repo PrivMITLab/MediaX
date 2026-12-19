@@ -93,6 +93,57 @@ pub fn compare_versions(a: &str, b: &str) -> std::cmp::Ordering {
     std::cmp::Ordering::Equal
 }
 
+/// Official repository URL prefix for validating MediaX release downloads.
+pub const OFFICIAL_RELEASE_PREFIX: &str =
+    "https://github.com/PrivMITLab/MediaX/releases/download/";
+
+/// Validate that a download URL belongs to the official MediaX GitHub Releases.
+pub fn is_official_release_url(url: &str) -> bool {
+    url.starts_with(OFFICIAL_RELEASE_PREFIX)
+}
+
+/// Compare two SemVer strings including optional prerelease identifiers.
+/// A stable release (`0.1.0`) is always considered newer than its prereleases
+/// (`0.1.0-alpha.1` < `0.1.0-beta.1` < `0.1.0-rc.1` < `0.1.0`).
+pub fn compare_semver(a: &str, b: &str) -> std::cmp::Ordering {
+    let a = a.trim().trim_start_matches('v');
+    let b = b.trim().trim_start_matches('v');
+    let (a_core, a_pre) = match a.split_once('-') {
+        Some((c, p)) => (c, Some(p)),
+        None => (a, None),
+    };
+    let (b_core, b_pre) = match b.split_once('-') {
+        Some((c, p)) => (c, Some(p)),
+        None => (b, None),
+    };
+
+    let core_ord = compare_versions(a_core, b_core);
+    if core_ord != std::cmp::Ordering::Equal {
+        return core_ord;
+    }
+
+    match (a_pre, b_pre) {
+        (None, None) => std::cmp::Ordering::Equal,
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (Some(ap), Some(bp)) => compare_versions(ap, bp),
+    }
+}
+
+/// Check whether a candidate tag is an eligible update for `current_version`.
+/// Prereleases are ignored unless `include_prerelease` is `true`.
+pub fn is_update_available(
+    current_version: &str,
+    candidate_tag: &str,
+    candidate_prerelease: bool,
+    include_prerelease: bool,
+) -> bool {
+    if candidate_prerelease && !include_prerelease {
+        return false;
+    }
+    compare_semver(candidate_tag, current_version) == std::cmp::Ordering::Greater
+}
+
 /// SHA-256 of a file, hex encoded.
 pub fn sha256_file(path: &Path) -> Result<String> {
     let mut file = std::fs::File::open(path)?;
@@ -493,5 +544,49 @@ mod tests {
         std::fs::write(&f, b"stub").unwrap();
         assert_eq!(find_binary(dir.path(), "ffmpeg"), Some(f));
         assert_eq!(find_binary(dir.path(), "ffprobe"), None);
+    }
+
+    #[test]
+    fn semver_prerelease_ordering() {
+        assert_eq!(
+            compare_semver("0.1.0-alpha.1", "0.1.0-beta.1"),
+            std::cmp::Ordering::Less
+        );
+        assert_eq!(
+            compare_semver("0.1.0-beta.1", "0.1.0-rc.1"),
+            std::cmp::Ordering::Less
+        );
+        assert_eq!(
+            compare_semver("0.1.0-rc.1", "0.1.0"),
+            std::cmp::Ordering::Less
+        );
+        assert_eq!(
+            compare_semver("v0.1.0", "0.1.0"),
+            std::cmp::Ordering::Equal
+        );
+        assert_eq!(
+            compare_semver("0.1.1", "0.1.0"),
+            std::cmp::Ordering::Greater
+        );
+    }
+
+    #[test]
+    fn update_eligibility_respects_prerelease_flag() {
+        assert!(!is_update_available("0.1.0", "v0.1.1-alpha.1", true, false));
+        assert!(is_update_available("0.1.0", "v0.1.1-alpha.1", true, true));
+        assert!(is_update_available(
+            "0.1.0-alpha.1",
+            "v0.1.0",
+            false,
+            false
+        ));
+    }
+
+    #[test]
+    fn validates_official_release_urls() {
+        assert!(is_official_release_url(
+            "https://github.com/PrivMITLab/MediaX/releases/download/v0.1.0-alpha.1/MediaX-0.1.0-alpha.1-Windows-x64-Setup.exe"
+        ));
+        assert!(!is_official_release_url("https://evil.example/MediaX.exe"));
     }
 }

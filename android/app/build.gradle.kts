@@ -18,7 +18,9 @@ android {
         minSdk = 30            // Android 11+
         targetSdk = 34
         versionCode = {
-            val (major, minor, patch) = mediaxVersion.split(".").map { it.toInt() }
+            // Strip any prerelease suffix (e.g. "0.1.0-alpha.1" -> "0.1.0")
+            val core = mediaxVersion.substringBefore("-")
+            val (major, minor, patch) = core.split(".").map { it.toInt() }
             major * 10000 + minor * 100 + patch
         }()
         versionName = mediaxVersion
