@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 432 432" role="img" aria-label="MediaX glyph">
+  <defs>
+    <linearGradient id="glyph" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e6f7ff"/>
+    </linearGradient>
+    <filter id="shadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="8" stdDeviation="9" flood-color="#10103a" flood-opacity=".35"/>
+    </filter>
+  </defs>
+  <g filter="url(#shadow)">
+    <!-- glyph centered in the adaptive-icon safe zone -->
+    <path d="M168 112 L266 172 Q274 178 266 184 L168 244 Q156 251 156 236 L156 120 Q156 105 168 112 Z" fill="url(#glyph)"/>
+    <rect x="120" y="286" width="192" height="26" rx="13" fill="url(#glyph)"/>
+  </g>
+</svg>

@@ -1,0 +1,58 @@
+[package]
+name = "mediax-app"
+description = "MediaX desktop application (Slint UI)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "MediaX"
+path = "src/main.rs"
+
+[build-dependencies]
+slint-build = "1"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[dependencies]
+mediax-core = { path = "../mediax-core" }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tracing-appender = "0.2"
+sha2 = "0.10"
+slint = { version = "1", default-features = false, features = [
+    "std",
+    "compat-1-0",
+    "backend-winit",
+    "renderer-winit-femtovg",
+    "renderer-winit-software",
+] }
+rfd = { version = "0.15", optional = true }
+open = { version = "5", optional = true }
+arboard = { version = "3", optional = true }
+# Thumbnail decoding (jpg/png/webp covers from yt-dlp)
+image = { version = "0.25", default-features = false, features = [
+    "png",
+    "jpeg",
+    "webp",
+] }
+
+# Embedded video player window (WebView2) - Windows only; other desktop
+# platforms open the system browser instead.
+[target.'cfg(windows)'.dependencies]
+wry = "0.46"
+tao = "0.30"
+# System-level (Windows toast) notifications. Target-gated so Linux/macOS
+# builds keep using notify-send/osascript without pulling dbus.
+notify-rust = { version = "4", default-features = false }
+
+[features]
+default = ["desktop", "tray"]
+desktop = ["dep:rfd", "dep:open", "dep:arboard"]
+tray = []
