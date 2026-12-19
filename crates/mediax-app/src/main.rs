@@ -2393,7 +2393,9 @@ fn fetch_latest_app_release(
         "https://api.github.com/repos/PrivMITLab/MediaX/releases?per_page=15",
     ]);
     mediax_core::platform::hide_console_std(&mut cmd);
-    let out = cmd.output().map_err(|e| format!("could not run curl: {}", e))?;
+    let out = cmd
+        .output()
+        .map_err(|e| format!("could not run curl: {}", e))?;
     if !out.status.success() {
         return Err("GitHub Releases API unreachable".into());
     }

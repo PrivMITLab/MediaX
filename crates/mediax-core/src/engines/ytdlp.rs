@@ -359,7 +359,8 @@ mod tests {
         let args = YtDlp::stream_args("https://example.com/v");
         assert_eq!(args[0], "-g");
         assert!(args.contains(&"--no-playlist".to_string()));
-        assert!(args.contains(&"best[height<=720][ext=mp4]/best[height<=720]/best".to_string()));
+        let expected = "best[acodec!=none][vcodec!=none][height<=720][ext=mp4]/best[acodec!=none][vcodec!=none][height<=720]/best[acodec!=none][vcodec!=none]/best";
+        assert!(args.contains(&expected.to_string()));
         assert_eq!(*args.last().unwrap(), "https://example.com/v");
     }
 
