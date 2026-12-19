@@ -44,14 +44,14 @@ impl YtDlp {
 
     /// Run yt-dlp and capture stdout as raw text.
     pub async fn run_text(&self, args: &[String]) -> Result<String> {
-        let out = Command::new(&self.binary)
-            .args(args)
+        let mut cmd = Command::new(&self.binary);
+        cmd.args(args)
             .stdin(Stdio::null())
             .stderr(Stdio::piped())
             .stdout(Stdio::piped())
-            .kill_on_drop(true)
-            .output()
-            .await?;
+            .kill_on_drop(true);
+        crate::platform::hide_console_tokio(&mut cmd);
+        let out = cmd.output().await?;
         if !out.status.success() {
             let stderr = String::from_utf8_lossy(&out.stderr).to_string();
             return Err(MediaxError::EngineFailure {

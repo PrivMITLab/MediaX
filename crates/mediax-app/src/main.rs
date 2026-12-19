@@ -1642,6 +1642,7 @@ rt.spawn(async move {
                     .stdout(std::process::Stdio::piped())
                     .stderr(std::process::Stdio::piped())
                     .kill_on_drop(true);
+                mediax_core::platform::hide_console_tokio(&mut cmd);
                 match cmd.spawn() {
                     Ok(mut child) => {
                         // Cancel support: watcher kills the process when the
@@ -2354,11 +2355,10 @@ async fn update_ytdlp(ctx: &Arc<Ctx>) -> Result<String, String> {
         .await
         .map_err(|e| e.to_string())?;
     let sums_url = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS";
-    let out = tokio::process::Command::new("curl")
-        .args(["-sSL", "--fail", "--max-time", "60", sums_url])
-        .output()
-        .await
-        .map_err(|e| e.to_string())?;
+    let mut cmd = tokio::process::Command::new("curl");
+    cmd.args(["-sSL", "--fail", "--max-time", "60", sums_url]);
+    mediax_core::platform::hide_console_tokio(&mut cmd);
+    let out = cmd.output().await.map_err(|e| e.to_string())?;
     let map = dep_update::parse_checksum_file(&String::from_utf8_lossy(&out.stdout));
     let expected = map
         .get(asset_name)
@@ -2380,20 +2380,20 @@ async fn update_ytdlp(ctx: &Arc<Ctx>) -> Result<String, String> {
 fn fetch_latest_app_release(
     include_prerelease: bool,
 ) -> Result<Option<(String, bool, String)>, String> {
-    let out = std::process::Command::new("curl")
-        .args([
-            "-sSL",
-            "--fail",
-            "--max-time",
-            "15",
-            "-H",
-            "Accept: application/vnd.github+json",
-            "-H",
-            "User-Agent: MediaX",
-            "https://api.github.com/repos/PrivMITLab/MediaX/releases?per_page=15",
-        ])
-        .output()
-        .map_err(|e| format!("could not run curl: {}", e))?;
+    let mut cmd = std::process::Command::new("curl");
+    cmd.args([
+        "-sSL",
+        "--fail",
+        "--max-time",
+        "15",
+        "-H",
+        "Accept: application/vnd.github+json",
+        "-H",
+        "User-Agent: MediaX",
+        "https://api.github.com/repos/PrivMITLab/MediaX/releases?per_page=15",
+    ]);
+    mediax_core::platform::hide_console_std(&mut cmd);
+    let out = cmd.output().map_err(|e| format!("could not run curl: {}", e))?;
     if !out.status.success() {
         return Err("GitHub Releases API unreachable".into());
     }

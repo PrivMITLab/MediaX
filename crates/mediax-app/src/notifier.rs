@@ -48,32 +48,34 @@ fn ensure_app_id() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         let key = format!(r"HKCU\Software\Classes\AppUserModelId\{}", APP_ID);
-        let _ = std::process::Command::new("reg")
-            .args([
-                "add",
-                &key,
-                "/v",
-                "DisplayName",
-                "/t",
-                "REG_SZ",
-                "/d",
-                "MediaX",
-                "/f",
-            ])
-            .output();
-        let _ = std::process::Command::new("reg")
-            .args([
-                "add",
-                &key,
-                "/v",
-                "ShowInSettings",
-                "/t",
-                "REG_DWORD",
-                "/d",
-                "1",
-                "/f",
-            ])
-            .output();
+        let mut c1 = std::process::Command::new("reg");
+        c1.args([
+            "add",
+            &key,
+            "/v",
+            "DisplayName",
+            "/t",
+            "REG_SZ",
+            "/d",
+            "MediaX",
+            "/f",
+        ]);
+        mediax_core::platform::hide_console_std(&mut c1);
+        let _ = c1.output();
+        let mut c2 = std::process::Command::new("reg");
+        c2.args([
+            "add",
+            &key,
+            "/v",
+            "ShowInSettings",
+            "/t",
+            "REG_DWORD",
+            "/d",
+            "1",
+            "/f",
+        ]);
+        mediax_core::platform::hide_console_std(&mut c2);
+        let _ = c2.output();
     });
 }
 

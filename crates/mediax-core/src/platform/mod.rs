@@ -21,3 +21,26 @@ pub use desktop::ensure_app_dirs;
 
 /// Locate an installed VLC player (preferred playback backend).
 pub use desktop::find_vlc;
+
+/// Windows creation flag that suppresses flashing console windows for CLI helpers.
+#[cfg(windows)]
+pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Suppress console window popups on Windows for `tokio::process::Command` (no-op elsewhere).
+pub fn hide_console_tokio(cmd: &mut tokio::process::Command) -> &mut tokio::process::Command {
+    #[cfg(windows)]
+    {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
+/// Suppress console window popups on Windows for `std::process::Command` (no-op elsewhere).
+pub fn hide_console_std(cmd: &mut std::process::Command) -> &mut std::process::Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}

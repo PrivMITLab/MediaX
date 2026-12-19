@@ -225,18 +225,18 @@ pub async fn fetch_latest_ytdlp_release() -> Result<LatestRelease> {
 /// universally available on CI images and avoids pulling a TLS stack into
 /// the core crate. Argument-array only.
 async fn http_get(url: &str) -> Result<String> {
-    let out = tokio::process::Command::new("curl")
-        .args([
-            "-sSL",
-            "--fail",
-            "--max-time",
-            "60",
-            "-H",
-            "Accept: application/vnd.github+json",
-            url,
-        ])
-        .output()
-        .await?;
+    let mut cmd = tokio::process::Command::new("curl");
+    cmd.args([
+        "-sSL",
+        "--fail",
+        "--max-time",
+        "60",
+        "-H",
+        "Accept: application/vnd.github+json",
+        url,
+    ]);
+    crate::platform::hide_console_tokio(&mut cmd);
+    let out = cmd.output().await?;
     if !out.status.success() {
         return Err(MediaxError::Other(format!(
             "download failed for {} (curl exit {})",
@@ -252,18 +252,18 @@ pub async fn download_file(url: &str, dest: &Path) -> Result<()> {
     if dest.exists() {
         std::fs::remove_file(dest)?;
     }
-    let out = tokio::process::Command::new("curl")
-        .args([
-            "-sSL",
-            "--fail",
-            "--max-time",
-            "600",
-            "-o",
-            &dest.to_string_lossy(),
-            url,
-        ])
-        .output()
-        .await?;
+    let mut cmd = tokio::process::Command::new("curl");
+    cmd.args([
+        "-sSL",
+        "--fail",
+        "--max-time",
+        "600",
+        "-o",
+        &dest.to_string_lossy(),
+        url,
+    ]);
+    crate::platform::hide_console_tokio(&mut cmd);
+    let out = cmd.output().await?;
     if !out.status.success() {
         return Err(MediaxError::Other(format!("download failed for {}", url)));
     }
@@ -300,10 +300,10 @@ async fn extract_zip(zip: &Path, dest: &Path) -> Result<()> {
     let program = "tar";
     #[cfg(target_os = "linux")]
     let program = "unzip";
-    let out = tokio::process::Command::new(program)
-        .args(args)
-        .output()
-        .await?;
+    let mut cmd = tokio::process::Command::new(program);
+    cmd.args(args);
+    crate::platform::hide_console_tokio(&mut cmd);
+    let out = cmd.output().await?;
     if !out.status.success() {
         return Err(MediaxError::Other(format!(
             "extraction failed ({} exit {})",
@@ -367,16 +367,16 @@ pub async fn install_ffmpeg(
     download_file(&asset.download_url, &zip).await?;
 
     progress("verifying the SHA-256 checksum published by the FFmpeg build");
-    let out = tokio::process::Command::new("curl")
-        .args([
-            "-sSL",
-            "--fail",
-            "--max-time",
-            "60",
-            "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256",
-        ])
-        .output()
-        .await?;
+    let mut cmd = tokio::process::Command::new("curl");
+    cmd.args([
+        "-sSL",
+        "--fail",
+        "--max-time",
+        "60",
+        "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256",
+    ]);
+    crate::platform::hide_console_tokio(&mut cmd);
+    let out = cmd.output().await?;
     if !out.status.success() {
         return Err(MediaxError::Other(
             "could not fetch the FFmpeg checksum file; install aborted".into(),
@@ -418,10 +418,10 @@ pub async fn install_ffmpeg(
     let _ = std::fs::remove_dir_all(&staging);
 
     // Functional check: the binaries must actually run.
-    let out = tokio::process::Command::new(&dst_ffprobe)
-        .args(["-version"])
-        .output()
-        .await?;
+    let mut cmd = tokio::process::Command::new(&dst_ffprobe);
+    cmd.args(["-version"]);
+    crate::platform::hide_console_tokio(&mut cmd);
+    let out = cmd.output().await?;
     if !out.status.success() {
         return Err(MediaxError::Other(
             "downloaded ffprobe did not run successfully".into(),
