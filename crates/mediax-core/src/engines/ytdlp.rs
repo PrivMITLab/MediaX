@@ -44,14 +44,14 @@ impl YtDlp {
 
     /// Run yt-dlp and capture stdout as raw text.
     pub async fn run_text(&self, args: &[String]) -> Result<String> {
-        let out = Command::new(&self.binary)
-            .args(args)
+        let mut cmd = Command::new(&self.binary);
+        cmd.args(args)
             .stdin(Stdio::null())
             .stderr(Stdio::piped())
             .stdout(Stdio::piped())
-            .kill_on_drop(true)
-            .output()
-            .await?;
+            .kill_on_drop(true);
+        crate::platform::hide_console_tokio(&mut cmd);
+        let out = cmd.output().await?;
         if !out.status.success() {
             let stderr = String::from_utf8_lossy(&out.stderr).to_string();
             return Err(MediaxError::EngineFailure {
@@ -64,11 +64,12 @@ impl YtDlp {
     }
 
     /// Arguments for resolving a direct playable stream URL (preview, not download).
+    /// Prefers a muxed video+audio stream so VLC / HTML5 <video> gets both.
     pub fn stream_args(url: &str) -> Vec<String> {
         vec![
             "-g".into(),
             "-f".into(),
-            "best[height<=720][ext=mp4]/best[height<=720]/best".into(),
+            "best[acodec!=none][vcodec!=none][height<=720][ext=mp4]/best[acodec!=none][vcodec!=none][height<=720]/best[acodec!=none][vcodec!=none]/best".into(),
             "--no-playlist".into(),
             "--no-warnings".into(),
             url.to_string(),
@@ -358,7 +359,8 @@ mod tests {
         let args = YtDlp::stream_args("https://example.com/v");
         assert_eq!(args[0], "-g");
         assert!(args.contains(&"--no-playlist".to_string()));
-        assert!(args.contains(&"best[height<=720][ext=mp4]/best[height<=720]/best".to_string()));
+        let expected = "best[acodec!=none][vcodec!=none][height<=720][ext=mp4]/best[acodec!=none][vcodec!=none][height<=720]/best[acodec!=none][vcodec!=none]/best";
+        assert!(args.contains(&expected.to_string()));
         assert_eq!(*args.last().unwrap(), "https://example.com/v");
     }
 

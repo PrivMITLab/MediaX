@@ -128,11 +128,11 @@ pub fn probe_args(path: &Path) -> Vec<String> {
 
 /// Run ffprobe against a file and parse the JSON output.
 pub async fn probe(binary: &Path, path: &Path) -> Result<MediaInfo> {
-    let out = Command::new(binary)
-        .args(probe_args(path))
-        .stdin(std::process::Stdio::null())
-        .output()
-        .await?;
+    let mut cmd = Command::new(binary);
+    cmd.args(probe_args(path))
+        .stdin(std::process::Stdio::null());
+    crate::platform::hide_console_tokio(&mut cmd);
+    let out = cmd.output().await?;
     if !out.status.success() {
         return Err(crate::error::MediaxError::EngineFailure {
             engine: "ffprobe".into(),

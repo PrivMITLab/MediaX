@@ -153,11 +153,10 @@ impl Ffmpeg {
 
     /// Query the installed FFmpeg version (first line of `ffmpeg -version`).
     pub async fn version(&self) -> Result<String> {
-        let out = tokio::process::Command::new(&self.binary)
-            .arg("-version")
-            .stdin(std::process::Stdio::null())
-            .output()
-            .await?;
+        let mut cmd = tokio::process::Command::new(&self.binary);
+        cmd.arg("-version").stdin(std::process::Stdio::null());
+        crate::platform::hide_console_tokio(&mut cmd);
+        let out = cmd.output().await?;
         if !out.status.success() {
             return Err(crate::error::MediaxError::EngineFailure {
                 engine: "ffmpeg".into(),

@@ -25,79 +25,139 @@ export component PageDashboard inherits Rectangle {
 
     background: transparent;
 
-    VerticalLayout {
-        spacing: 16px;
-        PageHeader {
-            title: "Dashboard";
-            subtitle: "MediaX — local-first, no account, no telemetry";
-        }
-
-        if !root.engines-ready : Card {
-            height: 64px;
-            HorizontalLayout {
-                padding: 12px;
-                spacing: 12px;
-                Text {
-                    width: parent.width - 150px;
-                    text: "yt-dlp or FFmpeg was not found. Open Diagnostics to install or repair the download engines.";
-                    color: Theme.warning;
-                    font-size: 13px;
-                    vertical-alignment: center;
-                    wrap: word-wrap;
-                }
-                Button { text: "Diagnostics"; clicked => { root.open-diagnostics(); } }
-            }
-        }
-
-        HorizontalLayout {
+    ScrollView {
+        VerticalLayout {
             spacing: 16px;
-            height: 100px;
-            StatCard { label: "completed downloads"; value: root.stat-total; tint: Theme.success; }
-            StatCard { label: "active now"; value: root.stat-active; tint: Theme.accent; }
-            StatCard { label: "failed"; value: root.stat-failed; tint: Theme.danger; }
-            StatCard { label: "library size"; value: root.stat-size; tint: Theme.warning; }
-        }
-
-        Card {
-            height: 120px;
-            VerticalLayout {
-                padding: 16px;
-                spacing: 10px;
-                Text {
-                    text: "Quick download";
-                    font-size: 15px;
-                    font-weight: 700;
-                    color: Theme.text;
-                }
-                Text {
-                    text: "Open the New Download page, paste a URL and pick a quality. Playlists, audio extraction and subtitle handling are supported.";
-                    font-size: 12px;
-                    color: Theme.text-dim;
-                    wrap: word-wrap;
-                }
-                HorizontalLayout {
-                    spacing: 10px;
-                    Button { text: "New download"; clicked => { root.open-new-download(); } }
-                    Button { text: "View queue"; clicked => { root.open-queue(); } }
-                }
-            }
-        }
-
-        if root.clipboard-url != "" : Card {
-            height: 64px;
+            padding-right: 10px;
             HorizontalLayout {
-                padding: 12px;
-                spacing: 10px;
-                Text {
-                    width: parent.width - 150px;
-                    text: "Media URL detected in your clipboard:\n" + root.clipboard-url;
-                    font-size: 12px;
-                    color: Theme.text-dim;
-                    wrap: word-wrap;
-                    vertical-alignment: center;
+                spacing: 12px;
+                Rectangle {
+                    width: 4px;
+                    height: 44px;
+                    border-radius: 2px;
+                    background: @linear-gradient(180deg, Theme.accent, Theme.accent-2);
+                    y: 2px;
                 }
-                Button { text: "Use URL"; clicked => { root.use-clipboard(); } }
+                VerticalLayout {
+                    spacing: 2px;
+                    Text { text: "Dashboard"; font-size: 26px; font-weight: 800; color: Theme.text; }
+                    Text { text: "Your all-in-one local-first media downloader and manager"; font-size: 12.5px; color: Theme.text-dim; }
+                }
             }
+
+            if !root.engines-ready : Card {
+                height: 64px;
+                HorizontalLayout {
+                    padding: 12px;
+                    spacing: 12px;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: "yt-dlp or FFmpeg was not found. Open Diagnostics to install or repair the download engines.";
+                        color: Theme.warning;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    Button { text: "Diagnostics"; clicked => { root.open-diagnostics(); } }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 14px;
+                height: 104px;
+                StatCard { icon: "⬇"; label: "Completed Downloads"; value: root.stat-total; tint: #38bdf8; }
+                StatCard { icon: "▶"; label: "Active Downloads"; value: root.stat-active; tint: Theme.accent; }
+                StatCard { icon: "✕"; label: "Failed"; value: root.stat-failed; tint: Theme.danger; }
+                StatCard { icon: "⛁"; label: "Total Library Size"; value: root.stat-size; tint: Theme.warning; }
+            }
+
+            Card {
+                height: 136px;
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 10px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: "⚡"; font-size: 16px; color: Theme.warning; vertical-alignment: center; }
+                        Text { text: "Quick Download"; font-size: 16px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                    }
+                    Text {
+                        text: "Paste a video or playlist URL on New Download to fetch metadata, preview with VLC, choose quality/format, and manage subtitles.";
+                        font-size: 12px;
+                        color: Theme.text-dim;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        Rectangle {
+                            width: 164px;
+                            height: 36px;
+                            border-radius: 9px;
+                            background: qd-ta.has-hover ? @linear-gradient(90deg, #8378ff, #5c90ff) : @linear-gradient(90deg, Theme.accent, Theme.accent-2);
+                            Text {
+                                text: "⬇  New Download";
+                                font-size: 13px;
+                                font-weight: 700;
+                                color: #ffffff;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            qd-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.open-new-download(); }
+                            }
+                        }
+                        Button { text: "View queue"; clicked => { root.open-queue(); } }
+                        Button { text: "Check updates"; clicked => { root.open-diagnostics(); } }
+                    }
+                }
+            }
+
+            if root.clipboard-url != "" : Card {
+                height: 68px;
+                HorizontalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: "Media URL detected in your clipboard:\n" + root.clipboard-url;
+                        font-size: 12px;
+                        color: Theme.text-dim;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                    }
+                    Button { text: "Use URL"; clicked => { root.use-clipboard(); } }
+                }
+            }
+
+            // Features & supported platforms banner
+            Card {
+                height: 128px;
+                HorizontalLayout {
+                    padding: 18px;
+                    spacing: 20px;
+                    VerticalLayout {
+                        spacing: 5px;
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        Text { text: "Powerful Features"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                        Text { text: "✓  Download Videos, Audio & Playlists (yt-dlp)"; font-size: 11.5px; color: Theme.text-dim; }
+                        Text { text: "✓  Convert & Remux with FFmpeg + FFprobe"; font-size: 11.5px; color: Theme.text-dim; }
+                        Text { text: "✓  VLC Playback, Live Progress & Local SQLite History"; font-size: 11.5px; color: Theme.text-dim; }
+                    }
+                    Rectangle { width: 1px; background: Theme.border; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: center;
+                        StateBadge { label: "Windows 10/11"; tint: #38bdf8; }
+                        StateBadge { label: "Linux"; tint: Theme.warning; }
+                        StateBadge { label: "macOS"; tint: Theme.text; }
+                        StateBadge { label: "Android"; tint: Theme.success; }
+                    }
+                }
+            }
+            Rectangle { height: 12px; background: transparent; }
         }
     }
 }
@@ -535,6 +595,12 @@ export component PagePlaylist inherits Rectangle {
     in property <int> pl-total;
     in property <bool> has-playlist;
     in property <bool> busy;
+    in property <image> thumbnail;
+    in property <bool> has-thumb;
+    in-out property <int> mode-index;
+    in-out property <int> quality-index;
+    in-out property <int> video-ext-index;
+    in-out property <int> audio-ext-index;
     in property <[PlaylistRowData]> entries;
     out property <string> url-text <=> pl-url.text;
 
@@ -546,55 +612,150 @@ export component PagePlaylist inherits Rectangle {
 
     background: transparent;
 
-    VerticalLayout {
-        spacing: 16px;
-        PageHeader {
-            title: "Playlist Manager";
-            subtitle: "Fetch a playlist, pick entries, download what you need";
-        }
+    ScrollView {
+        VerticalLayout {
+            spacing: 16px;
+            padding-right: 10px;
+            PageHeader {
+                title: "Playlist Manager";
+                subtitle: "Fetch a playlist, preview cover art, pick quality/format, and download what you need";
+            }
 
-        Card {
-            height: 92px;
-            VerticalLayout {
-                padding: 14px;
-                spacing: 10px;
-                pl-url := LineEdit { placeholder-text: "https:// playlist URL"; accepted(url) => { root.fetch-playlist(url); } }
-                HorizontalLayout {
+            Card {
+                height: 92px;
+                VerticalLayout {
+                    padding: 14px;
                     spacing: 10px;
-                    Button { text: root.busy ? "Fetching..." : "Fetch playlist"; enabled: !root.busy; clicked => { root.fetch-playlist(pl-url.text); } }
-                }
-            }
-        }
-
-        if root.has-playlist : HorizontalLayout {
-            spacing: 12px;
-            Text { text: root.pl-title + "  (" + root.pl-total + " entries)"; font-size: 15px; font-weight: 700; color: Theme.text; width: parent.width - 320px; overflow: elide; vertical-alignment: center; }
-            Button { text: "Select all"; clicked => { root.select-all-entries(true); } }
-            Button { text: "Deselect all"; clicked => { root.select-all-entries(false); } }
-        }
-
-        if root.has-playlist : Card {
-            height: 320px;
-            ListView {
-                for e[i] in root.entries : Rectangle {
-                    height: 40px;
+                    pl-url := LineEdit { placeholder-text: "https:// playlist URL"; accepted(url) => { root.fetch-playlist(url); } }
                     HorizontalLayout {
-                        padding-left: 12px;
-                        spacing: 12px;
-                        CheckBox { checked: e.selected; toggled => { root.toggle-entry(i); } }
-                        Text { text: e.position; width: 46px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
-                        Text { text: e.title; font-size: 13px; color: Theme.text; width: parent.width - 170px; overflow: elide; vertical-alignment: center; }
-                        Text { text: e.duration; width: 70px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                        spacing: 10px;
+                        Button { text: root.busy ? "Fetching..." : "Fetch playlist"; enabled: !root.busy; clicked => { root.fetch-playlist(pl-url.text); } }
                     }
-                    Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.border; }
                 }
             }
-        }
 
-        if root.has-playlist : HorizontalLayout {
-            spacing: 10px;
-            Button { text: "Download selected"; clicked => { root.download-selected(); } }
-            Button { text: "Download full playlist"; clicked => { root.download-full(); } }
+            if root.has-playlist : Card {
+                height: 120px;
+                HorizontalLayout {
+                    padding: 14px;
+                    spacing: 14px;
+                    Rectangle {
+                        width: 164px;
+                        border-radius: Theme.radius-sm;
+                        clip: true;
+                        background: Theme.surface-2;
+                        if root.has-thumb : Image {
+                            source: root.thumbnail;
+                            width: parent.width;
+                            height: parent.height;
+                            image-fit: cover;
+                        }
+                        if !root.has-thumb : VerticalLayout {
+                            alignment: center;
+                            Text {
+                                text: "No thumbnail";
+                                font-size: 11px;
+                                color: Theme.text-dim;
+                                horizontal-alignment: center;
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 6px;
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        Text { text: root.pl-title; font-size: 15px; font-weight: 700; color: Theme.text; overflow: elide; }
+                        Text { text: root.pl-channel != "" ? root.pl-channel + " · " + root.pl-total + " entries" : root.pl-total + " entries"; font-size: 12px; color: Theme.text-dim; }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: start;
+                            Button { text: "Select all"; clicked => { root.select-all-entries(true); } }
+                            Button { text: "Deselect all"; clicked => { root.select-all-entries(false); } }
+                        }
+                    }
+                }
+            }
+
+            if root.has-playlist && root.pl-total == 0 : Card {
+                height: 76px;
+                HorizontalLayout {
+                    padding: 16px;
+                    Text {
+                        text: "No playlist entries found. If you pasted a single video link, use the New Download page.";
+                        font-size: 12px;
+                        color: Theme.warning;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            if root.has-playlist && root.pl-total > 0 : Card {
+                height: 124px;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    Text { text: "Download format & quality"; font-size: 14px; font-weight: 700; color: Theme.text; }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text { text: "Mode:"; width: 52px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                        ComboBox {
+                            width: 132px;
+                            model: ["Video", "Audio only"];
+                            current-index <=> root.mode-index;
+                        }
+                        if root.mode-index == 0 : Text { text: "Quality:"; width: 52px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                        if root.mode-index == 0 : ComboBox {
+                            width: 142px;
+                            model: ["Best available", "1080p", "720p", "480p", "360p"];
+                            current-index <=> root.quality-index;
+                        }
+                        if root.mode-index == 0 : Text { text: "Format:"; width: 52px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                        if root.mode-index == 0 : ComboBox {
+                            width: 104px;
+                            model: ["MP4", "MKV", "WebM"];
+                            current-index <=> root.video-ext-index;
+                        }
+                        if root.mode-index == 1 : Text { text: "Audio:"; width: 52px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                        if root.mode-index == 1 : ComboBox {
+                            width: 124px;
+                            model: ["MP3", "M4A", "FLAC", "Original"];
+                            current-index <=> root.audio-ext-index;
+                        }
+                    }
+                    Text {
+                        text: root.mode-index == 0 ? "Downloads selected/all items as video with merged audio." : "Extracts audio only in the chosen format with best available bitrate.";
+                        font-size: 11px;
+                        color: Theme.text-dim;
+                    }
+                }
+            }
+
+            if root.has-playlist && root.pl-total > 0 : Card {
+                height: 300px;
+                ListView {
+                    for e[i] in root.entries : Rectangle {
+                        height: 44px;
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 12px;
+                            CheckBox { checked: e.selected; toggled => { root.toggle-entry(i); } }
+                            Text { text: e.position; width: 46px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                            Text { text: e.title; font-size: 13px; color: Theme.text; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
+                            Text { text: e.duration; width: 70px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                        }
+                        Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.border; }
+                    }
+                }
+            }
+
+            if root.has-playlist && root.pl-total > 0 : HorizontalLayout {
+                spacing: 10px;
+                Button { text: "Download selected"; clicked => { root.download-selected(); } }
+                Button { text: "Download full playlist"; clicked => { root.download-full(); } }
+            }
+            Rectangle { height: 12px; background: transparent; }
         }
     }
 }
@@ -814,6 +975,7 @@ export component PageLibrary inherits Rectangle {
     in property <[LibraryRowData]> files;
     in property <string> library-dir;
     callback refresh;
+    callback choose-dir;
     callback open-file(int);
 
     background: transparent;
@@ -826,8 +988,11 @@ export component PageLibrary inherits Rectangle {
         }
 
         HorizontalLayout {
+            height: 38px;
             spacing: 10px;
+            alignment: start;
             Button { text: "Refresh"; clicked => { root.refresh(); } }
+            Button { text: "Change folder"; clicked => { root.choose-dir(); } }
         }
 
         if root.files.length == 0 : Card {
@@ -841,18 +1006,23 @@ export component PageLibrary inherits Rectangle {
         }
 
         if root.files.length > 0 : Card {
+            vertical-stretch: 1;
             VerticalLayout {
                 padding: 8px;
                 ListView {
                     for f[i] in root.files : Rectangle {
-                        height: 44px;
+                        height: 48px;
+                        property <bool> hov: lib-ta.has-hover;
+                        background: hov ? Theme.surface-2.with-alpha(0.45) : transparent;
+                        lib-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-file(i); } }
                         HorizontalLayout {
                             padding-left: 12px;
+                            padding-right: 12px;
                             spacing: 12px;
-                            Text { text: f.name; font-size: 13px; color: Theme.text; width: parent.width - 220px; overflow: elide; vertical-alignment: center; }
-                            Text { text: f.ext; width: 60px; font-size: 12px; color: Theme.accent; vertical-alignment: center; }
-                            Text { text: f.size; width: 110px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
-                            Button { text: "Open"; clicked => { root.open-file(i); } }
+                            Text { text: f.name; font-size: 13px; color: Theme.text; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
+                            StateBadge { label: f.ext; tint: Theme.accent; }
+                            Text { text: f.size; width: 88px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                            Button { text: "Play"; clicked => { root.open-file(i); } }
                         }
                         Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.border; }
                     }
@@ -888,15 +1058,16 @@ export component PageHistory inherits Rectangle {
         }
 
         HorizontalLayout {
+            height: 38px;
             spacing: 10px;
             search := LineEdit {
-                width: 320px;
+                horizontal-stretch: 1;
                 placeholder-text: "Search title or URL";
                 text <=> root.search-text;
                 accepted(text) => { root.refresh(self.text, root.filter-kind); }
             }
             Button { text: "Search"; clicked => { root.refresh(search.text, root.filter-kind); } }
-            Button { text: root.filter-kind == "" ? "All" : "All *"; clicked => { root.set-filter(""); root.refresh(search.text, ""); } }
+            Button { text: root.filter-kind == "" ? "All *" : "All"; clicked => { root.set-filter(""); root.refresh(search.text, ""); } }
             Button { text: root.filter-kind == "video" ? "Videos *" : "Videos"; clicked => { root.set-filter("video"); root.refresh(search.text, "video"); } }
             Button { text: root.filter-kind == "audio" ? "Audio *" : "Audio"; clicked => { root.set-filter("audio"); root.refresh(search.text, "audio"); } }
             Button { text: "Clear history"; clicked => { root.clear-history(); } }
@@ -908,6 +1079,7 @@ export component PageHistory inherits Rectangle {
         }
 
         if root.rows.length > 0 : Card {
+            vertical-stretch: 1;
             VerticalLayout {
                 padding: 8px;
                 ListView {
@@ -924,7 +1096,7 @@ export component PageHistory inherits Rectangle {
                             spacing: 8px;
                             HorizontalLayout {
                                 spacing: 10px;
-                                Text { text: h.title; font-size: 13px; font-weight: 600; color: Theme.text; width: parent.width - 490px; overflow: elide; vertical-alignment: center; }
+                                Text { text: h.title; font-size: 13px; font-weight: 600; color: Theme.text; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
                                 StateBadge { label: h.kind; tint: h.kind == "audio" ? Theme.warning : Theme.accent; }
                                 Text { text: h.size; width: 100px; font-size: 12px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
                                 Text {

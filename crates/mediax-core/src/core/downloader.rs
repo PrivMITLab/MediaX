@@ -34,13 +34,14 @@ pub async fn run_download(
     let args = YtDlp::build_download_args(request);
     tracing::info!(url = %request.url, "starting download");
 
-    let mut child: Child = Command::new(&engine.binary)
-        .args(&args)
+    let mut cmd = Command::new(&engine.binary);
+    cmd.args(&args)
         .stdin(Stdio::null())
         .stderr(Stdio::piped())
         .stdout(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()?;
+        .kill_on_drop(true);
+    crate::platform::hide_console_tokio(&mut cmd);
+    let mut child: Child = cmd.spawn()?;
 
     let stdout = child.stdout.take().expect("stdout piped");
     let stderr = child.stderr.take().expect("stderr piped");

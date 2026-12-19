@@ -47,12 +47,10 @@ pub fn parse_short_version(line: &str, tool: &str) -> String {
 }
 
 async fn read_tool_version(binary: &std::path::Path, flag: &str, tool: &str) -> Option<String> {
-    let out = tokio::process::Command::new(binary)
-        .arg(flag)
-        .stdin(std::process::Stdio::null())
-        .output()
-        .await
-        .ok()?;
+    let mut cmd = tokio::process::Command::new(binary);
+    cmd.arg(flag).stdin(std::process::Stdio::null());
+    crate::platform::hide_console_tokio(&mut cmd);
+    let out = cmd.output().await.ok()?;
     if !out.status.success() {
         return None;
     }
@@ -160,7 +158,7 @@ pub async fn check_dependencies(
                 version: ver,
                 path: path.to_string_lossy().to_string(),
                 healthy: true,
-                message: "playback engine ready".into(),
+                message: "VLC ready".into(),
             }
         }
         None => DependencyStatus::missing("vlc", "optional — install VLC for full playback"),

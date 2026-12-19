@@ -77,6 +77,12 @@ export component AppWindow inherits Window {
     in-out property <int> pl-total;
     in-out property <bool> has-playlist;
     in-out property <bool> pl-busy;
+    in-out property <image> pl-thumbnail;
+    in-out property <bool> pl-has-thumb;
+    in-out property <int> pl-mode-index;
+    in-out property <int> pl-quality-index;
+    in-out property <int> pl-video-ext-index;
+    in-out property <int> pl-audio-ext-index;
     in-out property <[PlaylistRowData]> pl-entries;
 
     // ----- audio studio ----------------------------------------------------
@@ -216,38 +222,156 @@ export component AppWindow inherits Window {
         }
     }
 
+    VerticalLayout {
     HorizontalLayout {
-        // ---------------- sidebar ----------------
-        Rectangle {
-            width: 218px;
+        vertical-stretch: 1;
+        // ---------------- sidebar (expandable / collapsible) ----------------
+        sidebar := Rectangle {
+            property <bool> collapsed: false;
+            width: collapsed ? 68px : 230px;
             background: Theme.surface;
+            animate width { duration: 180ms; easing: ease-out; }
+
+            // Subtle right divider separating sidebar from workspace.
+            Rectangle {
+                x: parent.width - 1px;
+                y: 0;
+                width: 1px;
+                height: parent.height;
+                background: Theme.border;
+            }
+
             VerticalLayout {
-                padding: 14px;
+                padding: sidebar.collapsed ? 10px : 14px;
                 spacing: 4px;
-                Text {
-                    text: "MediaX";
-                    font-size: 16px;
-                    font-weight: 800;
-                    color: Theme.accent;
+                HorizontalLayout {
+                    height: 36px;
+                    spacing: 8px;
+                    alignment: sidebar.collapsed ? center : space-between;
+                    if !sidebar.collapsed : HorizontalLayout {
+                        spacing: 9px;
+                        alignment: start;
+                        Image {
+                            source: @image-url("app_icon.png");
+                            width: 28px;
+                            height: 28px;
+                            image-fit: contain;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 0px;
+                            Text {
+                                text: "MediaX";
+                                font-size: 16px;
+                                font-weight: 800;
+                                color: Theme.text;
+                            }
+                            Text {
+                                text: "Download. Convert. Manage.";
+                                font-size: 9px;
+                                color: Theme.text-dim;
+                            }
+                        }
+                    }
+                    Rectangle {
+                        width: 28px;
+                        height: 28px;
+                        border-radius: 8px;
+                        background: toggle-ta.has-hover ? Theme.surface-2 : transparent;
+                        border-width: 1px;
+                        border-color: toggle-ta.has-hover ? Theme.border : transparent;
+                        Text {
+                            text: sidebar.collapsed ? "»" : "«";
+                            font-size: 15px;
+                            font-weight: 700;
+                            color: Theme.text-dim;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        toggle-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { sidebar.collapsed = !sidebar.collapsed; }
+                        }
+                    }
                 }
-                Rectangle { height: 8px; background: transparent; }
-                NavButton { label: "Dashboard"; active: current-page == 0; clicked => { current-page = 0; } }
-                NavButton { label: "New Download"; active: current-page == 1; clicked => { current-page = 1; } }
-                NavButton { label: "Format Explorer"; active: current-page == 2; clicked => { current-page = 2; } }
-                NavButton { label: "Download Queue"; active: current-page == 3; clicked => { current-page = 3; } }
-                NavButton { label: "Playlists"; active: current-page == 4; clicked => { current-page = 4; } }
-                NavButton { label: "Audio Studio"; active: current-page == 5; clicked => { current-page = 5; } }
-                NavButton { label: "FFmpeg Converter"; active: current-page == 6; clicked => { current-page = 6; } }
-                NavButton { label: "Media Library"; active: current-page == 7; clicked => { current-page = 7; } }
-                NavButton { label: "History"; active: current-page == 8; clicked => { current-page = 8; } }
-                NavButton { label: "Settings"; active: current-page == 9; clicked => { current-page = 9; } }
-                NavButton { label: "Advanced"; active: current-page == 10; clicked => { current-page = 10; } }
-                NavButton { label: "Diagnostics"; active: current-page == 11; clicked => { current-page = 11; } }
+                Rectangle { height: 6px; background: transparent; }
+                NavButton { icon: "⌂"; label: "Dashboard"; active: current-page == 0; collapsed: sidebar.collapsed; clicked => { current-page = 0; } }
+                NavButton { icon: "⬇"; label: "New Download"; active: current-page == 1; collapsed: sidebar.collapsed; clicked => { current-page = 1; } }
+                NavButton { icon: "⊞"; label: "Format Explorer"; active: current-page == 2; collapsed: sidebar.collapsed; clicked => { current-page = 2; } }
+                NavButton { icon: "≡"; label: "Download Queue"; active: current-page == 3; collapsed: sidebar.collapsed; badge: stat-active; clicked => { current-page = 3; } }
+                NavButton { icon: "☰"; label: "Playlists"; active: current-page == 4; collapsed: sidebar.collapsed; clicked => { current-page = 4; } }
+                NavButton { icon: "♪"; label: "Audio Studio"; active: current-page == 5; collapsed: sidebar.collapsed; clicked => { current-page = 5; } }
+                NavButton { icon: "⇄"; label: "FFmpeg Converter"; active: current-page == 6; collapsed: sidebar.collapsed; clicked => { current-page = 6; } }
+                NavButton { icon: "▣"; label: "Media Library"; active: current-page == 7; collapsed: sidebar.collapsed; clicked => { current-page = 7; } }
+                NavButton { icon: "◷"; label: "History"; active: current-page == 8; collapsed: sidebar.collapsed; clicked => { current-page = 8; } }
+                Rectangle { height: 4px; background: transparent; }
+                Rectangle { height: 1px; background: Theme.border; }
+                Rectangle { height: 4px; background: transparent; }
+                NavButton { icon: "⚙"; label: "Settings"; active: current-page == 9; collapsed: sidebar.collapsed; clicked => { current-page = 9; } }
+                NavButton { icon: "⚡"; label: "Advanced"; active: current-page == 10; collapsed: sidebar.collapsed; clicked => { current-page = 10; } }
+                NavButton { icon: "ℹ"; label: "Diagnostics"; active: current-page == 11; collapsed: sidebar.collapsed; clicked => { current-page = 11; } }
                 Rectangle { vertical-stretch: 1; background: transparent; }
-                Text {
-                    text: "powered by yt-dlp + FFmpeg";
-                    font-size: 10px;
-                    color: Theme.text-dim;
+                // Clickable version & channel card at sidebar bottom (opens Diagnostics/Updates).
+                if !sidebar.collapsed : Rectangle {
+                    height: 50px;
+                    border-radius: 10px;
+                    background: ver-ta.has-hover ? Theme.surface-2 : Theme.bg.with-alpha(0.55);
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 8px;
+                        alignment: start;
+                        Text {
+                            text: "✦";
+                            font-size: 16px;
+                            color: Theme.accent;
+                            vertical-alignment: center;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 1px;
+                            horizontal-stretch: 1;
+                            Text {
+                                text: "v" + diag-version;
+                                font-size: 11px;
+                                font-weight: 700;
+                                color: Theme.text;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: diag-channel + " channel";
+                                font-size: 9.5px;
+                                color: Theme.success;
+                            }
+                        }
+                    }
+                    ver-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { current-page = 11; }
+                    }
+                }
+                if !sidebar.collapsed : Rectangle { height: 4px; background: transparent; }
+                // Theme toggle pill.
+                Rectangle {
+                    height: 30px;
+                    border-radius: 8px;
+                    background: theme-ta.has-hover ? Theme.surface-2 : transparent;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    Text {
+                        text: sidebar.collapsed ? (Theme.dark ? "☀" : "☾") : (Theme.dark ? "☀  Light mode" : "☾  Dark mode");
+                        font-size: 11px;
+                        font-weight: 600;
+                        color: Theme.text-dim;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    theme-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { apply-theme(!Theme.dark); }
+                    }
                 }
             }
         }
@@ -335,6 +459,12 @@ export component AppWindow inherits Window {
                         pl-total: pl-total;
                         has-playlist: has-playlist;
                         busy: pl-busy;
+                        thumbnail: pl-thumbnail;
+                        has-thumb: pl-has-thumb;
+                        mode-index <=> pl-mode-index;
+                        quality-index <=> pl-quality-index;
+                        video-ext-index <=> pl-video-ext-index;
+                        audio-ext-index <=> pl-audio-ext-index;
                         entries: pl-entries;
                         fetch-playlist(url) => { fetch-playlist(url); }
                         toggle-entry(i) => { toggle-playlist-entry(i); }
@@ -377,6 +507,7 @@ export component AppWindow inherits Window {
                         files: library-files;
                         library-dir: library-dir;
                         refresh => { refresh-library(); }
+                        choose-dir => { choose-download-dir(); }
                         open-file(i) => { open-library-file(i); }
                     }
                     if current-page == 8 : PageHistory {
@@ -442,6 +573,80 @@ export component AppWindow inherits Window {
                 }
             }
         }
+    }
+
+    // ---------------- full-width bottom status bar ----------------
+    Rectangle {
+        height: 30px;
+        background: Theme.surface;
+        Rectangle { x: 0; y: 0; width: parent.width; height: 1px; background: Theme.border; }
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            spacing: 16px;
+            HorizontalLayout {
+                spacing: 7px;
+                alignment: start;
+                Rectangle {
+                    width: 8px;
+                    height: 8px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 4px;
+                    background: stat-active == "0" || stat-active == "" ? Theme.success : Theme.accent;
+                }
+                Text {
+                    text: stat-active == "0" || stat-active == "" ? "Ready to download" : stat-active + " active download(s)";
+                    font-size: 11px;
+                    color: Theme.text-dim;
+                    vertical-alignment: center;
+                }
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: "https://github.com/PrivMITLab/MediaX";
+                font-size: 11px;
+                color: gh-ta.has-hover ? Theme.accent : Theme.text-dim;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                gh-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { open-link("https://github.com/PrivMITLab/MediaX"); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 14px;
+                alignment: end;
+                Text {
+                    text: "ℹ About";
+                    font-size: 11px;
+                    color: ab-ta.has-hover ? Theme.accent : Theme.text-dim;
+                    vertical-alignment: center;
+                    ab-ta := TouchArea { mouse-cursor: pointer; clicked => { current-page = 11; } }
+                }
+                Text {
+                    text: "⇄ Changelog";
+                    font-size: 11px;
+                    color: cl-ta.has-hover ? Theme.accent : Theme.text-dim;
+                    vertical-alignment: center;
+                    cl-ta := TouchArea { mouse-cursor: pointer; clicked => { open-link("https://github.com/PrivMITLab/MediaX/blob/main/CHANGELOG.md"); } }
+                }
+                Text {
+                    text: "⬇ Releases";
+                    font-size: 11px;
+                    color: rl-ta.has-hover ? Theme.accent : Theme.text-dim;
+                    vertical-alignment: center;
+                    rl-ta := TouchArea { mouse-cursor: pointer; clicked => { open-link("https://github.com/PrivMITLab/MediaX/releases"); } }
+                }
+                Text {
+                    text: "♥ Support";
+                    font-size: 11px;
+                    color: sp-ta.has-hover ? Theme.danger : Theme.text-dim;
+                    vertical-alignment: center;
+                    sp-ta := TouchArea { mouse-cursor: pointer; clicked => { open-link("https://github.com/PrivMITLab/MediaX/issues"); } }
+                }
+            }
+        }
+    }
     }
 
     // ---------------- setup progress banner ----------------

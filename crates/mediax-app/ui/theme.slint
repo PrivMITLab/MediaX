@@ -6,19 +6,20 @@
 export global Theme {
     in-out property <bool> dark: true;
 
-    out property <color> bg: dark ? #17171f : #f5f6fa;
-    out property <color> surface: dark ? #22222e : #ffffff;
-    out property <color> surface-2: dark ? #2a2a38 : #eef0f6;
-    out property <color> border: dark ? #34344a : #d9dce6;
-    out property <color> text: dark ? #e8e8f0 : #1c1c26;
-    out property <color> text-dim: dark ? #9a9ab0 : #5c5c72;
-    out property <color> accent: #6c7bff;
-    out property <color> accent-dim: #6c7bff33;
-    out property <color> success: #37c978;
-    out property <color> warning: #f0b13a;
-    out property <color> danger: #ef5b6e;
-    out property <length> radius: 12px;
-    out property <length> radius-sm: 8px;
+    out property <color> bg: dark ? #0d0f1b : #f4f6fb;
+    out property <color> surface: dark ? #151829 : #ffffff;
+    out property <color> surface-2: dark ? #1f233b : #eef1f8;
+    out property <color> border: dark ? #2a2f4f : #d9deeb;
+    out property <color> text: dark ? #f1f3fa : #181a26;
+    out property <color> text-dim: dark ? #949ab8 : #59607a;
+    out property <color> accent: #7367ff;
+    out property <color> accent-2: #4c82ff;
+    out property <color> accent-dim: #7367ff2e;
+    out property <color> success: #28d182;
+    out property <color> warning: #f5a623;
+    out property <color> danger: #ff5d73;
+    out property <length> radius: 14px;
+    out property <length> radius-sm: 9px;
 }
 
 // ---------------------------------------------------------------------------
@@ -93,46 +94,55 @@ export struct SubtitleRowData {
 // Small reusable components.
 // ---------------------------------------------------------------------------
 
-// A section header with an optional right-side slot area.
+// A section header with signature vertical violet-blue accent bar (used on all 12 pages).
 export component PageHeader inherits Rectangle {
     in property <string> title;
     in property <string> subtitle;
-    height: 64px;
+    height: 58px;
     background: transparent;
 
     HorizontalLayout {
         spacing: 12px;
         alignment: start;
+        Rectangle {
+            width: 4px;
+            height: 44px;
+            y: 2px;
+            border-radius: 2px;
+            background: @linear-gradient(180deg, Theme.accent, Theme.accent-2);
+        }
         VerticalLayout {
+            alignment: center;
             spacing: 2px;
             Text {
                 text: root.title;
-                font-size: 22px;
-                font-weight: 700;
+                font-size: 23px;
+                font-weight: 800;
                 color: Theme.text;
             }
             Text {
                 text: root.subtitle;
                 font-size: 12px;
                 color: Theme.text-dim;
+                overflow: elide;
             }
         }
     }
 }
 
-// Rounded card container.
+// Rounded card container with subtle top-lit midnight surface gradient.
 export component Card inherits Rectangle {
-    background: Theme.surface;
+    background: Theme.dark ? @linear-gradient(180deg, #1b1f35, #131626) : Theme.surface;
     border-radius: Theme.radius;
     border-width: 1px;
     border-color: Theme.border;
 }
 
-// Thin horizontal progress bar.
+// Thin horizontal progress bar with violet-blue gradient fill.
 export component ProgressBar inherits Rectangle {
     in property <float> value; // 0..100
-    height: 6px;
-    border-radius: 3px;
+    height: 7px;
+    border-radius: 4px;
     background: Theme.surface-2;
 
     Rectangle {
@@ -140,8 +150,10 @@ export component ProgressBar inherits Rectangle {
         y: 0;
         height: parent.height;
         width: parent.width * clamp(parent.value, 0.0, 100.0) / 100.0;
-        border-radius: 3px;
-        background: parent.value >= 100.0 ? Theme.success : Theme.accent;
+        border-radius: 4px;
+        background: parent.value >= 100.0
+            ? @linear-gradient(90deg, #1fb872, Theme.success)
+            : @linear-gradient(90deg, Theme.accent, Theme.accent-2);
         animate width { duration: 240ms; easing: ease-out; }
     }
 }
@@ -173,45 +185,76 @@ export component LinkChip inherits Rectangle {
     }
 }
 
-// Sidebar navigation entry.
+// Sidebar navigation entry with gradient active pill, icon & optional badge.
 export component NavButton inherits Rectangle {
+    in property <string> icon;
     in property <string> label;
     in property <bool> active;
+    in property <bool> collapsed: false;
+    in property <string> badge: "";
     callback clicked;
 
-    height: 38px;
+    height: 40px;
     border-radius: Theme.radius-sm;
-    background: active ? Theme.accent-dim
+    background: active ? @linear-gradient(90deg, Theme.accent, Theme.accent-2)
         : (touch.has-hover ? Theme.surface-2 : transparent);
-    border-width: 1px;
-    border-color: active ? Theme.accent : transparent;
+    border-width: active ? 0px : 1px;
+    border-color: touch.has-hover ? Theme.border : transparent;
     animate background { duration: 150ms; easing: ease-out; }
 
-    // Animated selection indicator bar on the left edge.
+    // Left glow indicator bar.
     Rectangle {
         x: 0;
-        y: 6px;
-        width: active || touch.has-hover ? 3px : 0px;
-        height: parent.height - 12px;
+        y: 8px;
+        width: active ? 3px : (touch.has-hover ? 2px : 0px);
+        height: parent.height - 16px;
         border-radius: 2px;
-        background: Theme.accent;
-        opacity: active ? 1.0 : 0.55;
+        background: active ? #ffffff : Theme.accent;
+        opacity: active ? 0.95 : 0.6;
         animate width { duration: 180ms; easing: ease-out; }
         animate opacity { duration: 180ms; }
     }
 
     HorizontalLayout {
-        padding-left: 16px;
-        padding-right: 8px;
-        alignment: start;
+        padding-left: root.collapsed ? 0px : 12px;
+        padding-right: root.collapsed ? 0px : 10px;
+        spacing: root.collapsed ? 0px : 10px;
+        alignment: root.collapsed ? center : start;
         Text {
+            text: root.icon;
+            width: 22px;
+            font-size: 15px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            color: active ? #ffffff
+                : (touch.has-hover ? Theme.text : Theme.text-dim);
+            animate color { duration: 150ms; }
+        }
+        if !root.collapsed : Text {
             text: root.label;
-            font-size: 14px;
-            font-weight: active ? 700 : 400;
-            color: active ? Theme.accent
+            horizontal-stretch: 1;
+            font-size: 13.5px;
+            font-weight: active ? 700 : 500;
+            color: active ? #ffffff
                 : (touch.has-hover ? Theme.text : Theme.text-dim);
             vertical-alignment: center;
+            overflow: elide;
             animate color { duration: 150ms; }
+        }
+        if !root.collapsed && root.badge != "" && root.badge != "0" : Rectangle {
+            min-width: 20px;
+            height: 20px;
+            border-radius: 10px;
+            background: active ? #ffffff38 : Theme.accent;
+            y: (parent.height - self.height) / 2;
+            Text {
+                text: root.badge;
+                font-size: 10px;
+                font-weight: 700;
+                color: #ffffff;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
         }
     }
 
@@ -221,26 +264,59 @@ export component NavButton inherits Rectangle {
     }
 }
 
-// Simple stat tile for the dashboard.
+// Premium stat tile with circular icon badge & bottom glow accent strip.
 export component StatCard inherits Card {
+    in property <string> icon: "●";
     in property <string> label;
     in property <string> value;
     in property <color> tint;
 
-    height: 92px;
-    VerticalLayout {
-        padding: 14px;
-        spacing: 6px;
-        Text {
-            text: root.value;
-            font-size: 26px;
-            font-weight: 800;
-            color: root.tint;
+    height: 100px;
+    clip: true;
+
+    // Subtle colored glow bar along the bottom edge.
+    Rectangle {
+        x: 0;
+        y: parent.height - 3px;
+        width: parent.width;
+        height: 3px;
+        background: @linear-gradient(90deg, root.tint.with-alpha(0.0), root.tint, root.tint.with-alpha(0.0));
+    }
+
+    HorizontalLayout {
+        padding: 16px;
+        spacing: 14px;
+        alignment: start;
+        Rectangle {
+            width: 48px;
+            height: 48px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 24px;
+            background: root.tint.with-alpha(0.18);
+            border-width: 1px;
+            border-color: root.tint.with-alpha(0.42);
+            Text {
+                text: root.icon;
+                font-size: 20px;
+                color: root.tint;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
         }
-        Text {
-            text: root.label;
-            font-size: 12px;
-            color: Theme.text-dim;
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.value;
+                font-size: 24px;
+                font-weight: 800;
+                color: Theme.text;
+            }
+            Text {
+                text: root.label;
+                font-size: 11.5px;
+                color: Theme.text-dim;
+            }
         }
     }
 }

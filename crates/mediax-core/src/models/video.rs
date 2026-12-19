@@ -205,6 +205,8 @@ pub struct PlaylistEntry {
     pub duration: Option<f64>,
     #[serde(default)]
     pub webpage_url: Option<String>,
+    #[serde(default)]
+    pub thumbnail: Option<String>,
 }
 
 fn parse_subtitle_map(
