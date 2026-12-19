@@ -125,9 +125,18 @@ pub fn parse_checksum_file(content: &str) -> std::collections::HashMap<String, S
 }
 
 /// Build the staging path for an in-place update of `binary`.
+///
+/// Each managed binary gets its own hidden staging file next to the target
+/// (`.ffmpeg.exe.staged`, `.yt-dlp.exe.staged`, ...). Using a per-file path
+/// keeps the `.staging/` download/extract directory free for archive
+/// downloads and lets ffmpeg + ffprobe be staged side by side.
 pub fn staging_path(binary: &Path) -> PathBuf {
     let dir = binary.parent().unwrap_or_else(|| Path::new("."));
-    dir.join(".staging")
+    let name = binary
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "binary".to_string());
+    dir.join(format!(".{}.staged", name))
 }
 
 /// Atomically replace `binary` with the verified staged download.
@@ -356,6 +365,7 @@ pub async fn install_ffmpeg(
     promote_staged(&st1, &dst_ffmpeg)?;
     promote_staged(&st2, &dst_ffprobe)?;
     let _ = std::fs::remove_dir_all(&extract_dir);
+    let _ = std::fs::remove_dir_all(&staging);
 
     // Functional check: the binaries must actually run.
     let out = tokio::process::Command::new(&dst_ffprobe)
@@ -419,6 +429,21 @@ mod tests {
         let map = parse_checksum_file(content);
         assert_eq!(map.get("yt-dlp").unwrap(), "abc123");
         assert_eq!(map.get("yt-dlp.exe").unwrap(), "def456");
+    }
+
+    #[test]
+    fn staging_paths_are_distinct_files() {
+        let dir = TempDir::new().unwrap();
+        let ffmpeg = staging_path(&dir.path().join("ffmpeg.exe"));
+        let ffprobe = staging_path(&dir.path().join("ffprobe.exe"));
+        assert_ne!(ffmpeg, ffprobe);
+        assert_eq!(ffmpeg.parent().unwrap(), dir.path());
+        assert_eq!(
+            ffmpeg.file_name().unwrap().to_string_lossy(),
+            ".ffmpeg.exe.staged"
+        );
+        // Never the shared `.staging` directory used for archive downloads.
+        assert_ne!(ffmpeg.file_name().unwrap(), ".staging");
     }
 
     #[test]

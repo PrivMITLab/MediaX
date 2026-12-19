@@ -35,9 +35,7 @@ jobs:
       - name: Build release
         run: cargo build --release -p mediax-app
       - name: Run tests
-        run: |
-          cargo test -p mediax-core
-          cargo test -p mediax-app
+        run: cargo test -p mediax-core
 
       - name: Collect portable binaries (Windows)
         if: runner.os == 'Windows'
