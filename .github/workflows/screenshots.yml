@@ -35,7 +35,7 @@ jobs:
         run: ./scripts/capture-screenshots.ps1 -Exe "target/release/MediaX.exe" -OutDir "docs/screenshots"
 
       - name: Upload screenshots artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: mediax-screenshots
@@ -44,7 +44,7 @@ jobs:
 
       - name: Upload app logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mediax-screenshot-logs
           path: C:\Users\runneradmin\AppData\Roaming\MediaX\logs\*

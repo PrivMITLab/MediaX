@@ -62,7 +62,7 @@ jobs:
           Copy-Item packaging/windows/Output/MediaX-Setup.exe dist/
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mediax-${{ matrix.os }}
           path: dist/*
