@@ -112,6 +112,7 @@ export component PageNewDownload inherits Rectangle {
     in property <string> meta-extractor;
     in property <string> meta-description;
     in property <image> thumbnail;
+    in property <bool> has-thumb;
     in property <bool> has-metadata;
     in property <bool> busy;
     in property <[string]> resolutions;
@@ -124,6 +125,7 @@ export component PageNewDownload inherits Rectangle {
 
     callback fetch-metadata(string);
     callback start-download(int);
+    callback watch-video();
     callback toggle-embed-subs(bool);
     callback toggle-embed-thumb(bool);
     callback toggle-embed-meta(bool);
@@ -163,19 +165,31 @@ export component PageNewDownload inherits Rectangle {
         }
 
         if root.has-metadata && !root.busy : Card {
-            height: 150px;
+            height: 170px;
             HorizontalLayout {
                 spacing: 14px;
                 padding: 14px;
                 Rectangle {
-                    width: 210px;
+                    width: 230px;
                     border-radius: Theme.radius-sm;
                     clip: true;
                     background: Theme.surface-2;
-                    Image {
+                    if root.has-thumb : Image {
                         source: root.thumbnail;
                         width: parent.width;
                         height: parent.height;
+                        image-fit: cover;
+                    }
+                    if !root.has-thumb : VerticalLayout {
+                        alignment: center;
+                        padding: 12px;
+                        Text {
+                            text: "No preview available";
+                            font-size: 11px;
+                            color: Theme.text-dim;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
                     }
                 }
                 VerticalLayout {
@@ -188,6 +202,12 @@ export component PageNewDownload inherits Rectangle {
                         Text { text: "source: " + root.meta-extractor; font-size: 12px; color: Theme.text-dim; }
                     }
                     Text { text: root.meta-description; font-size: 11px; color: Theme.text-dim; wrap: word-wrap; overflow: elide; }
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 10px;
+                        // Watch the video (and live streams) inside MediaX.
+                        Button { text: "Watch / Preview"; clicked => { root.watch-video(); } }
+                    }
                 }
             }
         }

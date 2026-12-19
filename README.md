@@ -1,105 +1,170 @@
+<div align="center">
+
+<img src="docs/banner.png" alt="MediaX banner" width="100%"/>
+
 # MediaX
 
-![MediaX banner](docs/banner.png)
+**Download. Convert. Manage.**
 
-![CI](https://github.com/PrivMITLab/MediaX/actions/workflows/ci.yml/badge.svg)
-![Desktop builds](https://github.com/PrivMITLab/MediaX/actions/workflows/build.yml/badge.svg)
-![Android APK](https://github.com/PrivMITLab/MediaX/actions/workflows/android.yml/badge.svg)
-![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-7C3AED.svg)
+A professional, local-first media downloader & converter for
+**Windows 10/11 · Linux · macOS · Android 11+**
+built in **Rust** with a **Slint** UI, powered by **yt-dlp** and **FFmpeg**.
 
-**"Download. Convert. Manage."**
+[![CI](https://github.com/PrivMITLab/MediaX/actions/workflows/ci.yml/badge.svg)](https://github.com/PrivMITLab/MediaX/actions/workflows/ci.yml)
+[![Desktop builds](https://github.com/PrivMITLab/MediaX/actions/workflows/build.yml/badge.svg)](https://github.com/PrivMITLab/MediaX/actions/workflows/build.yml)
+[![Android APK](https://github.com/PrivMITLab/MediaX/actions/workflows/android.yml/badge.svg)](https://github.com/PrivMITLab/MediaX/actions/workflows/android.yml)
+[![Release](https://img.shields.io/badge/release-v0.1.1-7C3AED.svg)](../../releases/latest)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-06B6D4.svg)
+![Tests](https://img.shields.io/badge/tests-80%20passing-22C55E.svg)
 
-A professional, local-first media downloader for **Windows, Linux, macOS and Android**, built in **Rust** with a **Slint** UI and powered by **yt-dlp** and **FFmpeg**.
+[Download](#-install) · [Features](#-feature-overview) · [Build from source](#-building) · [FAQ](#-faq) · [Roadmap](#-roadmap)
 
-- GitHub: https://github.com/PrivMITLab/MediaX
-- Developer: PrivMITLab (GitHub: `PrivMITLab`)
-- License: MIT for the application code; third-party engines keep their own licenses (see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md))
-- Status: **v0.1.0 MVP** — the Rust core, desktop UI, CI/CD and release automation are implemented and tested; the Android integration is a Phase-8 scaffold with an honest capability list (see [ANDROID.md](ANDROID.md))
+</div>
 
-```
+---
+
+## Why MediaX
+
+Command-line yt-dlp is powerful — and intimidating. MediaX exposes the maximum
+applicable power of yt-dlp and FFmpeg through a fast, modern, dark-mode GUI:
+
+- **Zero terminal** — no console window, no shell scripts, no copying flags.
+- **Zero manual setup** — on first launch the app downloads yt-dlp and FFmpeg
+  from their *official* releases, verifies SHA-256 checksums, and activates
+  them. Nothing else to install (no Python needed on Windows).
+- **Zero telemetry** — local-first, no account, no cloud, no tracking.
+- **Play before you download** — watch any fetched video (and live streams)
+  in the embedded player window, then download exactly what you want.
+
+```text
 yt-dlp (structured JSON progress)  ─┐
                                     ├─►  mediax-core (Rust)  ─►  Slint UI
 FFmpeg / FFprobe (processing)      ─┘         │
                                           SQLite (history, settings, archive)
 ```
 
-## Feature overview
+## 📥 Install
 
-| Area | What works today |
-| --- | --- |
-| Download engine | yt-dlp with argument-array invocation, structured `%(progress)j` JSON progress (no terminal scraping), retries, rate limit, fragment concurrency, download archive, output templates |
-| Format selection | Automatic best video+audio, resolution-capped selectors, manual format-id merge (video+audio via FFmpeg), only source-available resolutions are offered (144p–4320p ladder) |
-| Audio Studio | Best-audio extraction, MP3/M4A/AAC/WAV/FLAC conversion, bitrate control, metadata + thumbnail embedding, lossy/lossless explanation |
-| Playlists | Flat fetch, duplicate removal, per-entry selection, ranges, `--playlist-items` generation, full-playlist download |
-| Subtitles | Track listing (manual + auto), language selection, SRT/VTT conversion, subtitle-only download, embedding |
-| Queue | Priorities, concurrency slots, live %/speed/ETA/size, pause/resume (`.part` resume), cancel, auto-retry, manual retry, scheduled start (HH:MM) |
-| FFmpeg Studio | FFprobe pre-inspection, remux MP4/MKV, transcode (H.264/H.265/VP9), audio codecs, scale, fps, CRF presets, live progress, cancellation, never overwrites silently |
-| History & Library | SQLite history with search/filter/sort, re-download, open location, copy URL, duplicate detection, media library scan, thumbnail caching, temp cleanup |
-| Dependency manager | Engine detection, version display, official-source updates with SHA-256 verification, staging + rollback (never silently replaces a working binary) |
-| UI | Dark/light themes, sidebar navigation, 12 screens, toasts, empty/loading/error states, keyboard shortcuts (Ctrl+1..9/0, Ctrl+B), clipboard URL detection |
+### Windows 10/11 (recommended)
 
-See [FEATURES.md](FEATURES.md) for the full list and [ARCHITECTURE.md](ARCHITECTURE.md) for how it fits together.
-
-## Showcase
-
-The desktop UI ships twelve screens behind a sidebar navigation, in a dark or light theme:
-
-| # | Screen | Highlights |
-| --- | --- | --- |
-| 1 | Dashboard | live engine status, queue/failed/history counters, quick-start |
-| 2 | New Download | URL paste, metadata preview, resolution & audio format pickers, subtitle selection |
-| 3 | Format Explorer | full format table with codec, fps, bitrate, size, `format_id` for manual merges |
-| 4 | Download Queue | priorities, concurrency slots, live %/speed/ETA, pause/resume/cancel/retry |
-| 5 | Playlist Manager | per-entry selection, ranges, duplicate detection, full-playlist mode |
-| 6 | Audio Studio | MP3/M4A/AAC/WAV/FLAC, bitrate, metadata + cover embedding |
-| 7 | FFmpeg Studio | ffprobe inspection, remux/transcode/scale, CRF presets, cancellable jobs |
-| 8 | Media Library | scan output folder, thumbnail grid, open/copy actions |
-| 9 | Download History | SQLite-backed search/filter/sort, one-click re-download |
-| 10 | Settings | output templates, rate limits, retries, archive, theme |
-| 11 | Advanced Settings | extractor args, fragment concurrency, custom yt-dlp arguments |
-| 12 | Diagnostics | engine versions, dependency updates with SHA-256 verification, log viewer |
-
-## Responsible use
-
-MediaX is a front-end for yt-dlp. Download only content you own or are authorized to download. The application does **not** bypass DRM, paywalls or access controls, and it sends no telemetry and requires no account.
-
-## Install
-
-### Windows
-
-1. Grab `MediaX-Setup.exe` from the latest [release](../../releases) (or the portable exe).
-2. On first launch, open **Diagnostics** and let the dependency manager fetch yt-dlp and FFmpeg from their official sources (checksum-verified). No Python installation is required.
+1. Grab **`MediaX-Setup.exe`** (or the portable `MediaX-Portable.exe`) from the
+   [latest release](../../releases/latest).
+2. Launch it. On first start MediaX runs a **one-time setup**: yt-dlp and FFmpeg
+   are downloaded from their official channels with SHA-256 verification —
+   progress is shown in the app. After that, paste a URL and go.
 
 ### Linux / macOS
 
-Build from source ([BUILD.md](BUILD.md)) and run the dependency manager the same way. Linux needs the standard Slint dev libraries (listed in BUILD.md).
+Build from source ([BUILD.md](BUILD.md)), then let the same in-app dependency
+manager fetch the engines. Linux needs the standard Slint dev libraries
+(listed in BUILD.md).
 
-### Android
+### Android 11+
 
-Phase-8 scaffold: the Gradle project embeds CPython + yt-dlp via Chaquopy and posts foreground download notifications. Capabilities and limitations are documented honestly in [ANDROID.md](ANDROID.md).
+Buildable scaffold: the Gradle project embeds CPython + yt-dlp via Chaquopy
+with a foreground download service and adaptive launcher icon. Honest
+capability list in [ANDROID.md](ANDROID.md).
 
-## Building
+## ✨ Feature overview
+
+| Area | What works today |
+| --- | --- |
+| **Download engine** | yt-dlp with argument-array invocation, structured `%(progress)j` JSON progress (no terminal scraping), retries, rate limit, fragment concurrency, download archive, output templates |
+| **Auto-setup & updates** | first-run engine installer + one-click engine updates, SHA-256 verified, staged swap with `.bak` rollback |
+| **In-app player** | embedded WebView2 player window (Windows) for fetched videos and **live streams**; system-browser fallback elsewhere |
+| **Format selection** | automatic best video+audio, resolution-capped selectors, manual format-id merge via FFmpeg, only source-available resolutions offered (144p–4320p ladder) |
+| **Thumbnails & preview** | real video thumbnails (jpg/png/webp) on the New Download card, embedded player for preview before download |
+| **Audio Studio** | best-audio extraction, MP3/M4A/AAC/WAV/FLAC, bitrate control, metadata + cover embedding |
+| **Playlists** | flat fetch, duplicate removal, per-entry selection, ranges, `--playlist-items` generation, full-playlist download |
+| **Subtitles** | track listing (manual + auto), language selection, SRT/VTT, subtitle-only download, embedding |
+| **Queue** | priorities, concurrency slots, live %/speed/ETA/size, pause/resume (`.part`), cancel, auto-retry, scheduled start (HH:MM) |
+| **FFmpeg Studio** | ffprobe inspection, remux MP4/MKV, transcode H.264/H.265/VP9, scale, fps, CRF presets, live progress, cancellation, never overwrites silently |
+| **History & Library** | SQLite history with search/filter/sort, re-download, duplicate detection, media library scan, temp cleanup |
+| **UI/UX** | dark/light themes, animated sidebar with hover indicators, smooth progress bars, toasts, empty/loading/error states, keyboard shortcuts (Ctrl+1..9/0, Ctrl+B), clipboard URL detection |
+
+See [FEATURES.md](FEATURES.md) for the complete matrix and
+[ARCHITECTURE.md](ARCHITECTURE.md) for the module map.
+
+## 🖥️ The twelve screens
+
+| # | Screen | Highlights |
+| --- | --- | --- |
+| 1 | Dashboard | live engine status, setup banner, queue/failed/history counters, quick-start |
+| 2 | New Download | URL paste, thumbnail + metadata card, Watch/Preview button, quality picker |
+| 3 | Format Explorer | full format table — codec, fps, bitrate, size, `format_id` |
+| 4 | Download Queue | priorities, slots, live %/speed/ETA, pause/resume/cancel/retry |
+| 5 | Playlist Manager | per-entry selection, ranges, duplicate detection |
+| 6 | Audio Studio | MP3/M4A/AAC/WAV/FLAC, bitrate, metadata + cover |
+| 7 | FFmpeg Studio | probe/convert/scale, CRF presets, cancellable jobs |
+| 8 | Media Library | output folder scan, thumbnails, open/copy |
+| 9 | Download History | SQLite search/filter/sort, one-click re-download |
+| 10 | Settings | output templates, rate limits, retries, archive, theme |
+| 11 | Advanced Settings | extractor args, fragment concurrency, custom yt-dlp arguments |
+| 12 | Diagnostics | engine versions, in-app updates, log viewer |
+
+## 🛠️ Building
 
 ```bash
 cargo build --release -p mediax-app     # desktop binary
-cargo test -p mediax-core               # 78 unit tests
+cargo test -p mediax-core               # 80 unit tests
 ```
 
-Full instructions: [BUILD.md](BUILD.md). Platform packaging: [WINDOWS.md](WINDOWS.md).
+Full instructions: [BUILD.md](BUILD.md). Windows packaging:
+[WINDOWS.md](WINDOWS.md).
 
-## Documentation
+## ❓ FAQ
 
-- [BUILD.md](BUILD.md) — prerequisites and build steps
-- [ARCHITECTURE.md](ARCHITECTURE.md) — module map and data flow
-- [FEATURES.md](FEATURES.md) — complete feature matrix
-- [WINDOWS.md](WINDOWS.md) — installer, portable build, shortcuts
-- [ANDROID.md](ANDROID.md) — Chaquopy strategy, what works, what doesn't yet
-- [TROUBLESHOOTING.md](TROUBLESHOOTING.md)
-- [SECURITY.md](SECURITY.md) — subprocess safety, checksums, privacy
-- [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
-- [CONTRIBUTING.md](CONTRIBUTING.md)
+**A terminal opens together with the app?**
+Fixed in v0.1.1 — release builds are GUI-subsystem applications.
 
-## Development status
+**The download button does nothing?**
+That was the missing-FFmpeg case: best-quality downloads merge a video and an
+audio stream, which needs FFmpeg. v0.1.1 installs it automatically on first
+launch; you can also trigger it from **Diagnostics → Update engines**.
 
-Phases 1–7 and 9–10 of the roadmap are complete in this MVP (architecture, core engines, metadata/formats, queue, FFmpeg, UI, Windows packaging, tests/security, CI/CD). Phase 8 (Android) ships as a buildable scaffold with its adapter code in place. Track the remaining Android work in [ANDROID.md](ANDROID.md).
+**The thumbnail tile is empty?**
+Fixed in v0.1.1 — YouTube covers are usually `.webp` and MediaX now decodes
+every common image format.
+
+**Can I watch a video inside MediaX?**
+Yes — fetch a URL, press **Watch / Preview**. YouTube videos and live streams
+open in an embedded player window (Windows). Linux/macOS open the system
+browser.
+
+**Do I need Python?**
+Not on Windows — the managed `yt-dlp.exe` is a standalone binary. Android uses
+an embedded CPython via Chaquopy.
+
+**Does it bypass DRM or paywalls?**
+No, and it never will. MediaX respects copyright and website rules; use it
+only for content you own or are authorized to download.
+
+## 🗺️ Roadmap
+
+- [x] Core engines, queue, FFmpeg studio, 12-screen UI (v0.1.0)
+- [x] One-time auto-setup, webp thumbnails, in-app player, UI animations (v0.1.1)
+- [ ] Android: Slint UI mount + SAF integration (track in [ANDROID.md](ANDROID.md))
+- [ ] Cross-platform embedded player (Linux/macOS webview)
+- [ ] Download scheduling dashboard and bandwidth throttle UI polish
+
+## 📚 Documentation
+
+[BUILD.md](BUILD.md) · [ARCHITECTURE.md](ARCHITECTURE.md) ·
+[FEATURES.md](FEATURES.md) · [WINDOWS.md](WINDOWS.md) ·
+[ANDROID.md](ANDROID.md) · [TROUBLESHOOTING.md](TROUBLESHOOTING.md) ·
+[SECURITY.md](SECURITY.md) · [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) ·
+[CONTRIBUTING.md](CONTRIBUTING.md)
+
+## ⚖️ Responsible use
+
+MediaX is a front-end for yt-dlp. Download only content you own or are
+authorized to download. The application does **not** bypass DRM, paywalls or
+access controls, sends no telemetry and requires no account.
+
+## 👤 Developer
+
+**PrivMITLab** — GitHub: [PrivMITLab](https://github.com/PrivMITLab)
+Repository: <https://github.com/PrivMITLab/MediaX>
+License: MIT for the application code; yt-dlp, FFmpeg and Slint keep their own
+licenses (see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)).

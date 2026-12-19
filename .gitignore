@@ -16,3 +16,4 @@ android/local.properties
 android/.idea/
 *.apk.idsig
 packaging/windows/Output/
+core

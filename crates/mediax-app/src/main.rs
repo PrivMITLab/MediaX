@@ -5,6 +5,13 @@
 //! blocked: all engine work runs in Tokio tasks and hops back to the UI
 //! thread with `slint::invoke_from_event_loop`.
 
+// Hide the console window for release builds on Windows: the app is a GUI
+// application and launching it must not spawn a terminal alongside the UI.
+#![cfg_attr(
+    all(not(debug_assertions), target_os = "windows"),
+    windows_subsystem = "windows"
+)]
+
 use mediax_core::core::downloader::{run_download, DownloadOutcome};
 use mediax_core::core::format_selector as fs;
 use mediax_core::core::metadata::{looks_like_playlist, validate_url};
@@ -29,6 +36,8 @@ use std::sync::{Arc, Mutex};
 use tokio::io::BufReader;
 
 slint::include_modules!();
+
+mod player;
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -480,7 +489,7 @@ fn main() {
     sync_history_model(&ui, &ctx);
     sync_library_model(&ui, &ctx);
     refresh_stats(&ui, &ctx);
-    trigger_dep_check(&ctx);
+    trigger_dep_check(&ctx, true);
 
     // Background pollers.
     clipboard_poller(ctx.clone());
@@ -560,7 +569,7 @@ fn clipboard_poller(ctx: Arc<Ctx>) {
     });
 }
 
-fn trigger_dep_check(ctx: &Arc<Ctx>) {
+fn trigger_dep_check(ctx: &Arc<Ctx>, auto_setup: bool) {
     ui_set(ctx.ui.clone(), |ui| ui.set_deps_busy(true));
     let ctx = ctx.clone();
     let rt = ctx.rt.clone();
@@ -586,6 +595,11 @@ fn trigger_dep_check(ctx: &Arc<Ctx>) {
         *ctx.ytdlp.lock().unwrap() = ytdlp;
         *ctx.ffmpeg.lock().unwrap() = ffmpeg;
         let ready = report.dependencies.iter().all(|d| d.available);
+        if !ready && auto_setup {
+            // Missing engines on startup: install them in-app instead of
+            // bouncing the user to Diagnostics.
+            maybe_auto_setup(&ctx);
+        }
         let rows: Vec<DepRowData> = report
             .dependencies
             .iter()
@@ -600,8 +614,10 @@ fn trigger_dep_check(ctx: &Arc<Ctx>) {
         ui_set(ctx.ui.clone(), move |ui| {
             ui.set_dep_rows(ModelRc::new(VecModel::from(rows)));
             ui.set_engines_ready(ready);
-            ui.set_deps_busy(false);
-            if !ready {
+            if !auto_setup {
+                ui.set_deps_busy(false);
+            }
+            if !ready && !auto_setup {
                 toast(
                     ui,
                     "Some engines are missing — open Diagnostics to install or repair.",
@@ -797,18 +813,19 @@ rt.spawn(async move {
                         let thumb_base = ctx.thumb_dir.join(hash_name(&url));
                         let thumb = engine.thumbnail(&url, &thumb_base).await.ok().flatten();
                         *ctx.metadata.lock().unwrap() = Some(info);
-                        let img = thumb.filter(|p| {
-                            matches!(
-                                p.extension().map(|e| e.to_string_lossy().to_lowercase()).as_deref(),
-                                Some("jpg") | Some("jpeg") | Some("png")
-                            )
-                        });
+                        // Decode any format (jpg/png/webp) through the image
+                        // crate; the Slint image is built on the UI thread
+                        // because Image handles are not Send. yt-dlp often
+                        // saves YouTube covers as .webp which the native
+                        // image loader cannot display.
+                        let thumb_px = thumb.as_deref().and_then(load_thumbnail_rgba);
+                        let has_thumb = thumb_px.is_some();
                         ui_set(ctx.ui.clone(), move |ui| {
-                            if let Some(p) = &img {
-                                if let Ok(image) = slint::Image::load_from_path(p) {
-                                    ui.set_thumbnail(image);
-                                }
+                            if let Some((px, w, h)) = thumb_px {
+                                let buf = slint::SharedPixelBuffer::clone_from_slice(&px, w, h);
+                                ui.set_thumbnail(slint::Image::from_rgba8(buf));
                             }
+                            ui.set_has_thumb(has_thumb);
                             let ctx = ui_ctx(ui);
                             sync_formats(ui, &ctx);
                             ui.set_busy(false);
@@ -1658,7 +1675,7 @@ rt.spawn(async move {
         ui.on_check_dependencies(move || {
             let ui = w.upgrade().expect("ui handle dropped");
             let ctx = ui_ctx(&ui);
-            trigger_dep_check(&ctx);
+            trigger_dep_check(&ctx, false);
         });
         let ctx2 = ctx.clone();
         let w = weak_ui.clone();
@@ -1673,7 +1690,7 @@ rt.spawn(async move {
                         ui.set_deps_busy(false);
                         toast(ui, &format!("yt-dlp updated to {}", v));
                         let ctx = ui_ctx(ui);
-                        trigger_dep_check(&ctx);
+                        trigger_dep_check(&ctx, false);
                     }),
                     Err(e) => ui_set(ctx.ui.clone(), move |ui| {
                         ui.set_deps_busy(false);
@@ -1685,6 +1702,31 @@ rt.spawn(async move {
         let ctx2 = ctx.clone();
         ui.on_open_logs(move || {
             let _ = open::that(ctx2.data_dir.join("logs"));
+        });
+    }
+
+    // ---- in-app player -----------------------------------------------------------------------
+    {
+        let ctx2 = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_watch_video(move || {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let Some(info) = ctx2.metadata.lock().unwrap().clone() else {
+                toast(&ui, "Fetch metadata first, then press Watch.");
+                return;
+            };
+            let url = player::playable_url(
+                &info.id,
+                info.webpage_url.as_deref().unwrap_or(""),
+                info.extractor_key.as_deref().unwrap_or(""),
+            );
+            if url.is_empty() {
+                toast(&ui, "No playable URL for this item.");
+                return;
+            }
+            if let Err(e) = player::open_player(&url, &format!("MediaX - {}", info.title)) {
+                toast(&ui, &e.to_string());
+            }
         });
     }
 
@@ -1739,6 +1781,108 @@ fn hash_name(url: &str) -> String {
     let mut h = Sha256::new();
     h.update(url.as_bytes());
     format!("{:x}", h.finalize())[..16].to_string()
+}
+
+/// Decode a thumbnail file (jpg/png/webp) into raw RGBA pixels, downscaled
+/// so a large cover never bloats the UI. Pixels are Send-safe; the Slint
+/// image is built on the UI thread. Returns None when the file cannot be
+/// read or decoded, which the UI shows as a "No preview available" tile.
+fn load_thumbnail_rgba(path: &Path) -> Option<(Vec<u8>, u32, u32)> {
+    let img = image::ImageReader::open(path).ok()?.decode().ok()?;
+    let img = if img.width() > 480 {
+        img.resize(480, 10_000, image::imageops::FilterType::Triangle)
+    } else {
+        img
+    };
+    let rgba = img.to_rgba8();
+    let (w, h) = (rgba.width(), rgba.height());
+    Some((rgba.into_raw(), w, h))
+}
+
+static AUTO_SETUP_STARTED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// One-shot first-run setup: when engines are missing on startup, download
+/// yt-dlp and FFmpeg from their official channels right inside the app
+/// instead of telling the user to visit Diagnostics manually.
+fn maybe_auto_setup(ctx: &Arc<Ctx>) {
+    if AUTO_SETUP_STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    let ctx = ctx.clone();
+    let rt = ctx.rt.clone();
+    rt.spawn(async move {
+        let need_yt = ctx.ytdlp.lock().unwrap().is_none();
+        let need_ff = ctx.ffmpeg.lock().unwrap().is_none();
+        if !need_yt && !need_ff {
+            return;
+        }
+        ui_set(ctx.ui.clone(), |ui| {
+            ui.set_deps_busy(true);
+            ui.set_setup_status(
+                "First-run setup: downloading the official yt-dlp / FFmpeg engines...".into(),
+            );
+        });
+        if need_yt {
+            ui_set(ctx.ui.clone(), |ui| {
+                ui.set_setup_status(
+                    "Setup 1/2: downloading yt-dlp (official release, SHA-256 verified)...".into(),
+                );
+            });
+            if let Err(e) = update_ytdlp(&ctx).await {
+                ui_set(ctx.ui.clone(), move |ui| {
+                    toast(ui, &format!("yt-dlp install failed: {}", e));
+                });
+            }
+        }
+        if ctx.ffmpeg.lock().unwrap().is_none() {
+            ui_set(ctx.ui.clone(), |ui| {
+                ui.set_setup_status(
+                    "Setup 2/2: downloading FFmpeg (~80 MB, one-time, checksum verified)...".into(),
+                );
+            });
+            if let Err(e) = install_ffmpeg_engines(&ctx).await {
+                ui_set(ctx.ui.clone(), move |ui| {
+                    toast(ui, &format!("FFmpeg install failed: {}", e));
+                });
+            }
+        }
+        ui_set(ctx.ui.clone(), |ui| {
+            ui.set_setup_status("".into());
+            ui.set_deps_busy(false);
+        });
+        trigger_dep_check(&ctx, false);
+        let ready = ctx.ytdlp.lock().unwrap().is_some() && ctx.ffmpeg.lock().unwrap().is_some();
+        if ready {
+            ui_set(ctx.ui.clone(), |ui| {
+                toast(ui, "Engines ready — downloads are enabled.");
+            });
+        }
+    });
+}
+
+/// Download and promote the managed FFmpeg/FFprobe pair, then register the
+/// engine in the shared context.
+async fn install_ffmpeg_engines(ctx: &Arc<Ctx>) -> Result<(), String> {
+    let dir = ctx.data_dir.join("bin");
+    let ui = ctx.ui.clone();
+    let progress = |msg: &str| {
+        let msg = msg.to_string();
+        let ui = ui.clone();
+        ui_set(ui, move |ui| ui.set_setup_status(msg.clone().into()));
+    };
+    dep_update::install_ffmpeg(&dir, &progress)
+        .await
+        .map_err(|e| e.to_string())?;
+    let ffmpeg_path = dir.join(if cfg!(windows) {
+        "ffmpeg.exe"
+    } else {
+        "ffmpeg"
+    });
+    *ctx.ffmpeg.lock().unwrap() = Some(Ffmpeg {
+        binary: ffmpeg_path,
+    });
+    Ok(())
 }
 
 async fn update_ytdlp(ctx: &Arc<Ctx>) -> Result<String, String> {

@@ -36,6 +36,18 @@ slint = { version = "1", default-features = false, features = [
 rfd = { version = "0.15", optional = true }
 open = { version = "5", optional = true }
 arboard = { version = "3", optional = true }
+# Thumbnail decoding (jpg/png/webp covers from yt-dlp)
+image = { version = "0.25", default-features = false, features = [
+    "png",
+    "jpeg",
+    "webp",
+] }
+
+# Embedded video player window (WebView2) — Windows only; other desktop
+# platforms open the system browser instead.
+[target.'cfg(windows)'.dependencies]
+wry = "0.46"
+tao = "0.30"
 
 [features]
 default = ["desktop", "tray"]

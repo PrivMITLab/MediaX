@@ -28,7 +28,7 @@ pub const BIN_SOURCES: &[(&str, &str)] = &[
     ),
     (
         "ffmpeg-checksums",
-        "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-full.7z.sha256",
+        "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256",
     ),
 ];
 
@@ -211,6 +211,168 @@ pub async fn download_file(url: &str, dest: &Path) -> Result<()> {
     Ok(())
 }
 
+// ---------------------------------------------------------------------------
+// FFmpeg managed install (Windows / macOS / Linux desktop)
+// ---------------------------------------------------------------------------
+
+/// True when `asset` is the FFmpeg "essentials" ZIP we manage.
+/// (`.7z` builds are ignored: extraction would need a 7-Zip dependency.)
+pub fn matches_ffmpeg_asset(asset: &str) -> bool {
+    let lower = asset.to_lowercase();
+    lower.starts_with("ffmpeg-") && lower.ends_with("essentials_build.zip")
+}
+
+/// Fetch the latest FFmpeg release metadata from the official GyanD mirror.
+pub async fn fetch_latest_ffmpeg_release() -> Result<LatestRelease> {
+    let url = "https://api.github.com/repos/GyanD/codexffmpeg/releases/latest";
+    let body = http_get(url).await?;
+    Ok(serde_json::from_str(&body)?)
+}
+
+/// Extract a ZIP archive. Windows and macOS ship a bsdtar `tar` that can
+/// read ZIP; Linux uses the standard `unzip`.
+async fn extract_zip(zip: &Path, dest: &Path) -> Result<()> {
+    std::fs::create_dir_all(dest)?;
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    let args = ["-xf", &zip.to_string_lossy(), "-C", &dest.to_string_lossy()];
+    #[cfg(target_os = "linux")]
+    let args = ["-o", &zip.to_string_lossy(), "-d", &dest.to_string_lossy()];
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    let program = "tar";
+    #[cfg(target_os = "linux")]
+    let program = "unzip";
+    let out = tokio::process::Command::new(program)
+        .args(args)
+        .output()
+        .await?;
+    if !out.status.success() {
+        return Err(MediaxError::Other(format!(
+            "extraction failed ({} exit {})",
+            program,
+            out.status.code().unwrap_or(-1)
+        )));
+    }
+    Ok(())
+}
+
+/// Recursively search `root` for a binary called `name` (with or without
+/// `.exe` suffix depending on the platform).
+fn find_binary(root: &Path, name: &str) -> Option<PathBuf> {
+    let exe = if cfg!(windows) {
+        format!("{}.exe", name)
+    } else {
+        name.to_string()
+    };
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let entries = std::fs::read_dir(&dir).ok()?;
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if p.file_name()?.to_string_lossy().eq_ignore_ascii_case(&exe) {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+/// Install or update managed FFmpeg + FFprobe into `bin_dir`.
+///
+/// The ZIP is downloaded from the official GyanD release, verified against
+/// the published SHA-256, extracted to a staging directory and only then
+/// promoted into place (old binaries kept as `.bak`). Returns the ffprobe
+/// version string after a functional check.
+pub async fn install_ffmpeg(
+    bin_dir: &Path,
+    progress: &(dyn Fn(&str) + Send + Sync),
+) -> Result<String> {
+    progress("fetching the latest FFmpeg release metadata");
+    let release = fetch_latest_ffmpeg_release().await?;
+    let asset = release
+        .assets
+        .iter()
+        .find(|a| matches_ffmpeg_asset(&a.name))
+        .ok_or_else(|| {
+            MediaxError::Other("no essentials_build.zip asset in the latest FFmpeg release".into())
+        })?;
+
+    progress(&format!(
+        "downloading {} (this is a one-time download)",
+        asset.name
+    ));
+    let staging = bin_dir.join(".staging");
+    std::fs::create_dir_all(&staging)?;
+    let zip = staging.join(&asset.name);
+    download_file(&asset.download_url, &zip).await?;
+
+    progress("verifying the SHA-256 checksum published by the FFmpeg build");
+    let out = tokio::process::Command::new("curl")
+        .args([
+            "-sSL",
+            "--fail",
+            "--max-time",
+            "60",
+            "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256",
+        ])
+        .output()
+        .await?;
+    if !out.status.success() {
+        return Err(MediaxError::Other(
+            "could not fetch the FFmpeg checksum file; install aborted".into(),
+        ));
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let expected = text
+        .split_whitespace()
+        .next()
+        .ok_or_else(|| MediaxError::Other("empty checksum file".into()))?;
+    if !verify_checksum(&zip, expected)? {
+        let _ = std::fs::remove_file(&zip);
+        return Err(MediaxError::Other(
+            "FFmpeg SHA-256 verification failed; staged download removed".into(),
+        ));
+    }
+
+    progress("extracting ffmpeg and ffprobe");
+    let extract_dir = staging.join("ffmpeg-extract");
+    let _ = std::fs::remove_dir_all(&extract_dir);
+    extract_zip(&zip, &extract_dir).await?;
+    let _ = std::fs::remove_file(&zip);
+
+    let src_ffmpeg = find_binary(&extract_dir, "ffmpeg")
+        .ok_or_else(|| MediaxError::Other("ffmpeg binary not found inside the archive".into()))?;
+    let src_ffprobe = find_binary(&extract_dir, "ffprobe")
+        .ok_or_else(|| MediaxError::Other("ffprobe binary not found inside the archive".into()))?;
+    std::fs::create_dir_all(bin_dir)?;
+    let dst_ffmpeg = bin_dir.join(src_ffmpeg.file_name().unwrap());
+    let dst_ffprobe = bin_dir.join(src_ffprobe.file_name().unwrap());
+    let st1 = staging_path(&dst_ffmpeg);
+    let st2 = staging_path(&dst_ffprobe);
+    std::fs::copy(&src_ffmpeg, &st1)?;
+    std::fs::copy(&src_ffprobe, &st2)?;
+    progress("swapping the verified binaries into place");
+    promote_staged(&st1, &dst_ffmpeg)?;
+    promote_staged(&st2, &dst_ffprobe)?;
+    let _ = std::fs::remove_dir_all(&extract_dir);
+
+    // Functional check: the binaries must actually run.
+    let out = tokio::process::Command::new(&dst_ffprobe)
+        .args(["-version"])
+        .output()
+        .await?;
+    if !out.status.success() {
+        return Err(MediaxError::Other(
+            "downloaded ffprobe did not run successfully".into(),
+        ));
+    }
+    let first = String::from_utf8_lossy(&out.stdout);
+    let version = first.lines().next().unwrap_or("ffprobe").trim().to_string();
+    tracing::info!(version = %version, "FFmpeg installed");
+    Ok(version)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -278,5 +440,33 @@ mod tests {
         for (name, url) in BIN_SOURCES {
             assert!(url.starts_with("https://"), "{} must use https", name);
         }
+    }
+
+    #[test]
+    fn ffmpeg_asset_matching() {
+        assert!(matches_ffmpeg_asset("ffmpeg-7.1-essentials_build.zip"));
+        assert!(matches_ffmpeg_asset(
+            "ffmpeg-2024.12.19-git-essentials_build.zip"
+        ));
+        // 7z builds are not managed (extraction would need a 7-Zip tool).
+        assert!(!matches_ffmpeg_asset("ffmpeg-7.1-full_build.7z"));
+        assert!(!matches_ffmpeg_asset("ffmpeg-7.1-full_build.zip"));
+        assert!(!matches_ffmpeg_asset("ffprobe-7.1-essentials_build.zip"));
+    }
+
+    #[test]
+    fn find_binary_walks_subdirs() {
+        let dir = TempDir::new().unwrap();
+        let nested = dir.path().join("ffmpeg-7.1-essentials_build").join("bin");
+        std::fs::create_dir_all(&nested).unwrap();
+        let name = if cfg!(windows) {
+            "ffmpeg.exe"
+        } else {
+            "ffmpeg"
+        };
+        let f = nested.join(name);
+        std::fs::write(&f, b"stub").unwrap();
+        assert_eq!(find_binary(dir.path(), "ffmpeg"), Some(f));
+        assert_eq!(find_binary(dir.path(), "ffprobe"), None);
     }
 }

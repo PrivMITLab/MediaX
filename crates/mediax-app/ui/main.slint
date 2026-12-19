@@ -2,7 +2,7 @@
 // Desktop: sidebar navigation. (Android builds use the Gradle app with a
 // bottom navigation shell per ANDROID.md.)
 
-import { Button } from "std-widgets.slint";
+import { Button, ProgressIndicator } from "std-widgets.slint";
 import { Theme, FormatRowData, QueueItemData, PlaylistRowData, DepRowData, LibraryRowData, HistoryRowData, SubtitleRowData, NavButton } from "theme.slint";
 import {
     PageDashboard, PageNewDownload, PageFormats, PageQueue, PagePlaylist,
@@ -37,6 +37,7 @@ export component AppWindow inherits Window {
     in-out property <string> meta-extractor;
     in-out property <string> meta-description;
     in-out property <image> thumbnail;
+    in-out property <bool> has-thumb;
     in-out property <bool> has-metadata;
     in-out property <bool> busy;
     in-out property <[string]> resolutions;
@@ -123,6 +124,7 @@ export component AppWindow inherits Window {
     in-out property <string> diag-data-dir;
     in-out property <string> diag-log-dir;
     in-out property <bool> deps-busy;
+    in-out property <string> setup-status;
 
     // ----- toast -----------------------------------------------------------
     in-out property <string> toast-message;
@@ -133,6 +135,7 @@ export component AppWindow inherits Window {
     callback start-auto-download(int);
     callback start-manual-merge();
     callback start-audio-download(int, int);
+    callback watch-video();
     callback toggle-embed-subs(bool);
     callback toggle-embed-thumb(bool);
     callback toggle-embed-meta(bool);
@@ -254,6 +257,7 @@ export component AppWindow inherits Window {
                         meta-extractor: meta-extractor;
                         meta-description: meta-description;
                         thumbnail: thumbnail;
+                        has-thumb: has-thumb;
                         has-metadata: has-metadata;
                         busy: busy;
                         resolutions: resolutions;
@@ -265,6 +269,7 @@ export component AppWindow inherits Window {
                         embed-meta <=> embed-meta;
                         fetch-metadata(url) => { fetch-metadata(url); }
                         start-download(idx) => { start-auto-download(idx); }
+                        watch-video() => { watch-video(); }
                         toggle-embed-subs(v) => { toggle-embed-subs(v); }
                         toggle-embed-thumb(v) => { toggle-embed-thumb(v); }
                         toggle-embed-meta(v) => { toggle-embed-meta(v); }
@@ -391,6 +396,36 @@ export component AppWindow inherits Window {
                         open-logs => { open-logs(); }
                     }
                 }
+            }
+        }
+    }
+
+    // ---------------- setup progress banner ----------------
+    if setup-status != "" : Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 40px;
+        width: max(setup-text.preferred-width + 44px, 320px);
+        height: setup-text.preferred-height + 30px;
+        border-radius: 12px;
+        background: Theme.accent-dim;
+        border-width: 1px;
+        border-color: Theme.accent;
+        opacity: 0.97;
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            setup-text := Text {
+                text: setup-status;
+                font-size: 12px;
+                font-weight: 500;
+                color: Theme.text;
+                horizontal-alignment: center;
+            }
+            // Indeterminate activity bar
+            ProgressIndicator {
+                height: 4px;
+                indeterminate: true;
             }
         }
     }

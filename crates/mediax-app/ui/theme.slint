@@ -142,7 +142,7 @@ export component ProgressBar inherits Rectangle {
         width: parent.width * clamp(parent.value, 0.0, 100.0) / 100.0;
         border-radius: 3px;
         background: parent.value >= 100.0 ? Theme.success : Theme.accent;
-        animate width { duration: 120ms; }
+        animate width { duration: 240ms; easing: ease-out; }
     }
 }
 
@@ -154,21 +154,37 @@ export component NavButton inherits Rectangle {
 
     height: 38px;
     border-radius: Theme.radius-sm;
-    background: active ? Theme.accent-dim : transparent;
+    background: active ? Theme.accent-dim
+        : (touch.has-hover ? Theme.surface-2 : transparent);
     border-width: 1px;
     border-color: active ? Theme.accent : transparent;
-    animate background { duration: 120ms; }
+    animate background { duration: 150ms; easing: ease-out; }
+
+    // Animated selection indicator bar on the left edge.
+    Rectangle {
+        x: 0;
+        y: 6px;
+        width: active || touch.has-hover ? 3px : 0px;
+        height: parent.height - 12px;
+        border-radius: 2px;
+        background: Theme.accent;
+        opacity: active ? 1.0 : 0.55;
+        animate width { duration: 180ms; easing: ease-out; }
+        animate opacity { duration: 180ms; }
+    }
 
     HorizontalLayout {
-        padding-left: 14px;
+        padding-left: 16px;
         padding-right: 8px;
         alignment: start;
         Text {
             text: root.label;
             font-size: 14px;
             font-weight: active ? 700 : 400;
-            color: active ? Theme.accent : Theme.text-dim;
+            color: active ? Theme.accent
+                : (touch.has-hover ? Theme.text : Theme.text-dim);
             vertical-alignment: center;
+            animate color { duration: 150ms; }
         }
     }
 
