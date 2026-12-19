@@ -47,7 +47,7 @@ chaquopy {
         version = "3.11"
         // CI provides a compatible build interpreter via setup-python;
         // Chaquopy cannot compile bytecode with Python 3.14+.
-        buildPython = "python3"
+        buildPython = listOf("python3")
         pip {
             install("yt-dlp")
         }
