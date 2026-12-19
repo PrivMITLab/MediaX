@@ -8,6 +8,7 @@
 package com.privmitlab.mediax
 
 import android.os.Bundle
+import android.os.Environment
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 
@@ -44,10 +45,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun downloadDir(): java.io.File {
-        val base =
-            java.io.Environment.getExternalStoragePublicDirectory(
-                java.io.Environment.DIRECTORY_DOWNLOADS
-            )
+        val base = Environment.getExternalStoragePublicDirectory(
+            Environment.DIRECTORY_DOWNLOADS
+        )
         return java.io.File(base, "MediaX").apply { mkdirs() }
     }
 }
