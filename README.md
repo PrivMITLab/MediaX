@@ -13,10 +13,10 @@ built in **Rust** with a **Slint** UI, powered by **yt-dlp** and **FFmpeg**.
 [![CI](https://github.com/PrivMITLab/MediaX/actions/workflows/ci.yml/badge.svg)](https://github.com/PrivMITLab/MediaX/actions/workflows/ci.yml)
 [![Desktop builds](https://github.com/PrivMITLab/MediaX/actions/workflows/build.yml/badge.svg)](https://github.com/PrivMITLab/MediaX/actions/workflows/build.yml)
 [![Android APK](https://github.com/PrivMITLab/MediaX/actions/workflows/android.yml/badge.svg)](https://github.com/PrivMITLab/MediaX/actions/workflows/android.yml)
-[![Release](https://img.shields.io/badge/release-v0.1.1-7C3AED.svg)](../../releases/latest)
+[![Release](https://img.shields.io/badge/release-v0.1.2-7C3AED.svg)](../../releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-06B6D4.svg)
-![Tests](https://img.shields.io/badge/tests-80%20passing-22C55E.svg)
+![Tests](https://img.shields.io/badge/tests-83%20passing-22C55E.svg)
 
 [Download](#-install) · [Features](#-feature-overview) · [Build from source](#-building) · [FAQ](#-faq) · [Roadmap](#-roadmap)
 
@@ -136,6 +136,21 @@ browser.
 Not on Windows — the managed `yt-dlp.exe` is a standalone binary. Android uses
 an embedded CPython via Chaquopy.
 
+**Speed / size / ETA showed `--` and `0 B`?**
+Fixed in v0.1.2: yt-dlp's post-download phase lines (`[Merger]`,
+`[EmbedThumbnail]`) no longer erase the live counters, the true merged output
+path is parsed from the `[Merger]` status line, and the verified on-disk size
+is recorded in the queue and history.
+
+**History said "file moved" / downloads went to the wrong folder?**
+Fixed in v0.1.2 — the download template is now joined with your configured
+download directory, so files land in `Downloads\MediaX` and history records
+an absolute path.
+
+**The maximize button did nothing?**
+Fixed in v0.1.2 — the window had a hard-coded size. It now opens at
+1180×760, is freely resizable, and has a 940×600 minimum.
+
 **Does it bypass DRM or paywalls?**
 No, and it never will. MediaX respects copyright and website rules; use it
 only for content you own or are authorized to download.
@@ -144,6 +159,7 @@ only for content you own or are authorized to download.
 
 - [x] Core engines, queue, FFmpeg studio, 12-screen UI (v0.1.0)
 - [x] One-time auto-setup, webp thumbnails, in-app player, UI animations (v0.1.1)
+- [x] Live speed/ETA/size in the queue, correct output paths, resizable window, row hover states (v0.1.2)
 - [ ] Android: Slint UI mount + SAF integration (track in [ANDROID.md](ANDROID.md))
 - [ ] Cross-platform embedded player (Linux/macOS webview)
 - [ ] Download scheduling dashboard and bandwidth throttle UI polish

@@ -15,8 +15,13 @@ export { Theme }
 export component AppWindow inherits Window {
     title: "MediaX";
     icon: @image-url("app_icon.png");
-    width: 1180px;
-    height: 760px;
+    // Resizable window: preferred size on first open, hard minimum for
+    // layout sanity. Fixed width/height would block resizing and make the
+    // title-bar maximize button a no-op.
+    preferred-width: 1180px;
+    preferred-height: 760px;
+    min-width: 940px;
+    min-height: 600px;
     background: Theme.bg;
 
     // ----- navigation -----------------------------------------------------

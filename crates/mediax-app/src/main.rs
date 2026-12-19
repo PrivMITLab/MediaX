@@ -334,7 +334,15 @@ fn base_request(ctx: &Ctx, url: &str, title: &str) -> DownloadRequest {
     let mut req = DownloadRequest {
         url: url.to_string(),
         display_title: title.to_string(),
-        output_template: s.output_template.clone(),
+        // Prefix the user template with the download directory, otherwise
+        // yt-dlp writes into the process working directory (the install
+        // folder) and the library/history can never find the file again.
+        // An absolute template is used as-is.
+        output_template: if Path::new(&s.output_template).is_absolute() {
+            s.output_template.clone()
+        } else {
+            format!("{}/{}", s.download_dir, s.output_template)
+        },
         ..Default::default()
     };
     req.rate_limit = if s.rate_limit.is_empty() {
@@ -721,8 +729,14 @@ fn spawn_worker(ctx: &Arc<Ctx>, id: u64) {
             Some(DownloadOutcome::Completed { output_path })
                 if final_state != DownloadState::Cancelled =>
             {
-                let path = output_path.unwrap_or_default();
+                let raw = output_path.unwrap_or_default();
+                // Record an absolute path (canonicalize keeps symlinks sane);
+                // relative paths break the library scan after app restarts.
+                let path = std::fs::canonicalize(&raw)
+                    .map(|p| p.to_string_lossy().to_string())
+                    .unwrap_or(raw);
                 let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+                ctx.queue.lock().unwrap().set_final_size(id, size);
                 let kind = if request.kind == DownloadKind::Audio {
                     "audio"
                 } else {

@@ -414,6 +414,10 @@ export component PageQueue inherits Rectangle {
                 ListView {
                     for item in root.queue-items : Rectangle {
                         height: 84px;
+                        property <bool> hov: touch.has-hover;
+                        background: hov ? Theme.surface-2.with-alpha(0.45) : transparent;
+                        animate background { duration: 130ms; easing: ease-out; }
+                        touch := TouchArea { mouse-cursor: default; }
                         VerticalLayout {
                             padding: 10px;
                             padding-left: 14px;
@@ -840,6 +844,10 @@ export component PageHistory inherits Rectangle {
                 ListView {
                     for h in root.rows : Rectangle {
                         height: 56px;
+                        property <bool> hov: touch.has-hover;
+                        background: hov ? Theme.surface-2.with-alpha(0.45) : transparent;
+                        animate background { duration: 130ms; easing: ease-out; }
+                        touch := TouchArea { mouse-cursor: default; }
                         VerticalLayout {
                             padding: 8px;
                             padding-left: 12px;

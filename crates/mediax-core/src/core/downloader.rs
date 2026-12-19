@@ -88,7 +88,11 @@ pub async fn run_download(
                             ..Default::default()
                         })
                         .await;
-                } else if let Some(path) = extract_destination(&line) {
+                }
+                // Destination lines also appear inside Processing lines
+                // ([Merger] Merging formats into "x.mp4"), so scan every
+                // non-JSON line for a final path.
+                if let Some(path) = extract_destination(&line) {
                     final_path = Some(path);
                 }
             }
@@ -138,11 +142,21 @@ pub async fn run_download(
     }
 }
 
-/// Extract the destination path from `[download] Destination: <path>` lines.
+/// Extract the final output path from yt-dlp status lines. Handles:
+/// - `[download] Destination: <path>` (and `[ExtractAudio]`/`[VideoConvertor]` variants)
+/// - `[Merger] Merging formats into "<path>"` — the true final file of a
+///   merged video+audio download (the intermediate `.fNNN` streams are
+///   deleted after the merge, so they must never be recorded).
 fn extract_destination(line: &str) -> Option<String> {
     let l = line.trim();
-    if let Some(rest) = l.strip_prefix("[download] Destination:") {
-        let p = rest.trim();
+    if let Some(rest) = l.strip_prefix("[Merger] Merging formats into ") {
+        let p = rest.trim().trim_matches('"');
+        if !p.is_empty() {
+            return Some(p.to_string());
+        }
+    }
+    if let Some(idx) = l.find("Destination: ") {
+        let p = l[idx + "Destination: ".len()..].trim().trim_matches('"');
         if !p.is_empty() {
             return Some(p.to_string());
         }
@@ -213,6 +227,18 @@ mod tests {
         );
         assert_eq!(extract_destination("[Merger] Merging"), None);
         assert_eq!(extract_destination("[download] Destination:"), None);
+    }
+
+    #[test]
+    fn merger_line_gives_final_path() {
+        assert_eq!(
+            extract_destination("[Merger] Merging formats into \"SAJNA VE [abc123].mp4\""),
+            Some("SAJNA VE [abc123].mp4".to_string())
+        );
+        assert_eq!(
+            extract_destination("[ExtractAudio] Destination: song.mp3"),
+            Some("song.mp3".to_string())
+        );
     }
 
     #[test]

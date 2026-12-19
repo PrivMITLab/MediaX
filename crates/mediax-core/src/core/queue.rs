@@ -145,10 +145,38 @@ impl DownloadQueue {
 
     pub fn update_progress(&mut self, id: u64, event: &ProgressEvent) {
         if let Some(item) = self.item_mut(id) {
+            // Phase markers ([Merger], [EmbedThumbnail], [Metadata]) and the
+            // final completion ping carry no counters — they must never wipe
+            // the last real size/speed/ETA values.
+            let empty_counters = event.downloaded_bytes == 0
+                && event.total_bytes.is_none()
+                && event.speed.is_none()
+                && event.eta.is_none();
+            let has_data =
+                item.progress.downloaded_bytes > 0 || item.progress.total_bytes.is_some();
+            if empty_counters && has_data {
+                if !item.state.is_terminal() {
+                    item.state = event.state;
+                }
+                item.progress.percent = item.progress.percent.max(event.percent);
+                if !event.filename.is_empty() {
+                    item.progress.filename = event.filename.clone();
+                }
+                return;
+            }
             item.progress = event.clone();
             if item.state == DownloadState::Queued || item.state == DownloadState::Extracting {
                 item.state = event.state;
             }
+        }
+    }
+
+    /// Record the verified on-disk size of a finished download so the queue
+    /// and history always show real byte counts.
+    pub fn set_final_size(&mut self, id: u64, size: u64) {
+        if let Some(item) = self.item_mut(id) {
+            item.progress.total_bytes = Some(size);
+            item.progress.downloaded_bytes = size;
         }
     }
 
@@ -383,5 +411,59 @@ mod tests {
         q.set_state(b, DownloadState::Downloading);
         assert_eq!(q.clear_finished(), 1);
         assert_eq!(q.len(), 1);
+    }
+
+    #[test]
+    fn phase_events_keep_counters() {
+        let mut q = DownloadQueue::new(4);
+        let id = q.push(req("a"), Priority::Normal);
+        let ev = ProgressEvent {
+            state: DownloadState::Downloading,
+            downloaded_bytes: 4_000_000,
+            total_bytes: Some(10_000_000),
+            speed: Some(1_500_000.0),
+            eta: Some(4),
+            ..Default::default()
+        };
+        q.update_progress(id, &ev);
+        assert_eq!(q.item(id).unwrap().progress.total_bytes, Some(10_000_000));
+
+        // [Merger] phase marker: no counters, must not wipe the values.
+        let phase = ProgressEvent {
+            state: DownloadState::Processing,
+            message: Some("[Merger] Merging formats into \"v.mp4\"".into()),
+            ..Default::default()
+        };
+        q.update_progress(id, &phase);
+        let p = &q.item(id).unwrap().progress;
+        assert_eq!(p.total_bytes, Some(10_000_000));
+        assert_eq!(p.downloaded_bytes, 4_000_000);
+        assert_eq!(p.speed, Some(1_500_000.0));
+        assert_eq!(p.eta, Some(4));
+        assert_eq!(q.item(id).unwrap().state, DownloadState::Processing);
+
+        // The final completion ping must not wipe either.
+        q.set_state(id, DownloadState::Downloading);
+        let done = ProgressEvent {
+            state: DownloadState::Completed,
+            percent: 100.0,
+            filename: "v.mp4".into(),
+            ..Default::default()
+        };
+        q.update_progress(id, &done);
+        let p = &q.item(id).unwrap().progress;
+        assert_eq!(p.total_bytes, Some(10_000_000));
+        assert_eq!(p.filename, "v.mp4");
+    }
+
+    #[test]
+    fn set_final_size_records_bytes() {
+        let mut q = DownloadQueue::new(4);
+        let id = q.push(req("a"), Priority::Normal);
+        q.set_final_size(id, 12_345);
+        let p = &q.item(id).unwrap().progress;
+        assert_eq!(p.total_bytes, Some(12_345));
+        assert_eq!(p.downloaded_bytes, 12_345);
+        assert_eq!(p.size_label(), "12.1 KB / 12.1 KB (0%)");
     }
 }
