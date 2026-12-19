@@ -18,10 +18,15 @@ export component PageDashboard inherits Rectangle {
     in property <string> stat-size;
     in property <string> clipboard-url;
     in property <bool> engines-ready;
+    in property <string> app-update-status;
+    in property <string> app-update-url;
+    in property <string> app-update-notes;
     callback open-new-download;
     callback use-clipboard;
     callback open-queue;
     callback open-diagnostics;
+    callback play-local;
+    callback open-update(string);
 
     background: transparent;
 
@@ -42,6 +47,37 @@ export component PageDashboard inherits Rectangle {
                     spacing: 2px;
                     Text { text: "Dashboard"; font-size: 26px; font-weight: 800; color: Theme.text; }
                     Text { text: "Your all-in-one local-first media downloader and manager"; font-size: 12.5px; color: Theme.text-dim; }
+                }
+            }
+
+            if root.app-update-url != "" : Card {
+                height: root.app-update-notes != "" ? 116px : 68px;
+                HorizontalLayout {
+                    padding: 14px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        spacing: 4px;
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        Text {
+                            text: "🚀  " + root.app-update-status;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: Theme.success;
+                            overflow: elide;
+                        }
+                        if root.app-update-notes != "" : Text {
+                            text: root.app-update-notes;
+                            font-size: 11px;
+                            color: Theme.text-dim;
+                            wrap: word-wrap;
+                            overflow: elide;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        LinkChip { label: "Open release ↗"; clicked => { root.open-update(root.app-update-url); } }
+                    }
                 }
             }
 
@@ -109,6 +145,7 @@ export component PageDashboard inherits Rectangle {
                             }
                         }
                         Button { text: "View queue"; clicked => { root.open-queue(); } }
+                        Button { text: "▶ Play local file"; clicked => { root.play-local(); } }
                         Button { text: "Check updates"; clicked => { root.open-diagnostics(); } }
                     }
                 }
@@ -976,6 +1013,7 @@ export component PageLibrary inherits Rectangle {
     in property <string> library-dir;
     callback refresh;
     callback choose-dir;
+    callback play-local;
     callback open-file(int);
 
     background: transparent;
@@ -993,6 +1031,7 @@ export component PageLibrary inherits Rectangle {
             alignment: start;
             Button { text: "Refresh"; clicked => { root.refresh(); } }
             Button { text: "Change folder"; clicked => { root.choose-dir(); } }
+            Button { text: "▶ Play local file"; clicked => { root.play-local(); } }
         }
 
         if root.files.length == 0 : Card {
@@ -1328,6 +1367,7 @@ export component PageDiagnostics inherits Rectangle {
     in property <bool> deps-busy;
     in property <string> app-update-status;
     in property <string> app-update-url;
+    in property <string> app-update-notes;
     in property <bool> app-update-busy;
     in-out property <bool> app-include-prerelease;
     callback check-dependencies;
@@ -1369,16 +1409,24 @@ export component PageDiagnostics inherits Rectangle {
             }
         }
 
-        // App Updates card (checks GitHub Releases manually, respects prerelease flag)
+        // App Updates card (checks GitHub Releases automatically on launch & manually)
         Card {
-            height: 112px;
+            height: root.app-update-notes != "" ? 174px : 112px;
             HorizontalLayout {
                 padding: 14px;
                 spacing: 14px;
                 VerticalLayout {
                     spacing: 6px;
+                    horizontal-stretch: 1;
                     Text { text: "MediaX Updates"; font-size: 14px; font-weight: 700; color: Theme.text; }
                     Text { text: root.app-update-status == "" ? "Installed: v" + root.diag-version + " (" + root.diag-channel + "). Click Check for updates to query GitHub Releases." : root.app-update-status; font-size: 12px; color: Theme.text-dim; wrap: word-wrap; }
+                    if root.app-update-notes != "" : Text {
+                        text: root.app-update-notes;
+                        font-size: 11px;
+                        color: Theme.text-dim;
+                        wrap: word-wrap;
+                        overflow: elide;
+                    }
                     HorizontalLayout {
                         spacing: 14px;
                         CheckBox { text: "Include prereleases"; checked <=> root.app-include-prerelease; }

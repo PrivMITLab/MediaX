@@ -1988,7 +1988,7 @@ rt.spawn(async move {
                     tokio::task::spawn_blocking(move || fetch_latest_app_release(include_pre))
                         .await;
                 let msg = match res {
-                    Ok(Ok(Some((tag, pre, html_url)))) => {
+                    Ok(Ok(Some((tag, pre, html_url, notes)))) => {
                         let kind = if pre { "pre-release" } else { "stable" };
                         (
                             format!(
@@ -1998,6 +1998,7 @@ rt.spawn(async move {
                                 env!("MEDIAX_VERSION")
                             ),
                             html_url,
+                            notes,
                         )
                     }
                     Ok(Ok(None)) => (
@@ -2007,16 +2008,70 @@ rt.spawn(async move {
                             env!("MEDIAX_CHANNEL")
                         ),
                         String::new(),
+                        String::new(),
                     ),
-                    Ok(Err(e)) => (format!("Update check failed: {}", e), String::new()),
-                    Err(e) => (format!("Update check failed: {}", e), String::new()),
+                    Ok(Err(e)) => (
+                        format!("Update check failed: {}", e),
+                        String::new(),
+                        String::new(),
+                    ),
+                    Err(e) => (
+                        format!("Update check failed: {}", e),
+                        String::new(),
+                        String::new(),
+                    ),
                 };
                 ui_set(ui_weak, move |ui| {
                     ui.set_app_update_busy(false);
                     ui.set_app_update_status(msg.0.into());
                     ui.set_app_update_url(msg.1.into());
+                    ui.set_app_update_notes(msg.2.into());
                 });
             });
+        });
+
+        // Standalone local video/audio player via VLC (or system default player).
+        let w = weak_ui.clone();
+        ui.on_play_local_file(move || {
+            let ui = w.upgrade().expect("ui handle dropped");
+            if let Some(p) = rfd::FileDialog::new()
+                .add_filter(
+                    "Media",
+                    &[
+                        "mp4", "mkv", "webm", "mov", "avi", "m4v", "mp3", "m4a", "flac", "wav",
+                        "ogg", "opus",
+                    ],
+                )
+                .pick_file()
+            {
+                play_file(&p.to_string_lossy());
+                toast(&ui, "Opening file in media player...");
+            }
+        });
+
+        // Silent background update check on startup (shows banner only if newer exists).
+        let ui_weak = ctx.ui.clone();
+        let include_pre = env!("MEDIAX_CHANNEL") != "stable";
+        ctx.rt.spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+            if let Ok(Ok(Some((tag, pre, html_url, notes)))) =
+                tokio::task::spawn_blocking(move || fetch_latest_app_release(include_pre)).await
+            {
+                let kind = if pre { "pre-release" } else { "stable" };
+                ui_set(ui_weak, move |ui| {
+                    ui.set_app_update_status(
+                        format!(
+                            "Update available: {} ({}) — current: v{}",
+                            tag,
+                            kind,
+                            env!("MEDIAX_VERSION")
+                        )
+                        .into(),
+                    );
+                    ui.set_app_update_url(html_url.into());
+                    ui.set_app_update_notes(notes.into());
+                });
+            }
         });
     }
 
@@ -2375,11 +2430,11 @@ async fn update_ytdlp(ctx: &Arc<Ctx>) -> Result<String, String> {
     Ok(v)
 }
 
-/// Query GitHub Releases for a newer MediaX version (manual check only).
-/// Validates the returned URL origin and skips prereleases unless requested.
+/// Query GitHub Releases for a newer MediaX version (startup & manual checks).
+/// Returns `(tag_name, is_prerelease, html_url, changelog_summary)`.
 fn fetch_latest_app_release(
     include_prerelease: bool,
-) -> Result<Option<(String, bool, String)>, String> {
+) -> Result<Option<(String, bool, String, String)>, String> {
     let mut cmd = std::process::Command::new("curl");
     cmd.args([
         "-sSL",
@@ -2402,7 +2457,7 @@ fn fetch_latest_app_release(
     let releases: Vec<serde_json::Value> =
         serde_json::from_slice(&out.stdout).map_err(|e| format!("invalid JSON: {}", e))?;
     let current = env!("MEDIAX_VERSION");
-    let mut best: Option<(String, bool, String)> = None;
+    let mut best: Option<(String, bool, String, String)> = None;
     for r in releases {
         if r.get("draft").and_then(|v| v.as_bool()).unwrap_or(false) {
             continue;
@@ -2423,14 +2478,25 @@ fn fetch_latest_app_release(
         if !dep_update::is_update_available(current, tag, pre, include_prerelease) {
             continue;
         }
+        let raw_body = r.get("body").and_then(|v| v.as_str()).unwrap_or("");
+        let notes: String = raw_body
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with("---"))
+            .take(5)
+            .collect::<Vec<_>>()
+            .join(" · ")
+            .chars()
+            .take(420)
+            .collect();
         let is_newer = match &best {
             None => true,
-            Some((prev_tag, _, _)) => {
+            Some((prev_tag, _, _, _)) => {
                 dep_update::compare_semver(tag, prev_tag) == std::cmp::Ordering::Greater
             }
         };
         if is_newer {
-            best = Some((tag.to_string(), pre, html_url.to_string()));
+            best = Some((tag.to_string(), pre, html_url.to_string(), notes));
         }
     }
     Ok(best)

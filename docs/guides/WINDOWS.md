@@ -6,12 +6,20 @@ Windows 10 / 11, x64.
 
 | Artifact | Description |
 | --- | --- |
-| `MediaX-Setup.exe` | Inno Setup installer: Start-menu shortcut (with AppUserModelID), optional desktop shortcut, version info, uninstaller, log folder |
-| `MediaX-Portable.exe` | Single-file portable binary; no installer, settings still stored in `%APPDATA%\MediaX` |
+| `MediaX-<version>-Windows-x64-Setup.exe` | Inno Setup installer: Start-menu shortcut (with AppUserModelID), optional desktop shortcut, version info, uninstaller, log folder |
+| `MediaX-<version>-Windows-x64-Portable.zip` | Portable archive containing `MediaX.exe`; no installer, settings still stored in `%APPDATA%\MediaX` |
 
 Both are produced by the `build.yml` GitHub Actions workflow on every `v*` tag, together with `SHA256SUMS.txt`. Nothing is published unless the tag matches the root `VERSION` file, the build passes and the unit tests pass.
 
 MSI: currently not shipped. Inno Setup covers the installer requirements; a WiX-based MSI can be added later without changing the app.
+
+## Unsigned Installer Warning (SmartScreen / Smart App Control)
+
+> **Not yet verified by Microsoft.** This installer is not yet signed with a certificate Microsoft verifies, so Windows does not know its publisher and warns twice before installing:
+>
+> 1. If your browser says the file is not commonly downloaded, choose **Keep**, then **Keep anyway**.
+> 2. When you open it, Windows says “Windows protected your PC” with an unknown publisher. Choose **More info**, then **Run anyway**.
+> 3. If Smart App Control is on, Windows blocks this build and offers no way to run it. Please keep Smart App Control on and wait for the signed build.
 
 ## Requirements
 

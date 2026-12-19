@@ -42,6 +42,12 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 Get-FileHash .\MediaX-0.1.0-alpha.1-Windows-x64-Setup.exe -Algorithm SHA256
 ```
 
+## Prerelease-Only Development Policy
+
+- **Release Please** runs with `skip-github-release: true` — it keeps `CHANGELOG.md` and release PRs up to date from Conventional Commits without auto-publishing any release.
+- During active development, only **prerelease** tags (`v0.1.0-alpha.N`, `-beta.N`, `-rc.N`) are pushed; GitHub Actions automatically marks them `prerelease: true`.
+- When you are ready to publish your first stable release (for example `v0.0.1` or `v0.1.0`), run `python3 scripts/version.py bump <version>`, merge the change, and manually push that tag — GitHub Actions builds and publishes it with `prerelease: false`.
+
 ## Rollback Considerations
 
 - Never force-push or silently overwrite a published release tag.

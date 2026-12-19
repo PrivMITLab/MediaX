@@ -149,6 +149,7 @@ export component AppWindow inherits Window {
     in-out property <bool> deps-busy;
     in-out property <string> app-update-status;
     in-out property <string> app-update-url;
+    in-out property <string> app-update-notes;
     in-out property <bool> app-update-busy;
     in-out property <bool> app-include-prerelease;
     in-out property <string> setup-status;
@@ -186,6 +187,7 @@ export component AppWindow inherits Window {
     callback cancel-conversion();
     callback refresh-library();
     callback open-library-file(int);
+    callback play-local-file();
     callback refresh-history(string, string);
     callback open-history-location(int);
     callback copy-history-url(int);
@@ -393,9 +395,14 @@ export component AppWindow inherits Window {
                         stat-size: stat-size;
                         clipboard-url: clipboard-url;
                         engines-ready: engines-ready;
+                        app-update-status: app-update-status;
+                        app-update-url: app-update-url;
+                        app-update-notes: app-update-notes;
                         open-new-download => { current-page = 1; }
                         open-queue => { current-page = 3; }
                         open-diagnostics => { current-page = 11; }
+                        play-local => { play-local-file(); }
+                        open-update(url) => { open-link(url); }
                         use-clipboard => { use-clipboard-url(); }
                     }
                     // Tall pages provide their own ScrollView so every section
@@ -508,6 +515,7 @@ export component AppWindow inherits Window {
                         library-dir: library-dir;
                         refresh => { refresh-library(); }
                         choose-dir => { choose-download-dir(); }
+                        play-local => { play-local-file(); }
                         open-file(i) => { open-library-file(i); }
                     }
                     if current-page == 8 : PageHistory {
@@ -562,6 +570,7 @@ export component AppWindow inherits Window {
                         deps-busy: deps-busy;
                         app-update-status: app-update-status;
                         app-update-url: app-update-url;
+                        app-update-notes: app-update-notes;
                         app-update-busy: app-update-busy;
                         app-include-prerelease <=> app-include-prerelease;
                         check-dependencies => { check-dependencies(); }

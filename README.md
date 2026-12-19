@@ -76,23 +76,28 @@ More details on the [showcase website](https://privmitlab.github.io/MediaX/#scre
 - **Save as** — custom file name on New Download (extension added automatically).
 - **Duplicate detection** — warns when the URL is already in your history.
 
-### Preview player
-- **Watch / Preview** resolves a direct media stream via `yt-dlp -g` and plays it in an embedded WebView2 window with a native HTML5 `<video>` element (HLS live streams via `hls.js`).
-- If a direct stream cannot be resolved, the watch/embed page is loaded instead.
-- If WebView2 is unavailable, or on Linux/macOS, the page opens in your default browser — and **Open in browser** is always one click away.
-- The player window event loop uses `ControlFlow::Wait`, so an idle preview consumes no CPU.
+### Preview &amp; local video player
+- **VLC-first playback** — **Watch / Preview** resolves a direct muxed stream via `yt-dlp -g` and launches VLC (`--network-caching=2000`, `--http-referrer`) with full native controls (play/pause, seek, volume, speed, subtitles, audio tracks, fullscreen), avoiding YouTube `Error 153` and broken `youtube.lua` `00:00` issues.
+- **Standalone local player** — click **`▶ Play local file`** on **Dashboard** or **Media Library** to open any local video/audio file in VLC (or your system default player).
+- If VLC is not installed, Windows falls back to the embedded WebView2 `<video>` player (when a direct stream is available), and every platform always keeps **Open in browser** using the real `watch?v=` URL.
+
+### Windows Unsigned Build Notice (SmartScreen / Smart App Control)
+> **Not yet verified by Microsoft.** This installer is not yet signed with a certificate Microsoft verifies, so Windows does not know its publisher and warns twice before installing:
+> 1. If your browser says the file is not commonly downloaded, choose **Keep**, then **Keep anyway**.
+> 2. When you open it, Windows says “Windows protected your PC” with an unknown publisher. Choose **More info**, then **Run anyway**.
+> 3. If Smart App Control is on, Windows blocks this build and offers no way to run it. Please keep Smart App Control on and wait for the signed build.
 
 ### Queue &amp; engine management
 - Live **% / speed / ETA / size**, pause/resume via `.part` files, cancel, retries and scheduled start (HH:MM).
 - **Auto-setup &amp; updates** — one-click engine updates, SHA-256 verified, staged in `bin/.staging` and swapped atomically with `.bak` rollback.
-- **Diagnostics** — engine availability, versions, paths, log folder and updates in one place.
+- **Diagnostics &amp; auto-updates** — engine availability, real versions (`yt-dlp`, `ffmpeg`, `ffprobe`, `vlc`), paths, log folder, silent startup update check against GitHub Releases (respecting prerelease channel), and inline changelog preview.
 - **System-level notifications** — Windows toast, macOS Notification Center, Linux `notify-send` on download finish, failure, conversion complete and engine setup ready (toggle in Settings).
 
 ### Convert &amp; organise
 - **Audio Studio** — extract MP3, M4A, AAC, WAV or FLAC with bitrate control, metadata and cover art.
 - **FFmpeg Studio** — inspect with `ffprobe`, remux MP4/MKV, transcode H.264/H.265/VP9 with CRF presets, scale, change fps, live progress, cancellation, never overwrites silently.
 - **History &amp; Library** — SQLite history with search, filters, friendly local dates, re-download, and a media library scan of your output folder.
-- **UI/UX** — dark/light themes, animated sidebar, smooth progress, toasts, empty/loading/error states, keyboard shortcuts (`Ctrl+1…0`, `Ctrl+B`), clipboard URL detection.
+- **UI/UX** — premium midnight-violet dark/light themes, icons + expandable/collapsible sidebar with live queue badge &amp; version card, full-width status bar, smooth progress, toasts, empty/loading/error states, keyboard shortcuts (`Ctrl+1…0`, `Ctrl+B`), clipboard URL detection, and zero flashing CMD windows on Windows.
 
 ## 📦 Install
 
