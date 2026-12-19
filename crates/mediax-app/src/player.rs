@@ -68,7 +68,7 @@ fn run_player_window(url: &str, title: &str) {
     };
 
     event_loop.run(move |event, _target, control_flow| {
-        control_flow.set_poll();
+        *control_flow = tao::event_loop::ControlFlow::Poll;
         if matches!(
             event,
             tao::event::Event::WindowEvent {
@@ -76,7 +76,7 @@ fn run_player_window(url: &str, title: &str) {
                 ..
             }
         ) {
-            control_flow.set_exit();
+            *control_flow = tao::event_loop::ControlFlow::Exit;
         }
         let _ = &webview;
     });
