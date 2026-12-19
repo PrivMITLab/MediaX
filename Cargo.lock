@@ -3214,7 +3214,7 @@ checksum = "2532096657941c2fea9c289d370a250971c689d4f143798ff67113ec042024a5"
 
 [[package]]
 name = "mediax-app"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "arboard",
  "image",
@@ -3237,7 +3237,7 @@ dependencies = [
 
 [[package]]
 name = "mediax-core"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "chrono",
  "rusqlite",

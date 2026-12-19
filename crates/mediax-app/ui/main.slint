@@ -3,11 +3,11 @@
 // bottom navigation shell per ANDROID.md.)
 
 import { Button, ProgressIndicator } from "std-widgets.slint";
-import { Theme, FormatRowData, QueueItemData, PlaylistRowData, DepRowData, LibraryRowData, HistoryRowData, SubtitleRowData, NavButton } from "theme.slint";
+import { Theme, FormatRowData, QueueItemData, PlaylistRowData, DepRowData, LibraryRowData, HistoryRowData, SubtitleRowData, ExtractorRowData, NavButton, NavSection } from "theme.slint";
 import {
-    PageDashboard, PageNewDownload, PageFormats, PageQueue, PagePlaylist,
-    PageAudio, PageConverter, PageLibrary, PageHistory, PageSettings,
-    PageAdvanced, PageDiagnostics,
+    PageDashboard, PageNewDownload, PageSocialMedia, PageImageDownloader, PageLiveStreams,
+    PageFormats, PageQueue, PagePlaylist, PageAudio, PageConverter, PageLibrary, PageHistory,
+    PageSettings, PageAdvanced, PageDiagnostics,
 } from "screens.slint";
 
 export { Theme }
@@ -149,9 +149,44 @@ export component AppWindow inherits Window {
     in-out property <bool> deps-busy;
     in-out property <string> app-update-status;
     in-out property <string> app-update-url;
+    in-out property <string> app-update-notes;
     in-out property <bool> app-update-busy;
     in-out property <bool> app-include-prerelease;
     in-out property <string> setup-status;
+
+    // ----- social media / extractors ---------------------------------------
+    in-out property <string> social-url;
+    in-out property <string> social-platform;
+    in-out property <string> social-kind;
+    in-out property <string> social-note;
+    in-out property <[ExtractorRowData]> extractors;
+    in-out property <int> extractor-count;
+    in-out property <bool> extractors-busy;
+    in-out property <string> extractor-search;
+
+    // ----- direct image downloader -----------------------------------------
+    in-out property <string> image-url;
+    in-out property <string> image-dir;
+    in-out property <string> image-name;
+    in-out property <image> image-preview;
+    in-out property <bool> has-image-preview;
+    in-out property <string> image-status;
+    in-out property <string> image-info;
+    in-out property <bool> image-busy;
+
+    // ----- live streams ----------------------------------------------------
+    in-out property <string> live-url;
+    in-out property <string> live-status;
+    in-out property <string> live-title;
+    in-out property <string> live-channel;
+    in-out property <image> live-thumb;
+    in-out property <bool> live-has-thumb;
+    in-out property <int> live-quality-index;
+    in-out property <bool> live-audio-only;
+    in-out property <int> live-container-index;
+    in-out property <bool> live-recording;
+    in-out property <bool> live-busy;
+    in-out property <string> live-message;
 
     // ----- toast -----------------------------------------------------------
     in-out property <string> toast-message;
@@ -186,6 +221,7 @@ export component AppWindow inherits Window {
     callback cancel-conversion();
     callback refresh-library();
     callback open-library-file(int);
+    callback play-local-file();
     callback refresh-history(string, string);
     callback open-history-location(int);
     callback copy-history-url(int);
@@ -203,6 +239,15 @@ export component AppWindow inherits Window {
     callback open-link(string);
     callback use-clipboard-url();
     callback clipboard-check();
+    callback social-inspect(string);
+    callback social-open-in-new(string);
+    callback load-extractors();
+    callback filter-extractors(string);
+    callback image-choose-dir();
+    callback download-image(string, string);
+    callback live-check(string);
+    callback live-start(string, bool, int, int);
+    callback live-stop();
 
     // Keyboard shortcuts (desktop): Ctrl+1..9, Ctrl+0 switch pages, Ctrl+B theme.
     FocusScope {
@@ -242,8 +287,8 @@ export component AppWindow inherits Window {
             }
 
             VerticalLayout {
-                padding: sidebar.collapsed ? 10px : 14px;
-                spacing: 4px;
+                padding: sidebar.collapsed ? 8px : 11px;
+                spacing: 3px;
                 HorizontalLayout {
                     height: 36px;
                     spacing: 8px;
@@ -280,13 +325,14 @@ export component AppWindow inherits Window {
                         background: toggle-ta.has-hover ? Theme.surface-2 : transparent;
                         border-width: 1px;
                         border-color: toggle-ta.has-hover ? Theme.border : transparent;
-                        Text {
-                            text: sidebar.collapsed ? "»" : "«";
-                            font-size: 15px;
-                            font-weight: 700;
-                            color: Theme.text-dim;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
+                        Image {
+                            source: sidebar.collapsed ? @image-url("icons/chevron-right.svg") : @image-url("icons/chevron-left.svg");
+                            width: 16px;
+                            height: 16px;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            image-fit: contain;
+                            colorize: Theme.text-dim;
                         }
                         toggle-ta := TouchArea {
                             mouse-cursor: pointer;
@@ -294,26 +340,30 @@ export component AppWindow inherits Window {
                         }
                     }
                 }
-                Rectangle { height: 6px; background: transparent; }
-                NavButton { icon: "⌂"; label: "Dashboard"; active: current-page == 0; collapsed: sidebar.collapsed; clicked => { current-page = 0; } }
-                NavButton { icon: "⬇"; label: "New Download"; active: current-page == 1; collapsed: sidebar.collapsed; clicked => { current-page = 1; } }
-                NavButton { icon: "⊞"; label: "Format Explorer"; active: current-page == 2; collapsed: sidebar.collapsed; clicked => { current-page = 2; } }
-                NavButton { icon: "≡"; label: "Download Queue"; active: current-page == 3; collapsed: sidebar.collapsed; badge: stat-active; clicked => { current-page = 3; } }
-                NavButton { icon: "☰"; label: "Playlists"; active: current-page == 4; collapsed: sidebar.collapsed; clicked => { current-page = 4; } }
-                NavButton { icon: "♪"; label: "Audio Studio"; active: current-page == 5; collapsed: sidebar.collapsed; clicked => { current-page = 5; } }
-                NavButton { icon: "⇄"; label: "FFmpeg Converter"; active: current-page == 6; collapsed: sidebar.collapsed; clicked => { current-page = 6; } }
-                NavButton { icon: "▣"; label: "Media Library"; active: current-page == 7; collapsed: sidebar.collapsed; clicked => { current-page = 7; } }
-                NavButton { icon: "◷"; label: "History"; active: current-page == 8; collapsed: sidebar.collapsed; clicked => { current-page = 8; } }
-                Rectangle { height: 4px; background: transparent; }
-                Rectangle { height: 1px; background: Theme.border; }
-                Rectangle { height: 4px; background: transparent; }
-                NavButton { icon: "⚙"; label: "Settings"; active: current-page == 9; collapsed: sidebar.collapsed; clicked => { current-page = 9; } }
-                NavButton { icon: "⚡"; label: "Advanced"; active: current-page == 10; collapsed: sidebar.collapsed; clicked => { current-page = 10; } }
-                NavButton { icon: "ℹ"; label: "Diagnostics"; active: current-page == 11; collapsed: sidebar.collapsed; clicked => { current-page = 11; } }
+                Rectangle { height: 2px; background: transparent; }
+                NavSection { label: "MAIN"; collapsed: sidebar.collapsed; }
+                NavButton { icon: @image-url("icons/home.svg"); label: "Dashboard"; active: current-page == 0; collapsed: sidebar.collapsed; clicked => { current-page = 0; } }
+                NavButton { icon: @image-url("icons/download.svg"); label: "New Download"; active: current-page == 1; collapsed: sidebar.collapsed; clicked => { current-page = 1; } }
+                NavButton { icon: @image-url("icons/globe.svg"); label: "Social Media"; active: current-page == 2; collapsed: sidebar.collapsed; clicked => { current-page = 2; } }
+                NavButton { icon: @image-url("icons/image.svg"); label: "Image Downloader"; active: current-page == 3; collapsed: sidebar.collapsed; clicked => { current-page = 3; } }
+                NavButton { icon: @image-url("icons/radio.svg"); label: "Live Streams"; active: current-page == 4; collapsed: sidebar.collapsed; clicked => { current-page = 4; } }
+                NavSection { label: "MEDIA TOOLS"; collapsed: sidebar.collapsed; }
+                NavButton { icon: @image-url("icons/grid.svg"); label: "Format Explorer"; active: current-page == 5; collapsed: sidebar.collapsed; clicked => { current-page = 5; } }
+                NavButton { icon: @image-url("icons/list.svg"); label: "Download Queue"; active: current-page == 6; collapsed: sidebar.collapsed; badge: stat-active; clicked => { current-page = 6; } }
+                NavButton { icon: @image-url("icons/playlist.svg"); label: "Playlists"; active: current-page == 7; collapsed: sidebar.collapsed; clicked => { current-page = 7; } }
+                NavButton { icon: @image-url("icons/music.svg"); label: "Audio Studio"; active: current-page == 8; collapsed: sidebar.collapsed; clicked => { current-page = 8; } }
+                NavButton { icon: @image-url("icons/sliders.svg"); label: "FFmpeg Converter"; active: current-page == 9; collapsed: sidebar.collapsed; clicked => { current-page = 9; } }
+                NavSection { label: "LIBRARY"; collapsed: sidebar.collapsed; }
+                NavButton { icon: @image-url("icons/folder.svg"); label: "Media Library"; active: current-page == 10; collapsed: sidebar.collapsed; clicked => { current-page = 10; } }
+                NavButton { icon: @image-url("icons/history.svg"); label: "History"; active: current-page == 11; collapsed: sidebar.collapsed; clicked => { current-page = 11; } }
+                NavSection { label: "SYSTEM"; collapsed: sidebar.collapsed; }
+                NavButton { icon: @image-url("icons/settings.svg"); label: "Settings"; active: current-page == 12; collapsed: sidebar.collapsed; clicked => { current-page = 12; } }
+                NavButton { icon: @image-url("icons/zap.svg"); label: "Advanced"; active: current-page == 13; collapsed: sidebar.collapsed; clicked => { current-page = 13; } }
+                NavButton { icon: @image-url("icons/info.svg"); label: "Diagnostics"; active: current-page == 14; collapsed: sidebar.collapsed; clicked => { current-page = 14; } }
                 Rectangle { vertical-stretch: 1; background: transparent; }
                 // Clickable version & channel card at sidebar bottom (opens Diagnostics/Updates).
                 if !sidebar.collapsed : Rectangle {
-                    height: 50px;
+                    height: 44px;
                     border-radius: 10px;
                     background: ver-ta.has-hover ? Theme.surface-2 : Theme.bg.with-alpha(0.55);
                     border-width: 1px;
@@ -321,13 +371,15 @@ export component AppWindow inherits Window {
                     HorizontalLayout {
                         padding-left: 10px;
                         padding-right: 10px;
-                        spacing: 8px;
+                        spacing: 9px;
                         alignment: start;
-                        Text {
-                            text: "✦";
-                            font-size: 16px;
-                            color: Theme.accent;
-                            vertical-alignment: center;
+                        Image {
+                            source: @image-url("icons/rocket.svg");
+                            width: 17px;
+                            height: 17px;
+                            y: (parent.height - self.height) / 2;
+                            image-fit: contain;
+                            colorize: Theme.accent;
                         }
                         VerticalLayout {
                             alignment: center;
@@ -349,10 +401,10 @@ export component AppWindow inherits Window {
                     }
                     ver-ta := TouchArea {
                         mouse-cursor: pointer;
-                        clicked => { current-page = 11; }
+                        clicked => { current-page = 14; }
                     }
                 }
-                if !sidebar.collapsed : Rectangle { height: 4px; background: transparent; }
+                if !sidebar.collapsed : Rectangle { height: 2px; background: transparent; }
                 // Theme toggle pill.
                 Rectangle {
                     height: 30px;
@@ -360,13 +412,24 @@ export component AppWindow inherits Window {
                     background: theme-ta.has-hover ? Theme.surface-2 : transparent;
                     border-width: 1px;
                     border-color: Theme.border;
-                    Text {
-                        text: sidebar.collapsed ? (Theme.dark ? "☀" : "☾") : (Theme.dark ? "☀  Light mode" : "☾  Dark mode");
-                        font-size: 11px;
-                        font-weight: 600;
-                        color: Theme.text-dim;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: center;
+                        Image {
+                            source: Theme.dark ? @image-url("icons/sun.svg") : @image-url("icons/moon.svg");
+                            width: 14px;
+                            height: 14px;
+                            y: (parent.height - self.height) / 2;
+                            image-fit: contain;
+                            colorize: Theme.text-dim;
+                        }
+                        if !sidebar.collapsed : Text {
+                            text: Theme.dark ? "Light mode" : "Dark mode";
+                            font-size: 11px;
+                            font-weight: 600;
+                            color: Theme.text-dim;
+                            vertical-alignment: center;
+                        }
                     }
                     theme-ta := TouchArea {
                         mouse-cursor: pointer;
@@ -393,9 +456,14 @@ export component AppWindow inherits Window {
                         stat-size: stat-size;
                         clipboard-url: clipboard-url;
                         engines-ready: engines-ready;
+                        app-update-status: app-update-status;
+                        app-update-url: app-update-url;
+                        app-update-notes: app-update-notes;
                         open-new-download => { current-page = 1; }
-                        open-queue => { current-page = 3; }
-                        open-diagnostics => { current-page = 11; }
+                        open-queue => { current-page = 6; }
+                        open-diagnostics => { current-page = 14; }
+                        play-local => { play-local-file(); }
+                        open-update(url) => { open-link(url); }
                         use-clipboard => { use-clipboard-url(); }
                     }
                     // Tall pages provide their own ScrollView so every section
@@ -431,7 +499,50 @@ export component AppWindow inherits Window {
                         toggle-embed-thumb(v) => { toggle-embed-thumb(v); }
                         toggle-embed-meta(v) => { toggle-embed-meta(v); }
                     }
-                    if current-page == 2 : PageFormats {
+                    if current-page == 2 : PageSocialMedia {
+                        social-url <=> social-url;
+                        social-platform: social-platform;
+                        social-kind: social-kind;
+                        social-note: social-note;
+                        extractors: extractors;
+                        extractor-count: extractor-count;
+                        extractors-busy: extractors-busy;
+                        extractor-search <=> extractor-search;
+                        inspect-url(u) => { social-inspect(u); }
+                        open-in-new(u) => { social-open-in-new(u); }
+                        load-extractors => { load-extractors(); }
+                        filter-extractors(q) => { filter-extractors(q); }
+                    }
+                    if current-page == 3 : PageImageDownloader {
+                        image-url <=> image-url;
+                        image-dir: image-dir;
+                        image-name <=> image-name;
+                        image-preview: image-preview;
+                        has-image-preview: has-image-preview;
+                        image-status: image-status;
+                        image-info: image-info;
+                        image-busy: image-busy;
+                        choose-dir => { image-choose-dir(); }
+                        download-image(u, n) => { download-image(u, n); }
+                    }
+                    if current-page == 4 : PageLiveStreams {
+                        live-url <=> live-url;
+                        live-status: live-status;
+                        live-title: live-title;
+                        live-channel: live-channel;
+                        live-thumb: live-thumb;
+                        live-has-thumb: live-has-thumb;
+                        live-quality-index <=> live-quality-index;
+                        live-audio-only <=> live-audio-only;
+                        live-container-index <=> live-container-index;
+                        live-recording: live-recording;
+                        live-busy: live-busy;
+                        live-message: live-message;
+                        check-live(u) => { live-check(u); }
+                        start-recording(u, a, q, c) => { live-start(u, a, q, c); }
+                        stop-recording => { live-stop(); }
+                    }
+                    if current-page == 5 : PageFormats {
                         has-metadata: has-metadata;
                         video-formats: video-formats;
                         audio-formats: audio-formats;
@@ -444,7 +555,7 @@ export component AppWindow inherits Window {
                         download-subtitles-only => { download-subtitles-only(); }
                         start-manual-merge => { start-manual-merge(); }
                     }
-                    if current-page == 3 : PageQueue {
+                    if current-page == 6 : PageQueue {
                         queue-items: queue-items;
                         cancel-download(id) => { queue-cancel(id); }
                         pause-download(id) => { queue-pause(id); }
@@ -453,7 +564,7 @@ export component AppWindow inherits Window {
                         clear-finished => { queue-clear-finished(); }
                         open-output(id) => { queue-open-output(id); }
                     }
-                    if current-page == 4 : PagePlaylist {
+                    if current-page == 7 : PagePlaylist {
                         pl-title: pl-title;
                         pl-channel: pl-channel;
                         pl-total: pl-total;
@@ -472,7 +583,7 @@ export component AppWindow inherits Window {
                         download-selected => { download-selected-playlist(); }
                         download-full => { download-full-playlist(); }
                     }
-                    if current-page == 5 : Flickable {
+                    if current-page == 8 : Flickable {
                         PageAudio {
                             has-metadata: has-metadata;
                             audio-formats: audio-formats;
@@ -484,7 +595,7 @@ export component AppWindow inherits Window {
                             set-bitrate(v) => { }
                         }
                     }
-                    if current-page == 6 : PageConverter {
+                    if current-page == 9 : PageConverter {
                         conv-input: conv-input;
                         conv-info: conv-info;
                         conv-running: conv-running;
@@ -503,14 +614,15 @@ export component AppWindow inherits Window {
                         run-conversion => { run-conversion(); }
                         cancel-conversion => { cancel-conversion(); }
                     }
-                    if current-page == 7 : PageLibrary {
+                    if current-page == 10 : PageLibrary {
                         files: library-files;
                         library-dir: library-dir;
                         refresh => { refresh-library(); }
                         choose-dir => { choose-download-dir(); }
+                        play-local => { play-local-file(); }
                         open-file(i) => { open-library-file(i); }
                     }
-                    if current-page == 8 : PageHistory {
+                    if current-page == 11 : PageHistory {
                         rows: history-rows;
                         filter-kind: history-filter;
                         search-text <=> history-search;
@@ -522,7 +634,7 @@ export component AppWindow inherits Window {
                         delete-entry(id) => { delete-history-entry(id); }
                         clear-history => { clear-history-all(); }
                     }
-                    if current-page == 9 : PageSettings {
+                    if current-page == 12 : PageSettings {
                         download-dir: download-dir;
                         max-concurrent <=> max-concurrent;
                         fragment-concurrency <=> fragment-concurrency;
@@ -540,7 +652,7 @@ export component AppWindow inherits Window {
                         choose-dir => { choose-download-dir(); }
                         toggle-theme(v) => { apply-theme(v); }
                     }
-                    if current-page == 10 : PageAdvanced {
+                    if current-page == 13 : PageAdvanced {
                         extractor-args <=> extractor-args;
                         custom-args <=> custom-args;
                         write-desc <=> write-desc;
@@ -550,7 +662,7 @@ export component AppWindow inherits Window {
                         command-preview: command-preview;
                         preview-command => { preview-command(); }
                     }
-                    if current-page == 11 : PageDiagnostics {
+                    if current-page == 14 : PageDiagnostics {
                         deps: dep-rows;
                         diag-platform: diag-platform;
                         diag-version: diag-version;
@@ -562,6 +674,7 @@ export component AppWindow inherits Window {
                         deps-busy: deps-busy;
                         app-update-status: app-update-status;
                         app-update-url: app-update-url;
+                        app-update-notes: app-update-notes;
                         app-update-busy: app-update-busy;
                         app-include-prerelease <=> app-include-prerelease;
                         check-dependencies => { check-dependencies(); }
@@ -621,7 +734,7 @@ export component AppWindow inherits Window {
                     font-size: 11px;
                     color: ab-ta.has-hover ? Theme.accent : Theme.text-dim;
                     vertical-alignment: center;
-                    ab-ta := TouchArea { mouse-cursor: pointer; clicked => { current-page = 11; } }
+                    ab-ta := TouchArea { mouse-cursor: pointer; clicked => { current-page = 14; } }
                 }
                 Text {
                     text: "⇄ Changelog";

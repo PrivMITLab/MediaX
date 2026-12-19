@@ -5,7 +5,7 @@ import { Button, LineEdit, CheckBox, ComboBox, SpinBox, Switch, ScrollView, List
 import {
     Theme, PageHeader, Card, ProgressBar, NavButton, StatCard, StateBadge, LinkChip,
     FormatRowData, QueueItemData, HistoryRowData, PlaylistRowData,
-    DepRowData, LibraryRowData, SubtitleRowData,
+    DepRowData, LibraryRowData, SubtitleRowData, ExtractorRowData,
 } from "theme.slint";
 
 // ---------------------------------------------------------------------------
@@ -18,10 +18,15 @@ export component PageDashboard inherits Rectangle {
     in property <string> stat-size;
     in property <string> clipboard-url;
     in property <bool> engines-ready;
+    in property <string> app-update-status;
+    in property <string> app-update-url;
+    in property <string> app-update-notes;
     callback open-new-download;
     callback use-clipboard;
     callback open-queue;
     callback open-diagnostics;
+    callback play-local;
+    callback open-update(string);
 
     background: transparent;
 
@@ -45,6 +50,37 @@ export component PageDashboard inherits Rectangle {
                 }
             }
 
+            if root.app-update-url != "" : Card {
+                height: root.app-update-notes != "" ? 116px : 68px;
+                HorizontalLayout {
+                    padding: 14px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        spacing: 4px;
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        Text {
+                            text: "🚀  " + root.app-update-status;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: Theme.success;
+                            overflow: elide;
+                        }
+                        if root.app-update-notes != "" : Text {
+                            text: root.app-update-notes;
+                            font-size: 11px;
+                            color: Theme.text-dim;
+                            wrap: word-wrap;
+                            overflow: elide;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        LinkChip { label: "Open release ↗"; clicked => { root.open-update(root.app-update-url); } }
+                    }
+                }
+            }
+
             if !root.engines-ready : Card {
                 height: 64px;
                 HorizontalLayout {
@@ -65,10 +101,10 @@ export component PageDashboard inherits Rectangle {
             HorizontalLayout {
                 spacing: 14px;
                 height: 104px;
-                StatCard { icon: "⬇"; label: "Completed Downloads"; value: root.stat-total; tint: #38bdf8; }
-                StatCard { icon: "▶"; label: "Active Downloads"; value: root.stat-active; tint: Theme.accent; }
-                StatCard { icon: "✕"; label: "Failed"; value: root.stat-failed; tint: Theme.danger; }
-                StatCard { icon: "⛁"; label: "Total Library Size"; value: root.stat-size; tint: Theme.warning; }
+                StatCard { icon: @image-url("icons/download.svg"); label: "Completed Downloads"; value: root.stat-total; tint: #38bdf8; }
+                StatCard { icon: @image-url("icons/play.svg"); label: "Active Downloads"; value: root.stat-active; tint: Theme.accent; }
+                StatCard { icon: @image-url("icons/alert-circle.svg"); label: "Failed"; value: root.stat-failed; tint: Theme.danger; }
+                StatCard { icon: @image-url("icons/database.svg"); label: "Total Library Size"; value: root.stat-size; tint: Theme.warning; }
             }
 
             Card {
@@ -109,6 +145,7 @@ export component PageDashboard inherits Rectangle {
                             }
                         }
                         Button { text: "View queue"; clicked => { root.open-queue(); } }
+                        Button { text: "▶ Play local file"; clicked => { root.play-local(); } }
                         Button { text: "Check updates"; clicked => { root.open-diagnostics(); } }
                     }
                 }
@@ -976,6 +1013,7 @@ export component PageLibrary inherits Rectangle {
     in property <string> library-dir;
     callback refresh;
     callback choose-dir;
+    callback play-local;
     callback open-file(int);
 
     background: transparent;
@@ -993,6 +1031,7 @@ export component PageLibrary inherits Rectangle {
             alignment: start;
             Button { text: "Refresh"; clicked => { root.refresh(); } }
             Button { text: "Change folder"; clicked => { root.choose-dir(); } }
+            Button { text: "▶ Play local file"; clicked => { root.play-local(); } }
         }
 
         if root.files.length == 0 : Card {
@@ -1328,6 +1367,7 @@ export component PageDiagnostics inherits Rectangle {
     in property <bool> deps-busy;
     in property <string> app-update-status;
     in property <string> app-update-url;
+    in property <string> app-update-notes;
     in property <bool> app-update-busy;
     in-out property <bool> app-include-prerelease;
     callback check-dependencies;
@@ -1369,16 +1409,24 @@ export component PageDiagnostics inherits Rectangle {
             }
         }
 
-        // App Updates card (checks GitHub Releases manually, respects prerelease flag)
+        // App Updates card (checks GitHub Releases automatically on launch & manually)
         Card {
-            height: 112px;
+            height: root.app-update-notes != "" ? 174px : 112px;
             HorizontalLayout {
                 padding: 14px;
                 spacing: 14px;
                 VerticalLayout {
                     spacing: 6px;
+                    horizontal-stretch: 1;
                     Text { text: "MediaX Updates"; font-size: 14px; font-weight: 700; color: Theme.text; }
                     Text { text: root.app-update-status == "" ? "Installed: v" + root.diag-version + " (" + root.diag-channel + "). Click Check for updates to query GitHub Releases." : root.app-update-status; font-size: 12px; color: Theme.text-dim; wrap: word-wrap; }
+                    if root.app-update-notes != "" : Text {
+                        text: root.app-update-notes;
+                        font-size: 11px;
+                        color: Theme.text-dim;
+                        wrap: word-wrap;
+                        overflow: elide;
+                    }
                     HorizontalLayout {
                         spacing: 14px;
                         CheckBox { text: "Include prereleases"; checked <=> root.app-include-prerelease; }
@@ -1460,6 +1508,446 @@ export component PageDiagnostics inherits Rectangle {
             }
         }
         Rectangle { height: 8px; background: transparent; }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Social Media & Supported Sites (yt-dlp --list-extractors)
+// ---------------------------------------------------------------------------
+export component PageSocialMedia inherits Rectangle {
+    in-out property <string> social-url;
+    in property <string> social-platform;
+    in property <string> social-kind;
+    in property <string> social-note;
+    in property <[ExtractorRowData]> extractors;
+    in property <int> extractor-count;
+    in property <bool> extractors-busy;
+    in-out property <string> extractor-search;
+    callback inspect-url(string);
+    callback open-in-new(string);
+    callback load-extractors();
+    callback filter-extractors(string);
+
+    background: transparent;
+
+    ScrollView {
+        VerticalLayout {
+            spacing: 14px;
+            padding-right: 10px;
+            PageHeader {
+                title: "Social Media & Supported Sites";
+                subtitle: "Detect platforms, check compatibility, and browse the live yt-dlp extractor list";
+            }
+
+            Card {
+                height: 152px;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+                    Text { text: "URL Platform Detector"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        LineEdit {
+                            horizontal-stretch: 1;
+                            placeholder-text: "Paste a YouTube, Instagram, Facebook, TikTok, X, Reddit, Vimeo, or Twitch URL...";
+                            text <=> root.social-url;
+                            edited(t) => { root.inspect-url(t); }
+                            accepted(t) => { root.inspect-url(t); }
+                        }
+                        Button { text: "Detect"; clicked => { root.inspect-url(root.social-url); } }
+                        Button {
+                            text: "Open in New Download";
+                            enabled: root.social-url != "";
+                            clicked => { root.open-in-new(root.social-url); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        if root.social-platform != "" : StateBadge {
+                            label: root.social-platform;
+                            tint: Theme.accent;
+                        }
+                        if root.social-kind != "" : StateBadge {
+                            label: root.social-kind;
+                            tint: Theme.accent-2;
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: root.social-note != "" ? root.social-note : "Paste any URL to detect platform and expected content type before downloading.";
+                            font-size: 12px;
+                            color: Theme.text-dim;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+
+            Card {
+                height: 168px;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 8px;
+                    Text { text: "Major Platform Notes"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                    Text { text: "• YouTube: public videos, Shorts, playlists, and live streams."; font-size: 12px; color: Theme.text-dim; }
+                    Text { text: "• Instagram: public Reels & video posts work via yt-dlp. Photo-only/private posts are limited and login-gated content is not bypassed."; font-size: 12px; color: Theme.text-dim; wrap: word-wrap; }
+                    Text { text: "• Facebook: public videos, Reels, and Watch links. Private or DRM-protected videos are not supported."; font-size: 12px; color: Theme.text-dim; wrap: word-wrap; }
+                    Text { text: "• TikTok, X / Twitter, Reddit, Vimeo, Dailymotion, Twitch: depends on your installed yt-dlp extractor version."; font-size: 12px; color: Theme.text-dim; wrap: word-wrap; }
+                }
+            }
+
+            Card {
+                height: 360px;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text {
+                            text: root.extractor-count > 0
+                                ? "Supported sites (" + root.extractor-count + " extractors installed)"
+                                : "Supported sites (live from installed yt-dlp)";
+                            font-size: 14px;
+                            font-weight: 700;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        LineEdit {
+                            width: 240px;
+                            placeholder-text: "Search extractor (e.g. insta, fb)...";
+                            text <=> root.extractor-search;
+                            edited(q) => { root.filter-extractors(q); }
+                        }
+                        Button {
+                            text: root.extractors-busy ? "Loading..." : "Load supported sites";
+                            enabled: !root.extractors-busy;
+                            clicked => { root.load-extractors(); }
+                        }
+                    }
+                    if root.extractors.length == 0 : Rectangle {
+                        vertical-stretch: 1;
+                        background: transparent;
+                        Text {
+                            text: root.extractors-busy
+                                ? "Querying yt-dlp --list-extractors..."
+                                : "Click \"Load supported sites\" to inspect every extractor supported by your installed yt-dlp.";
+                            font-size: 12px;
+                            color: Theme.text-dim;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+                    if root.extractors.length > 0 : ListView {
+                        vertical-stretch: 1;
+                        for ex in root.extractors : Rectangle {
+                            height: 36px;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 10px;
+                                Text {
+                                    text: ex.name;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    color: Theme.text;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                                StateBadge {
+                                    label: ex.note;
+                                    tint: ex.note == "currently broken" ? Theme.danger
+                                        : (ex.note == "live" ? Theme.warning : Theme.accent-2);
+                                }
+                            }
+                            Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.border; }
+                        }
+                    }
+                }
+            }
+            Rectangle { height: 8px; background: transparent; }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Direct Image URL Downloader (magic-byte verified + SSRF protected)
+// ---------------------------------------------------------------------------
+export component PageImageDownloader inherits Rectangle {
+    in-out property <string> image-url;
+    in property <string> image-dir;
+    in-out property <string> image-name;
+    in property <image> image-preview;
+    in property <bool> has-image-preview;
+    in property <string> image-status;
+    in property <string> image-info;
+    in property <bool> image-busy;
+    callback choose-dir();
+    callback download-image(string, string);
+
+    background: transparent;
+
+    ScrollView {
+        VerticalLayout {
+            spacing: 14px;
+            padding-right: 10px;
+            PageHeader {
+                title: "Image Downloader";
+                subtitle: "Download direct HTTP/HTTPS images (JPG, PNG, WebP, GIF, AVIF) with magic-byte verification";
+            }
+
+            Card {
+                height: 224px;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+                    Text { text: "Direct image URL"; font-size: 14px; font-weight: 700; color: Theme.text; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        LineEdit {
+                            horizontal-stretch: 1;
+                            placeholder-text: "https://example.com/photo.jpg";
+                            text <=> root.image-url;
+                            accepted(t) => { root.download-image(t, root.image-name); }
+                        }
+                        Button {
+                            text: root.image-busy ? "Downloading..." : "Download image";
+                            enabled: !root.image-busy && root.image-url != "";
+                            clicked => { root.download-image(root.image-url, root.image-name); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: "Save name:"; width: 88px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                        LineEdit {
+                            horizontal-stretch: 1;
+                            placeholder-text: "(optional) custom filename without extension";
+                            text <=> root.image-name;
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: "Output folder:"; width: 88px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: root.image-dir;
+                            font-size: 12px;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        Button { text: "Change folder"; clicked => { root.choose-dir(); } }
+                    }
+                    Text {
+                        text: root.image-status != "" ? root.image-status : "Safety: HTTP/HTTPS only, blocks localhost/private IPs (SSRF guard), 50 MiB limit, verifies real image bytes.";
+                        font-size: 11.5px;
+                        color: root.image-status != "" ? Theme.accent : Theme.text-dim;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            Card {
+                height: 300px;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text { text: "Preview"; font-size: 14px; font-weight: 700; color: Theme.text; horizontal-stretch: 1; }
+                        if root.image-info != "" : Text {
+                            text: root.image-info;
+                            font-size: 11.5px;
+                            color: Theme.success;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Rectangle {
+                        vertical-stretch: 1;
+                        border-radius: 10px;
+                        background: Theme.bg;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        if root.has-image-preview : Image {
+                            source: root.image-preview;
+                            width: parent.width - 16px;
+                            height: parent.height - 16px;
+                            x: 8px;
+                            y: 8px;
+                            image-fit: contain;
+                        }
+                        if !root.has-image-preview : Text {
+                            text: "Downloaded image preview appears here once verified.";
+                            font-size: 12px;
+                            color: Theme.text-dim;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+            Rectangle { height: 8px; background: transparent; }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Live Streams Detection & Recording
+// ---------------------------------------------------------------------------
+export component PageLiveStreams inherits Rectangle {
+    in-out property <string> live-url;
+    in property <string> live-status;
+    in property <string> live-title;
+    in property <string> live-channel;
+    in property <image> live-thumb;
+    in property <bool> live-has-thumb;
+    in-out property <int> live-quality-index;
+    in-out property <bool> live-audio-only;
+    in-out property <int> live-container-index;
+    in property <bool> live-recording;
+    in property <bool> live-busy;
+    in property <string> live-message;
+    callback check-live(string);
+    callback start-recording(string, bool, int, int);
+    callback stop-recording();
+
+    background: transparent;
+
+    ScrollView {
+        VerticalLayout {
+            spacing: 14px;
+            padding-right: 10px;
+            PageHeader {
+                title: "Live Streams";
+                subtitle: "Check live broadcast status and record supported streams via yt-dlp + MPEG-TS";
+            }
+
+            Card {
+                height: 148px;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+                    Text { text: "Stream URL"; font-size: 14px; font-weight: 700; color: Theme.text; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        LineEdit {
+                            horizontal-stretch: 1;
+                            placeholder-text: "Paste a YouTube Live, Twitch, or supported live stream URL...";
+                            text <=> root.live-url;
+                            accepted(t) => { root.check-live(t); }
+                        }
+                        Button {
+                            text: root.live-busy ? "Checking..." : "Check status";
+                            enabled: !root.live-busy && root.live-url != "";
+                            clicked => { root.check-live(root.live-url); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        if root.live-status != "" : StateBadge {
+                            label: root.live-status;
+                            tint: root.live-status == "Live" ? Theme.danger
+                                : (root.live-status == "Upcoming" ? Theme.warning : Theme.text-dim);
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: root.live-message != "" ? root.live-message : "No fabricated % or ETA is shown for open-ended live recordings.";
+                            font-size: 12px;
+                            color: Theme.text-dim;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+
+            Card {
+                height: 160px;
+                HorizontalLayout {
+                    padding: 14px;
+                    spacing: 14px;
+                    Rectangle {
+                        width: 220px;
+                        height: 128px;
+                        border-radius: 10px;
+                        background: Theme.bg;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        if root.live-has-thumb : Image {
+                            source: root.live-thumb;
+                            width: parent.width;
+                            height: parent.height;
+                            image-fit: cover;
+                        }
+                        if !root.live-has-thumb : Text {
+                            text: "No preview";
+                            font-size: 12px;
+                            color: Theme.text-dim;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 6px;
+                        Text {
+                            text: root.live-title != "" ? root.live-title : "Stream metadata will appear after checking status";
+                            font-size: 15px;
+                            font-weight: 700;
+                            color: Theme.text;
+                            wrap: word-wrap;
+                        }
+                        if root.live-channel != "" : Text {
+                            text: root.live-channel;
+                            font-size: 12px;
+                            color: Theme.text-dim;
+                        }
+                    }
+                }
+            }
+
+            Card {
+                height: 132px;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 12px;
+                    Text { text: "Recording Options"; font-size: 14px; font-weight: 700; color: Theme.text; }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        ComboBox {
+                            width: 150px;
+                            model: ["Best quality", "1080p", "720p", "480p"];
+                            current-index <=> root.live-quality-index;
+                        }
+                        ComboBox {
+                            width: 120px;
+                            model: ["MP4", "MKV", "TS"];
+                            current-index <=> root.live-container-index;
+                        }
+                        CheckBox {
+                            text: "Audio only";
+                            checked <=> root.live-audio-only;
+                        }
+                        Rectangle { horizontal-stretch: 1; background: transparent; }
+                        if !root.live-recording : Button {
+                            text: "Start recording";
+                            enabled: root.live-url != "";
+                            clicked => { root.start-recording(root.live-url, root.live-audio-only, root.live-quality-index, root.live-container-index); }
+                        }
+                        if root.live-recording : Button {
+                            text: "Stop recording";
+                            clicked => { root.stop-recording(); }
+                        }
+                    }
+                }
+            }
+            Rectangle { height: 8px; background: transparent; }
         }
     }
 }

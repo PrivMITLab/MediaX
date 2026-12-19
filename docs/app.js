@@ -3,16 +3,24 @@
   "use strict";
 
   var REPO = "https://github.com/PrivMITLab/MediaX";
-  var REL = REPO + "/releases/latest/download/";
-  var RELEASES = REPO + "/releases/latest";
   var version = window.MEDIAX_VERSION || "";
+  var RELEASES = version ? REPO + "/releases/tag/v" + version : REPO + "/releases";
+  var REL = version ? REPO + "/releases/download/v" + version + "/" : REPO + "/releases";
 
-  // Fill every version marker from the SSOT-synced docs/version.js.
+  function assetUrl(suffix) {
+    if (!version) return REPO + "/releases";
+    return REL + "MediaX-" + version + "-" + suffix;
+  }
+
+  // Fill every version marker and versioned download asset URL from docs/version.js.
   function paintVersions() {
     if (!version) return;
     document.querySelectorAll("[data-app-version]").forEach(function (el) {
-      // Markers carry a leading "v" (e.g. "v0.1.0-alpha.1"); optional data-raw shows the bare semver.
       el.textContent = el.hasAttribute("data-raw") ? version : "v" + version;
+    });
+    document.querySelectorAll("[data-dl-asset]").forEach(function (el) {
+      var suffix = el.getAttribute("data-dl-asset");
+      if (suffix) el.setAttribute("href", assetUrl(suffix));
     });
   }
 
@@ -31,28 +39,28 @@
   var OS_INFO = {
     windows: {
       label: "Download for Windows",
-      href: REL + "MediaX-Setup.exe",
-      note: "Detected <strong>Windows</strong> — grab the installer. A portable <code>.exe</code> is also available."
+      href: assetUrl("Windows-x64-Setup.exe"),
+      note: "Detected <strong>Windows</strong> — grab the installer (or portable <code>.zip</code> below). Unsigned pre-release."
     },
     android: {
       label: "Download for Android",
-      href: REL + "MediaX-Android-arm64.apk",
+      href: assetUrl("Android-arm64.apk"),
       note: "Detected <strong>Android</strong> — install the ARM64 APK (Android 11+)."
     },
     macos: {
-      label: "Get MediaX for macOS",
-      href: RELEASES,
-      note: "Detected <strong>macOS</strong> — download the release binary or build from source (see docs)."
+      label: "Download for macOS",
+      href: assetUrl("macOS-arm64.tar.gz"),
+      note: "Detected <strong>macOS</strong> — Apple Silicon archive (<code>.tar.gz</code>)."
     },
     linux: {
-      label: "Get MediaX for Linux",
-      href: RELEASES,
-      note: "Detected <strong>Linux</strong> — download the release binary or build from source (see docs)."
+      label: "Download for Linux",
+      href: assetUrl("Linux-x64.tar.gz"),
+      note: "Detected <strong>Linux</strong> — x86_64 archive (<code>.tar.gz</code>)."
     },
     other: {
       label: "Download latest release",
       href: RELEASES,
-      note: "Windows 10/11 · Linux · macOS · Android 11+ — pick your platform on the releases page."
+      note: "Windows 10/11 · Linux · macOS · Android 11+ — pick your platform below."
     }
   };
 

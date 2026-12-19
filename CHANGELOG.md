@@ -11,7 +11,14 @@ See [VERSIONING.md](docs/guides/VERSIONING.md) and [RELEASE_PROCESS.md](docs/gui
 ## [Unreleased]
 
 ### Added
-- Fresh SemVer + prerelease versioning lifecycle starting at `0.1.0-alpha.1`.
+- **Showcase website audit fixes (`docs/`)**: added per-platform download cards (Windows Setup/Portable, Linux, macOS, Android), the exact Microsoft unsigned / SmartScreen / Smart App Control warning callout, SHA-256 verification commands, Changelog link, and fixed 404 versioned download URLs & `docs/guides/` links.
+- **Automatic in-app update check & changelog preview**: non-blocking startup check queries GitHub Releases (respecting the `Include prereleases` toggle) and displays a banner on **Dashboard** & **Diagnostics** with release notes summary and **`Open release ↗`**.
+- **Standalone local video player**: added **`▶ Play local file`** button on **Dashboard** and **Media Library** (opens native file picker and plays via **VLC** with full controls, falling back to system default).
+- Documented the **prerelease-only lifecycle** (`skip-github-release: true` until manually tagging a stable release) and added the Microsoft unsigned/SmartScreen warning across `WINDOWS.md`, `INSTALLATION.md`, and `docs/index.html`.
+
+### Fixed
+- Website mobile header overlap at `375px` width, light-mode contrast for `<code>` / `.inline-link` / floating pills, and missing screenshot badge overlap (`.shot-ph` fallback).
+- Broken website doc links pointing to root instead of `docs/guides/`.
 - Dedicated `.github/workflows/version-check.yml` enforcing SSOT and tag matching.
 - Prerelease support in `scripts/version.py`, `android/app/build.gradle.kts`, and `crates/mediax-app/build.rs`.
 - Build metadata env injection (`MEDIAX_VERSION`, `MEDIAX_CHANNEL`, `MEDIAX_GIT_SHA`) and numeric Windows PE version stripping.

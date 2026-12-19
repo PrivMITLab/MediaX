@@ -1059,4 +1059,127 @@ footer {
   .float-pill {
     display: none;
   }
+  .nav-inner {
+    gap: 8px;
+  }
+  .nav-actions {
+    gap: 6px;
+  }
+  .nav-actions .btn-ghost {
+    display: none;
+  }
+  .nav-actions .btn-primary.btn-sm {
+    padding: 7px 10px;
+    font-size: 12.5px;
+  }
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+  }
+  .eyebrow {
+    flex-wrap: wrap;
+    border-radius: 14px;
+  }
+}
+
+/* ------------------------------------------------------ download grid & warning */
+.dl-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 22px;
+}
+.dl-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dl-card h3 {
+  margin: 0;
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dl-card .dl-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.dl-card .dl-note {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.dl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+.dl-win {
+  grid-column: span 3;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 20px;
+  align-items: start;
+}
+.warn-box {
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  border-radius: 12px;
+  padding: 14px 16px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+.warn-box p {
+  margin: 0 0 8px;
+}
+.warn-box ol {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+}
+.shot-card .shot-ph {
+  width: 100%;
+  aspect-ratio: 1180 / 760;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+  font-size: 13px;
+  background: var(--bg-2);
+  border: 1px dashed var(--border-strong);
+}
+:root[data-theme="light"] code {
+  color: #4c1d95;
+  background: rgba(124, 58, 237, 0.09);
+}
+:root[data-theme="light"] .inline-link {
+  color: #5b21b6;
+}
+:root[data-theme="light"] .eyebrow code {
+  color: #5b21b6;
+}
+:root[data-theme="light"] .float-pill.p1 {
+  color: #0e7490;
+}
+:root[data-theme="light"] .float-pill.p2 {
+  color: #5b21b6;
+}
+@media (max-width: 900px) {
+  .dl-grid {
+    grid-template-columns: 1fr;
+  }
+  .dl-win {
+    grid-column: span 1;
+    grid-template-columns: 1fr;
+  }
 }
