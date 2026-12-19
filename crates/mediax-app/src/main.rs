@@ -1923,6 +1923,13 @@ rt.spawn(async move {
         ui.on_open_logs(move || {
             let _ = open::that(ctx2.data_dir.join("logs"));
         });
+        ui.on_open_link(move |url| {
+            let url = url.as_str();
+            // Only ever hand https links (project credits / licenses) to the OS.
+            if url.starts_with("https://") {
+                let _ = open::that(url);
+            }
+        });
     }
 
     // ---- in-app player -----------------------------------------------------------------------

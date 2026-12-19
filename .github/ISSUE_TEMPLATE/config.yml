@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: MediaX Documentation & Website
+    url: https://privmitlab.github.io/MediaX/
+    about: Installation guides, features, and downloads.
+  - name: Report a Security Vulnerability
+    url: https://github.com/PrivMITLab/MediaX/blob/main/SECURITY.md
+    about: Please follow the responsible disclosure guidelines in SECURITY.md.

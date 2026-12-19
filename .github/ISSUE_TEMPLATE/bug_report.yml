@@ -1,0 +1,56 @@
+name: Bug report
+description: Report a crash, broken download, preview issue, or UI bug in MediaX
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug! Please include enough detail to reproduce it on your platform.
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows 11 (x64)
+        - Windows 10 (x64)
+        - Android 11+
+        - Linux (x64)
+        - macOS (ARM64)
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: MediaX version
+      placeholder: "e.g. v0.1.3"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected to happen.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open MediaX
+        2. Paste URL ...
+        3. Click ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Diagnostics / logs (optional)
+      description: Paste relevant lines from Diagnostics -> Open logs (remove any personal paths or secrets).
+      render: text

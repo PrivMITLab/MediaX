@@ -13,6 +13,7 @@ Usage:
 
 Surfaces covered:
     * VERSION                              (source of truth)
+    * .release-please-manifest.json        Release Please current version
     * Cargo.toml                           [workspace.package] version
     * Cargo.lock                           mediax-core / mediax-app package versions
     * packaging/windows/MediaX.iss         #define MyAppVersion
@@ -39,6 +40,11 @@ NUM = r"(?P<ver>\d+\.\d+\.\d+)"
 
 # (relative path, human label, regex with named groups pre / ver / post)
 PINNED = [
+    (
+        ".release-please-manifest.json",
+        "Release Please manifest version",
+        re.compile(r'("\."\s*:\s*")(?P<ver>\d+\.\d+\.\d+)(")'),
+    ),
     (
         "Cargo.toml",
         "workspace package version",

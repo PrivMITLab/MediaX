@@ -146,6 +146,33 @@ export component ProgressBar inherits Rectangle {
     }
 }
 
+// Clickable pill used in the in-app credits / about section.
+export component LinkChip inherits Rectangle {
+    in property <string> label;
+    callback clicked;
+
+    height: 28px;
+    min-width: tl.preferred-width + 26px;
+    border-radius: 14px;
+    background: touch.has-hover ? Theme.accent-dim : Theme.surface-2;
+    border-width: 1px;
+    border-color: touch.has-hover ? Theme.accent : Theme.border;
+
+    tl := Text {
+        text: root.label;
+        font-size: 11px;
+        font-weight: 600;
+        color: Theme.accent;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 // Sidebar navigation entry.
 export component NavButton inherits Rectangle {
     in property <string> label;

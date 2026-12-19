@@ -1,0 +1,29 @@
+name: Release Please
+
+# Opens/updates a release PR from Conventional Commits.
+# Maintainer policy: merge the release PR, then manually create/push the
+# approved vMAJOR.MINOR.PATCH tag (or run the Desktop builds workflow manually)
+# so build.yml and android.yml build, checksum, and publish the release.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-please-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Prepare release PR
+    runs-on: ubuntu-latest
+    steps:
+      - uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-release: true

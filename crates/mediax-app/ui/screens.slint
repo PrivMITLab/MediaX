@@ -3,7 +3,7 @@
 
 import { Button, LineEdit, CheckBox, ComboBox, SpinBox, Switch, ScrollView, ListView } from "std-widgets.slint";
 import {
-    Theme, PageHeader, Card, ProgressBar, NavButton, StatCard, StateBadge,
+    Theme, PageHeader, Card, ProgressBar, NavButton, StatCard, StateBadge, LinkChip,
     FormatRowData, QueueItemData, HistoryRowData, PlaylistRowData,
     DepRowData, LibraryRowData, SubtitleRowData,
 } from "theme.slint";
@@ -1147,11 +1147,13 @@ export component PageDiagnostics inherits Rectangle {
     callback check-dependencies;
     callback update-engines;
     callback open-logs;
+    callback open-link(string);
 
     background: transparent;
 
-    VerticalLayout {
-        spacing: 16px;
+    ScrollView {
+        VerticalLayout {
+            spacing: 16px;
         PageHeader {
             title: "Diagnostics & Dependencies";
             subtitle: "Engine health, versions and repair";
@@ -1180,6 +1182,7 @@ export component PageDiagnostics inherits Rectangle {
         }
 
         Card {
+            height: 220px;
             VerticalLayout {
                 padding: 8px;
                 ListView {
@@ -1202,13 +1205,50 @@ export component PageDiagnostics inherits Rectangle {
         }
 
         Card {
-            height: 80px;
+            height: 88px;
             VerticalLayout {
                 padding: 12px;
                 spacing: 6px;
                 Text { text: "Update policy"; font-size: 13px; font-weight: 700; color: Theme.text; }
                 Text { text: "Engines are updated only from official release channels and only after SHA-256 checksum verification. A working binary is never silently replaced — updates go through a staging directory with rollback."; font-size: 11px; color: Theme.text-dim; wrap: word-wrap; }
             }
+        }
+
+        // Thanks / credits: every dependency links to its upstream project.
+        Card {
+            height: 212px;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                Text { text: "Credits & thanks"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                Text { text: "MediaX stands on the shoulders of open-source software. Thank you to every maintainer and contributor — click any pill to open the project."; font-size: 11px; color: Theme.text-dim; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    LinkChip { label: "yt-dlp ↗"; clicked => { root.open-link("https://github.com/yt-dlp/yt-dlp"); } }
+                    LinkChip { label: "FFmpeg ↗"; clicked => { root.open-link("https://ffmpeg.org"); } }
+                    LinkChip { label: "Rust ↗"; clicked => { root.open-link("https://www.rust-lang.org"); } }
+                    LinkChip { label: "Slint ↗"; clicked => { root.open-link("https://slint.dev"); } }
+                    LinkChip { label: "SQLite ↗"; clicked => { root.open-link("https://sqlite.org"); } }
+                    LinkChip { label: "Tokio ↗"; clicked => { root.open-link("https://tokio.rs"); } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    LinkChip { label: "wry ↗"; clicked => { root.open-link("https://github.com/tauri-apps/wry"); } }
+                    LinkChip { label: "tao ↗"; clicked => { root.open-link("https://github.com/tauri-apps/tao"); } }
+                    LinkChip { label: "notify-rust ↗"; clicked => { root.open-link("https://github.com/hoodie/notify-rust"); } }
+                    LinkChip { label: "serde ↗"; clicked => { root.open-link("https://serde.rs"); } }
+                    LinkChip { label: "rusqlite ↗"; clicked => { root.open-link("https://github.com/rusqlite/rusqlite"); } }
+                    LinkChip { label: "All licenses ↗"; clicked => { root.open-link("https://github.com/PrivMITLab/MediaX/blob/main/THIRD_PARTY_LICENSES.md"); } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    LinkChip { label: "MediaX on GitHub ↗"; clicked => { root.open-link("https://github.com/PrivMITLab/MediaX"); } }
+                    LinkChip { label: "Website ↗"; clicked => { root.open-link("https://privmitlab.github.io/MediaX/"); } }
+                    LinkChip { label: "Report an issue ↗"; clicked => { root.open-link("https://github.com/PrivMITLab/MediaX/issues"); } }
+                }
+            }
+        }
+        Rectangle { height: 8px; background: transparent; }
         }
     }
 }

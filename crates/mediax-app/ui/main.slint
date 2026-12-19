@@ -187,6 +187,7 @@ export component AppWindow inherits Window {
     callback check-dependencies();
     callback update-engines();
     callback open-logs();
+    callback open-link(string);
     callback use-clipboard-url();
     callback clipboard-check();
 
@@ -426,6 +427,7 @@ export component AppWindow inherits Window {
                         check-dependencies => { check-dependencies(); }
                         update-engines => { update-engines(); }
                         open-logs => { open-logs(); }
+                        open-link(url) => { open-link(url); }
                     }
                 }
             }
