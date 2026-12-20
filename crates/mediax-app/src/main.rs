@@ -52,7 +52,14 @@ struct AppLogEntry {
 }
 
 fn format_log_time() -> String {
-    chrono::Local::now().format("%H:%M:%S").to_string()
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let h = (secs / 3600) % 24;
+    let m = (secs / 60) % 60;
+    let s = secs % 60;
+    format!("{:02}:{:02}:{:02}", h, m, s)
 }
 
 fn push_log(ctx: &Arc<Ctx>, level: &str, source: &str, message: &str) {
@@ -2971,10 +2978,7 @@ rt.spawn(async move {
             let Some(ui) = w.upgrade() else { return };
             let text = format_logs_report(&filtered_log_entries(&ui, &ctx));
             let file_name = format!("mediax-logs-{}.txt", APP_VERSION);
-            if let Some(dest) = rfd::FileDialog::new()
-                .set_file_name(&file_name)
-                .save_file()
-            {
+            if let Some(dest) = rfd::FileDialog::new().set_file_name(&file_name).save_file() {
                 match std::fs::write(&dest, text) {
                     Ok(_) => toast(&ui, &format!("Saved logs: {}", dest.display())),
                     Err(e) => toast(&ui, &format!("Export failed: {}", e)),
