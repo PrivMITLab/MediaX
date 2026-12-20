@@ -18,6 +18,7 @@ export component PageDashboard inherits Rectangle {
     in property <string> stat-size;
     in property <string> clipboard-url;
     in property <bool> engines-ready;
+    in property <bool> deps-busy;
     in property <string> app-update-status;
     in property <string> app-update-url;
     in property <string> app-update-notes;
@@ -82,7 +83,9 @@ export component PageDashboard inherits Rectangle {
                 }
             }
 
-            if !root.engines-ready : Card {
+            // Only warn after the dependency check finishes (never flash while
+            // engines are still being detected or auto-installed on startup).
+            if !root.engines-ready && !root.deps-busy : Card {
                 height: 64px;
                 HorizontalLayout {
                     padding: 12px;
@@ -99,13 +102,31 @@ export component PageDashboard inherits Rectangle {
                 }
             }
 
-            HorizontalLayout {
+            // Responsive stats: 2x2 grid on narrow windows (down to 940px min
+            // width) and a single 4-card row on normal widths, so cards never
+            // clip at the window edge.
+            if root.width >= 840px : HorizontalLayout {
                 spacing: 14px;
                 height: 104px;
                 StatCard { icon: @image-url("icons/download.svg"); label: "Completed Downloads"; value: root.stat-total; tint: #38bdf8; }
                 StatCard { icon: @image-url("icons/play.svg"); label: "Active Downloads"; value: root.stat-active; tint: Theme.accent; }
                 StatCard { icon: @image-url("icons/alert-circle.svg"); label: "Failed"; value: root.stat-failed; tint: Theme.danger; }
                 StatCard { icon: @image-url("icons/database.svg"); label: "Total Library Size"; value: root.stat-size; tint: Theme.warning; }
+            }
+            if root.width < 840px : VerticalLayout {
+                spacing: 14px;
+                HorizontalLayout {
+                    spacing: 14px;
+                    height: 104px;
+                    StatCard { icon: @image-url("icons/download.svg"); label: "Completed Downloads"; value: root.stat-total; tint: #38bdf8; }
+                    StatCard { icon: @image-url("icons/play.svg"); label: "Active Downloads"; value: root.stat-active; tint: Theme.accent; }
+                }
+                HorizontalLayout {
+                    spacing: 14px;
+                    height: 104px;
+                    StatCard { icon: @image-url("icons/alert-circle.svg"); label: "Failed"; value: root.stat-failed; tint: Theme.danger; }
+                    StatCard { icon: @image-url("icons/database.svg"); label: "Total Library Size"; value: root.stat-size; tint: Theme.warning; }
+                }
             }
 
             Card {
@@ -1627,7 +1648,7 @@ export component PageDiagnostics inherits Rectangle {
 
         // Thanks / credits: every dependency links to its upstream project.
         Card {
-            height: 236px;
+            height: 384px;
             VerticalLayout {
                 padding: 14px;
                 spacing: 10px;
@@ -1636,26 +1657,60 @@ export component PageDiagnostics inherits Rectangle {
                 HorizontalLayout {
                     spacing: 8px;
                     LinkChip { label: "yt-dlp ↗"; clicked => { root.open-link("https://github.com/yt-dlp/yt-dlp"); } }
-                    LinkChip { label: "FFmpeg ↗"; clicked => { root.open-link("https://ffmpeg.org"); } }
+                    LinkChip { label: "FFmpeg / FFprobe ↗"; clicked => { root.open-link("https://ffmpeg.org"); } }
+                    LinkChip { label: "VLC ↗"; clicked => { root.open-link("https://www.videolan.org/vlc/"); } }
+                    LinkChip { label: "Python / Chaquopy ↗"; clicked => { root.open-link("https://github.com/chaquo/chaquopy"); } }
                     LinkChip { label: "Rust ↗"; clicked => { root.open-link("https://www.rust-lang.org"); } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
                     LinkChip { label: "Slint ↗"; clicked => { root.open-link("https://slint.dev"); } }
-                    LinkChip { label: "SQLite ↗"; clicked => { root.open-link("https://sqlite.org"); } }
                     LinkChip { label: "Tokio ↗"; clicked => { root.open-link("https://tokio.rs"); } }
+                    LinkChip { label: "SQLite ↗"; clicked => { root.open-link("https://sqlite.org"); } }
+                    LinkChip { label: "rusqlite ↗"; clicked => { root.open-link("https://github.com/rusqlite/rusqlite"); } }
+                    LinkChip { label: "serde ↗"; clicked => { root.open-link("https://serde.rs"); } }
+                    LinkChip { label: "serde_json ↗"; clicked => { root.open-link("https://github.com/serde-rs/json"); } }
                 }
                 HorizontalLayout {
                     spacing: 8px;
                     LinkChip { label: "wry ↗"; clicked => { root.open-link("https://github.com/tauri-apps/wry"); } }
                     LinkChip { label: "tao ↗"; clicked => { root.open-link("https://github.com/tauri-apps/tao"); } }
                     LinkChip { label: "notify-rust ↗"; clicked => { root.open-link("https://github.com/hoodie/notify-rust"); } }
-                    LinkChip { label: "serde ↗"; clicked => { root.open-link("https://serde.rs"); } }
-                    LinkChip { label: "rusqlite ↗"; clicked => { root.open-link("https://github.com/rusqlite/rusqlite"); } }
-                    LinkChip { label: "All licenses ↗"; clicked => { root.open-link("https://github.com/PrivMITLab/MediaX/blob/main/docs/guides/THIRD_PARTY_LICENSES.md"); } }
+                    LinkChip { label: "rfd ↗"; clicked => { root.open-link("https://github.com/PolyMeilex/rfd"); } }
+                    LinkChip { label: "open ↗"; clicked => { root.open-link("https://github.com/Byron/open-rs"); } }
+                    LinkChip { label: "arboard ↗"; clicked => { root.open-link("https://github.com/1Password/arboard"); } }
                 }
                 HorizontalLayout {
                     spacing: 8px;
+                    LinkChip { label: "thiserror ↗"; clicked => { root.open-link("https://github.com/dtolnay/thiserror"); } }
+                    LinkChip { label: "tracing ↗"; clicked => { root.open-link("https://github.com/tokio-rs/tracing"); } }
+                    LinkChip { label: "tracing-subscriber ↗"; clicked => { root.open-link("https://github.com/tokio-rs/tracing"); } }
+                    LinkChip { label: "tracing-appender ↗"; clicked => { root.open-link("https://github.com/tokio-rs/tracing"); } }
+                    LinkChip { label: "sha2 ↗"; clicked => { root.open-link("https://github.com/RustCrypto/hashes"); } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    LinkChip { label: "chrono ↗"; clicked => { root.open-link("https://github.com/chronotope/chrono"); } }
+                    LinkChip { label: "image ↗"; clicked => { root.open-link("https://github.com/image-rs/image"); } }
+                    LinkChip { label: "tempfile ↗"; clicked => { root.open-link("https://github.com/Stebalien/tempfile"); } }
+                    LinkChip { label: "winresource ↗"; clicked => { root.open-link("https://github.com/nabijaczleweli/winresource"); } }
+                    LinkChip { label: "slint-build ↗"; clicked => { root.open-link("https://github.com/slint-ui/slint"); } }
+                    LinkChip { label: "AndroidX ↗"; clicked => { root.open-link("https://developer.android.com/jetpack/androidx"); } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    LinkChip { label: "Inno Setup ↗"; clicked => { root.open-link("https://jrsoftware.org/isinfo.php"); } }
+                    LinkChip { label: "Kotlin ↗"; clicked => { root.open-link("https://kotlinlang.org"); } }
+                    LinkChip { label: "Gradle ↗"; clicked => { root.open-link("https://gradle.org"); } }
+                    LinkChip { label: "GitHub Actions ↗"; clicked => { root.open-link("https://github.com/features/actions"); } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    LinkChip { label: "All licenses ↗"; clicked => { root.open-link("https://github.com/PrivMITLab/MediaX/blob/main/docs/guides/THIRD_PARTY_LICENSES.md"); } }
                     LinkChip { label: "MediaX on GitHub ↗"; clicked => { root.open-link("https://github.com/PrivMITLab/MediaX"); } }
                     LinkChip { label: "Website ↗"; clicked => { root.open-link("https://privmitlab.github.io/MediaX/"); } }
                     LinkChip { label: "Report an issue ↗"; clicked => { root.open-link("https://github.com/PrivMITLab/MediaX/issues"); } }
+                    LinkChip { label: "Releases ↗"; clicked => { root.open-link("https://github.com/PrivMITLab/MediaX/releases"); } }
                 }
             }
         }

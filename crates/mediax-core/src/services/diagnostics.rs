@@ -71,85 +71,107 @@ pub async fn check_dependencies(
 ) -> DiagnosticsReport {
     let mut deps = Vec::new();
 
-    match YtDlp::detect(managed_bin_dirs) {
-        Ok(engine) => {
-            let version = engine.version().await.unwrap_or_default();
-            let source =
-                crate::services::update::engine_source_label(&engine.binary, managed_bin_dirs);
-            deps.push(DependencyStatus {
-                name: "yt-dlp".into(),
-                available: !version.is_empty(),
-                version: version.clone(),
-                path: engine.binary.to_string_lossy().to_string(),
-                healthy: !version.is_empty(),
-                message: if version.is_empty() {
-                    "binary found but --version failed".into()
-                } else {
-                    format!("ready ({}, {})", version, source)
-                },
-            });
-        }
-        Err(e) => deps.push(DependencyStatus::missing("yt-dlp", &e.to_string())),
-    }
-
-    match Ffmpeg::detect(managed_bin_dirs) {
-        Ok(engine) => {
-            let ver = engine
-                .version()
-                .await
-                .ok()
-                .map(|line| parse_short_version(&line, "ffmpeg"));
-            let ok = ver.as_deref().is_some_and(|v| !v.is_empty());
-            let source =
-                crate::services::update::engine_source_label(&engine.binary, managed_bin_dirs);
-            deps.push(DependencyStatus {
-                name: "ffmpeg".into(),
-                available: ok,
-                version: ver.clone().unwrap_or_default(),
-                path: engine.binary.to_string_lossy().to_string(),
-                healthy: ok,
-                message: if ok {
-                    format!("ready ({})", source)
-                } else {
-                    "binary found but failed to run".into()
-                },
-            });
-        }
-        Err(e) => deps.push(DependencyStatus::missing("ffmpeg", &e.to_string())),
-    }
-
+    // Detect binaries synchronously, then query versions in parallel so startup
+    // diagnostics never stall on sequential process spawns (notably on Windows
+    // where antivirus may scan fresh engine binaries on first run).
+    let yt_engine = YtDlp::detect(managed_bin_dirs);
+    let ff_engine = Ffmpeg::detect(managed_bin_dirs);
     // ffprobe lives next to ffmpeg in every supported distribution.
-    let ffprobe = match Ffmpeg::detect(managed_bin_dirs) {
-        Ok(ff) => {
-            let p = ff
-                .binary
+    let ffprobe_path = match &ff_engine {
+        Ok(ff) => Some(
+            ff.binary
                 .parent()
                 .unwrap_or_else(|| std::path::Path::new("."))
                 .join(if cfg!(windows) {
                     "ffprobe.exe"
                 } else {
                     "ffprobe"
-                });
-            if p.is_file() {
-                let ver = read_tool_version(&p, "-version", "ffprobe")
-                    .await
-                    .unwrap_or_else(|| "detected".into());
-                let source = crate::services::update::engine_source_label(&p, managed_bin_dirs);
-                DependencyStatus {
-                    name: "ffprobe".into(),
-                    available: true,
-                    version: ver,
-                    path: p.to_string_lossy().to_string(),
-                    healthy: true,
-                    message: format!("ready ({})", source),
-                }
-            } else {
-                DependencyStatus::missing("ffprobe", "not found next to ffmpeg")
-            }
-        }
-        Err(e) => DependencyStatus::missing("ffprobe", &e.to_string()),
+                }),
+        ),
+        Err(_) => None,
     };
-    deps.push(ffprobe);
+
+    let (yt_status, ff_status, fp_status) = tokio::join!(
+        async {
+            match &yt_engine {
+                Ok(engine) => {
+                    let version = engine.version().await.unwrap_or_default();
+                    let source = crate::services::update::engine_source_label(
+                        &engine.binary,
+                        managed_bin_dirs,
+                    );
+                    DependencyStatus {
+                        name: "yt-dlp".into(),
+                        available: !version.is_empty(),
+                        version: version.clone(),
+                        path: engine.binary.to_string_lossy().to_string(),
+                        healthy: !version.is_empty(),
+                        message: if version.is_empty() {
+                            "binary found but --version failed".into()
+                        } else {
+                            format!("ready ({}, {})", version, source)
+                        },
+                    }
+                }
+                Err(e) => DependencyStatus::missing("yt-dlp", &e.to_string()),
+            }
+        },
+        async {
+            match &ff_engine {
+                Ok(engine) => {
+                    let ver = engine
+                        .version()
+                        .await
+                        .ok()
+                        .map(|line| parse_short_version(&line, "ffmpeg"));
+                    let ok = ver.as_deref().is_some_and(|v| !v.is_empty());
+                    let source = crate::services::update::engine_source_label(
+                        &engine.binary,
+                        managed_bin_dirs,
+                    );
+                    DependencyStatus {
+                        name: "ffmpeg".into(),
+                        available: ok,
+                        version: ver.clone().unwrap_or_default(),
+                        path: engine.binary.to_string_lossy().to_string(),
+                        healthy: ok,
+                        message: if ok {
+                            format!("ready ({})", source)
+                        } else {
+                            "binary found but failed to run".into()
+                        },
+                    }
+                }
+                Err(e) => DependencyStatus::missing("ffmpeg", &e.to_string()),
+            }
+        },
+        async {
+            match &ffprobe_path {
+                Some(p) if p.is_file() => {
+                    let ver = read_tool_version(p, "-version", "ffprobe")
+                        .await
+                        .unwrap_or_else(|| "detected".into());
+                    let source = crate::services::update::engine_source_label(p, managed_bin_dirs);
+                    DependencyStatus {
+                        name: "ffprobe".into(),
+                        available: true,
+                        version: ver,
+                        path: p.to_string_lossy().to_string(),
+                        healthy: true,
+                        message: format!("ready ({})", source),
+                    }
+                }
+                Some(_) => DependencyStatus::missing("ffprobe", "not found next to ffmpeg"),
+                None => match &ff_engine {
+                    Err(e) => DependencyStatus::missing("ffprobe", &e.to_string()),
+                    Ok(_) => DependencyStatus::missing("ffprobe", "not found next to ffmpeg"),
+                },
+            }
+        },
+    );
+    deps.push(yt_status);
+    deps.push(ff_status);
+    deps.push(fp_status);
 
     // Optional VLC playback engine (preferred for live streams & local playback).
     // On Windows, `vlc.exe --version` opens a console window, writes `vlc-help.txt`,

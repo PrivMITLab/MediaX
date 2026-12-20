@@ -945,7 +945,13 @@ fn trigger_dep_check(ctx: &Arc<Ctx>, auto_setup: bool) {
         }
         *ctx.ytdlp.lock().unwrap() = ytdlp;
         *ctx.ffmpeg.lock().unwrap() = ffmpeg;
-        let ready = report.dependencies.iter().all(|d| d.available);
+        // VLC is an optional playback engine: never let a missing VLC mark the
+        // required download engines (yt-dlp + FFmpeg) as unavailable.
+        let ready = report
+            .dependencies
+            .iter()
+            .filter(|d| d.name == "yt-dlp" || d.name == "ffmpeg")
+            .all(|d| d.available);
         if !ready && auto_setup {
             // Missing engines on startup: install them in-app instead of
             // bouncing the user to Diagnostics.
@@ -965,7 +971,7 @@ fn trigger_dep_check(ctx: &Arc<Ctx>, auto_setup: bool) {
         ui_set(ctx.ui.clone(), move |ui| {
             ui.set_dep_rows(ModelRc::new(VecModel::from(rows)));
             ui.set_engines_ready(ready);
-            if !auto_setup {
+            if !auto_setup || ready {
                 ui.set_deps_busy(false);
             }
             if !ready && !auto_setup {
@@ -3429,6 +3435,9 @@ fn maybe_auto_setup(ctx: &Arc<Ctx>) {
         let need_yt = ctx.ytdlp.lock().unwrap().is_none();
         let need_ff = ctx.ffmpeg.lock().unwrap().is_none();
         if !need_yt && !need_ff {
+            // Nothing to install (e.g. binaries exist but version probe failed):
+            // clear the busy flag so the Dashboard banner can surface the issue.
+            ui_set(ctx.ui.clone(), |ui| ui.set_deps_busy(false));
             return;
         }
         ui_set(ctx.ui.clone(), |ui| {
