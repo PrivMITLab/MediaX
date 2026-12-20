@@ -1,4 +1,4 @@
-﻿# Changelog
+# Changelog
 
 All notable changes to MediaX are documented in this file.
 
@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 including prerelease identifiers (`-alpha.N`, `-beta.N`, `-rc.N`).
 
 See [VERSIONING.md](docs/guides/VERSIONING.md) and [RELEASE_PROCESS.md](docs/guides/RELEASE_PROCESS.md) for the release lifecycle.
+
+## [0.1.1-alpha.8](https://github.com/PrivMITLab/MediaX/compare/v0.1.0-alpha.8...v0.1.1-alpha.8) (2026-12-20)
+
+
+### Bug Fixes
+
+* **app:** 🐛 speed up diagnostics and polish dashboard, credits layout ([b2765a2](https://github.com/PrivMITLab/MediaX/commit/b2765a2a662a27cdcfcfccc7d083466dd02c1c7e))
+* **security:** 🔒 upgrade rusqlite/libsqlite3-sys and add OSV ignore policy ([bbf951e](https://github.com/PrivMITLab/MediaX/commit/bbf951e792add3d7f67b852cf0ad9354775f2bcf))
 
 ## [Unreleased]
 
