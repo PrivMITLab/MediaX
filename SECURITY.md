@@ -27,6 +27,13 @@ Only the latest release receives security fixes. The version is read from the re
 - Updates are staged in `bin/.staging` and swapped atomically; the previous binary is retained as `.bak` for rollback. A working dependency is never silently replaced — if verification fails, the staged download is deleted and nothing changes.
 - Downloads use `curl` with `--fail`; a partial or error page can never be promoted.
 
+## Vulnerability scanning
+
+- **CodeQL** (`.github/workflows/codeql.yml`) analyzes GitHub Actions workflows and the JavaScript/TypeScript showcase site on every push, pull request and weekly schedule.
+- **OSV-Scanner** scans `Cargo.lock` against the OSV database; any advisory that cannot be fixed in MediaX itself is documented with its rationale in [`osv-scanner.toml`](osv-scanner.toml) and reviewed when upstream dependencies change.
+- **Trivy** scans the repository filesystem for vulnerabilities, misconfigurations and secrets with `CRITICAL`/`HIGH` findings failing the build, and **Gitleaks** scans full history for committed secrets.
+- **Dependabot** watches Cargo and GitHub Actions dependencies for security updates; bundled SQLite (`rusqlite` / `libsqlite3-sys`) is kept on a patched release.
+
 ## Native notifications
 
 - Notifications are shown through the operating system's own daemon/API: WinRT toast on Windows, `osascript` on macOS, `notify-send` on Linux.
