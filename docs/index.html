@@ -89,6 +89,7 @@
             </a>
           </div>
           <p class="os-note" id="os-note">Windows 10/11 · Linux · macOS · Android 11+ — pick your platform on the releases page.</p>
+          <p class="whats-new"><a href="#changelog">What changed in v<span data-app-version data-raw>0.1.0</span> →</a></p>
           <div class="stat-row">
             <div class="stat"><b>16</b><span>Screens</span></div>
             <div class="stat"><b>0</b><span>Telemetry</span></div>
@@ -202,7 +203,8 @@
         <div class="sec-head reveal">
           <p class="sec-kicker">Product tour</p>
           <h2>Sixteen screens. One <span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">coherent</span> workspace.</h2>
-          <p>Real screenshots captured from the MediaX application running in CI on a clean virtual display — no mockups, no retouching. Click any screenshot to view it full-size.</p>
+          <p>Real screenshots captured from the MediaX application running in CI on a clean virtual display — no mockups, no retouching. Refreshed automatically after every release. Click any screenshot to view it full-size.</p>
+          <p class="sec-link"><a href="https://github.com/PrivMITLab/MediaX/actions/workflows/screenshots.yml" target="_blank" rel="noopener">See the Screenshots workflow ↗</a></p>
         </div>
 
         <div class="shots-grid">
@@ -765,7 +767,7 @@ cargo test  -p mediax-core            # unit tests</code></pre>
             <span class="quality-link">Open Security ↗</span>
           </a>
           <a class="quality-card" href="https://github.com/PrivMITLab/MediaX/actions/workflows/screenshots.yml" target="_blank" rel="noopener">
-            <b>Screenshots workflow</b><span>Captures all 16 real Windows screens in CI and publishes them here. Runs weekly or on demand.</span>
+            <b>Screenshots workflow</b><span>Captures all 16 real Windows screens from the release tag and publishes them here. Runs after every release or on demand.</span>
             <img src="https://github.com/PrivMITLab/MediaX/actions/workflows/screenshots.yml/badge.svg" alt="Screenshots workflow status" loading="lazy" onerror="this.remove()" />
           </a>
           <a class="quality-card" href="https://github.com/PrivMITLab/MediaX/actions/workflows/release-please.yml" target="_blank" rel="noopener">

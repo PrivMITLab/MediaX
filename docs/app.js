@@ -278,8 +278,27 @@
 
       article.appendChild(head);
       article.appendChild(grid);
+      if (index > 0) {
+        article.hidden = true;
+        article.classList.add("older");
+      }
       host.appendChild(article);
     });
+    var older = host.querySelectorAll(".changelog-release.older");
+    if (older.length) {
+      var more = document.createElement("button");
+      more.type = "button";
+      more.className = "btn btn-ghost btn-sm changelog-more";
+      more.textContent = "Show older releases (" + older.length + ")";
+      more.addEventListener("click", function () {
+        var reveal = older[0].hidden;
+        older.forEach(function (el) { el.hidden = !reveal; });
+        more.textContent = reveal
+          ? "Hide older releases"
+          : "Show older releases (" + older.length + ")";
+      });
+      host.appendChild(more);
+    }
   }
 
   // Render the documentation hub generated from docs/guides/*.md.
@@ -303,14 +322,40 @@
       h.textContent = doc.title;
       name.appendChild(cat);
       name.appendChild(h);
-      var raw = document.createElement("a");
-      raw.className = "btn btn-ghost btn-sm";
-      raw.href = "https://github.com/PrivMITLab/MediaX/blob/main/" + doc.path;
-      raw.target = "_blank";
-      raw.rel = "noopener";
-      raw.textContent = "Copy raw on GitHub";
+      var actions = document.createElement("div");
+      actions.className = "dv-actions";
+      var copy = document.createElement("button");
+      copy.type = "button";
+      copy.className = "btn btn-primary btn-sm";
+      copy.textContent = "Copy raw";
+      var rawUrl = "https://raw.githubusercontent.com/PrivMITLab/MediaX/main/" + doc.path;
+      copy.addEventListener("click", function () {
+        if (!navigator.clipboard || !navigator.clipboard.writeText) {
+          window.open(rawUrl, "_blank", "noopener");
+          return;
+        }
+        fetch(rawUrl)
+          .then(function (r) {
+            if (!r.ok) throw new Error("raw guide unavailable");
+            return r.text();
+          })
+          .then(function (text) { return navigator.clipboard.writeText(text); })
+          .then(function () {
+            copy.textContent = "Copied!";
+            setTimeout(function () { copy.textContent = "Copy raw"; }, 1600);
+          })
+          .catch(function () { window.open(rawUrl, "_blank", "noopener"); });
+      });
+      var open = document.createElement("a");
+      open.className = "btn btn-ghost btn-sm";
+      open.href = "https://github.com/PrivMITLab/MediaX/blob/main/" + doc.path;
+      open.target = "_blank";
+      open.rel = "noopener";
+      open.textContent = "Open on GitHub ↗";
+      actions.appendChild(copy);
+      actions.appendChild(open);
       top.appendChild(name);
-      top.appendChild(raw);
+      top.appendChild(actions);
 
       var meta = document.createElement("p");
       meta.className = "dv-path";

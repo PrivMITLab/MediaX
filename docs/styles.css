@@ -1582,3 +1582,20 @@ footer {
   .docs-hub { grid-template-columns: 1fr; }
   .docs-list { max-height: 260px; }
 }
+
+/* ============================== FINAL POLISH ============================== */
+.whats-new { margin: 6px 0 0; font-size: 13px; }
+.whats-new a, .sec-link a {
+  color: var(--cyan-soft);
+  font-weight: 600;
+  text-decoration: none;
+}
+.whats-new a:hover, .sec-link a:hover { text-decoration: underline; }
+.sec-link { margin: 10px 0 0; font-size: 13px; }
+.changelog-release[hidden] { display: none; }
+.changelog-more { justify-self: start; }
+.dv-actions { display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
+@media (max-width: 620px) {
+  .dv-top { flex-direction: column; }
+  .cl-head { align-items: flex-start; flex-direction: column; }
+}
