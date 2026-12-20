@@ -2520,6 +2520,16 @@ rt.spawn(async move {
                 });
                 return;
             }
+            if looks_like_playlist(&url) {
+                ui_set(ctx.ui.clone(), |ui| {
+                    ui.set_live_status("".into());
+                    ui.set_live_message(
+                        "This is a playlist URL — use Playlists page. Live Streams expects a single stream URL."
+                            .into(),
+                    );
+                });
+                return;
+            }
             ui_set(ctx.ui.clone(), |ui| {
                 ui.set_live_busy(true);
                 ui.set_live_status("".into());
@@ -2608,10 +2618,19 @@ rt.spawn(async move {
                         });
                     }
                     Err(e) => {
+                        let first_line = e
+                            .to_string()
+                            .lines()
+                            .find(|l| !l.trim().is_empty())
+                            .unwrap_or("unknown error")
+                            .trim()
+                            .chars()
+                            .take(160)
+                            .collect::<String>();
                         ui_set(ctx.ui.clone(), move |ui| {
                             ui.set_live_busy(false);
                             ui.set_live_status("Unknown".into());
-                            ui.set_live_message(format!("Status check failed: {}", e).into());
+                            ui.set_live_message(format!("Status check failed: {}", first_line).into());
                         });
                     }
                 }
@@ -2626,6 +2645,15 @@ rt.spawn(async move {
             if let Err(e) = validate_url(&url) {
                 ui_set(ctx.ui.clone(), move |ui| {
                     ui.set_live_message(format!("Invalid URL: {}", e).into());
+                });
+                return;
+            }
+            if looks_like_playlist(&url) {
+                ui_set(ctx.ui.clone(), |ui| {
+                    ui.set_live_message(
+                        "This is a playlist URL — use Playlists page instead of Live Streams."
+                            .into(),
+                    );
                 });
                 return;
             }
