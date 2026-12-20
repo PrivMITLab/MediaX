@@ -31,6 +31,72 @@ public static class MediaXNative {
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hWnd, IntPtr hdcBlt, uint nFlags);
+    [DllImport("user32.dll")] public static extern int GetSystemMetrics(int nIndex);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+    public struct DEVMODE {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+        public short dmSpecVersion;
+        public short dmDriverVersion;
+        public short dmSize;
+        public short dmDriverExtra;
+        public int dmFields;
+        public int dmPositionX;
+        public int dmPositionY;
+        public int dmDisplayOrientation;
+        public int dmDisplayFixedOutput;
+        public short dmColor;
+        public short dmDuplex;
+        public short dmYResolution;
+        public short dmTTOption;
+        public short dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+        public short dmLogPixels;
+        public int dmBitsPerPel;
+        public int dmPelsWidth;
+        public int dmPelsHeight;
+        public int dmDisplayFlags;
+        public int dmDisplayFrequency;
+        public int dmICMMethod;
+        public int dmICMIntent;
+        public int dmMediaType;
+        public int dmDitherType;
+        public int dmReserved1;
+        public int dmReserved2;
+        public int dmPanningWidth;
+        public int dmPanningHeight;
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Ansi)]
+    public static extern bool EnumDisplaySettings(string deviceName, int modeNum, ref DEVMODE devMode);
+    [DllImport("user32.dll", CharSet = CharSet.Ansi)]
+    public static extern int ChangeDisplaySettings(ref DEVMODE devMode, int flags);
+
+    public static string EnsureDesktopResolution(int minW, int minH) {
+        int curW = GetSystemMetrics(0), curH = GetSystemMetrics(1);
+        if (curW >= minW && curH >= minH) return curW + "x" + curH + " (already large enough)";
+        DEVMODE best = new DEVMODE();
+        bool found = false;
+        int bestScore = int.MaxValue;
+        int i = 0;
+        DEVMODE dm = new DEVMODE();
+        dm.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+        while (EnumDisplaySettings(null, i, ref dm)) {
+            i++;
+            if (dm.dmPelsWidth < minW || dm.dmPelsHeight < minH) continue;
+            if (dm.dmBitsPerPel < 32) continue;
+            // Prefer the smallest mode that fits (closest to 1280x800) to stay fast.
+            int score = (dm.dmPelsWidth - minW) + (dm.dmPelsHeight - minH);
+            if (score < bestScore) { best = dm; bestScore = score; found = true; }
+        }
+        if (!found) return curW + "x" + curH + " (no larger mode available)";
+        DEVMODE apply = best;
+        apply.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+        apply.dmFields = 0x80000 | 0x100000; // DM_PELSWIDTH | DM_PELSHEIGHT
+        int rc = ChangeDisplaySettings(ref apply, 0);
+        if (rc != 0) return curW + "x" + curH + " (ChangeDisplaySettings failed rc=" + rc + ")";
+        System.Threading.Thread.Sleep(700);
+        return GetSystemMetrics(0) + "x" + GetSystemMetrics(1) + " (changed to " + apply.dmPelsWidth + "x" + apply.dmPelsHeight + ")";
+    }
 
     public static IntPtr FindWindow(int pid, string title, int minW, int minH) {
         IntPtr best = IntPtr.Zero;
@@ -54,6 +120,19 @@ public static class MediaXNative {
 
 [MediaXNative]::SetProcessDPIAware() | Out-Null
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+
+# GitHub-hosted Windows runners default to a 1024x768 virtual display, which is
+# smaller than the app's 1180x760 window (causing clipped/blank right edges).
+# Switch to the smallest larger mode available, and fit the window if impossible.
+$resInfo = [MediaXNative]::EnsureDesktopResolution(1280, 800)
+$screenW = [MediaXNative]::GetSystemMetrics(0)
+$screenH = [MediaXNative]::GetSystemMetrics(1)
+Write-Host "Display: $resInfo (metrics ${screenW}x${screenH})"
+$targetW = [Math]::Min(1180, $screenW)
+$targetH = [Math]::Min(760, $screenH - 48)
+if ($targetW -lt 1180 -or $targetH -lt 760) {
+    Write-Warning "Screen is ${screenW}x${screenH}; capturing at ${targetW}x${targetH} instead of 1180x760"
+}
 
 $appData = Join-Path $env:APPDATA "MediaX"
 if (Test-Path $appData) {
@@ -110,7 +189,7 @@ try {
 # 2. Capture every page cleanly at 1180x760 using PrintWindow (PW_RENDERFULLCONTENT = 2).
 #    Falls back to CopyFromScreen clamped to the actual window rect if PrintWindow fails.
 $pages = @(
-    @{ index = 0;  name = "01-dashboard.png";       extraMs = 1500 },
+    @{ index = 0;  name = "01-dashboard.png";       extraMs = 3000 },
     @{ index = 1;  name = "02-new-download.png";    extraMs = 0 },
     @{ index = 5;  name = "03-format-explorer.png"; extraMs = 0 },
     @{ index = 6;  name = "04-queue.png";           extraMs = 0 },
@@ -136,7 +215,7 @@ foreach ($entry in $pages) {
     try {
         $h = Wait-ForWindow $p 30
         [MediaXNative]::ShowWindow($h, 9) | Out-Null
-        [MediaXNative]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, 1180, 760, 0x0040) | Out-Null
+        [MediaXNative]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, $targetW, $targetH, 0x0040) | Out-Null
         [MediaXNative]::SetForegroundWindow($h) | Out-Null
         Start-Sleep -Milliseconds ($SettleMs + $entry.extraMs)
 
