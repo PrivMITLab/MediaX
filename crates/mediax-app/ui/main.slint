@@ -224,6 +224,7 @@ export component AppWindow inherits Window {
     callback queue-resume(int);
     callback queue-retry(int);
     callback queue-clear-finished();
+    callback queue-retry-all-failed();
     callback queue-open-output(int);
     callback pick-conv-input();
     callback pick-conv-output();
@@ -234,6 +235,7 @@ export component AppWindow inherits Window {
     callback play-local-file();
     callback refresh-history(string, string);
     callback open-history-location(int);
+    callback play-history-entry(int);
     callback copy-history-url(int);
     callback re-download-history(int);
     callback delete-history-entry(int);
@@ -591,6 +593,7 @@ export component AppWindow inherits Window {
                         resume-download(id) => { queue-resume(id); }
                         retry-download(id) => { queue-retry(id); }
                         clear-finished => { queue-clear-finished(); }
+                        retry-all-failed => { queue-retry-all-failed(); }
                         open-logs => { current-page = 15; }
                         open-output(id) => { queue-open-output(id); }
                     }
@@ -661,6 +664,7 @@ export component AppWindow inherits Window {
                         refresh(q, kind) => { refresh-history(q, kind); }
                         set-filter(kind) => { history-filter = kind; }
                         open-location(id) => { open-history-location(id); }
+                        play-entry(id) => { play-history-entry(id); }
                         copy-url(id) => { copy-history-url(id); }
                         re-download(id) => { re-download-history(id); }
                         delete-entry(id) => { delete-history-entry(id); }

@@ -572,7 +572,14 @@ export component PageFormats inherits Rectangle {
                     }
                 }
             }
-            Button { text: "Download subtitles only"; clicked => { root.download-subtitles-only(); } }
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+                Button { text: "Download subtitles only"; clicked => { root.download-subtitles-only(); } }
+                if root.picked-video-id != "" : StateBadge { label: "Video #" + root.picked-video-id; tint: Theme.accent; }
+                if root.picked-audio-id != "" : StateBadge { label: "Audio #" + root.picked-audio-id; tint: Theme.success; }
+                if root.picked-video-id != "" || root.picked-audio-id != "" : Button { text: "Merge & download selected"; clicked => { root.start-manual-merge(); } }
+            }
         }
         Rectangle { height: 12px; background: transparent; }
         }
@@ -589,6 +596,7 @@ export component PageQueue inherits Rectangle {
     callback resume-download(int);
     callback retry-download(int);
     callback clear-finished;
+    callback retry-all-failed;
     callback open-logs;
     callback open-output(int);
 
@@ -605,6 +613,7 @@ export component PageQueue inherits Rectangle {
             spacing: 10px;
             alignment: start;
             Button { text: "Clear finished"; clicked => { root.clear-finished(); } }
+            Button { text: "Retry all failed"; clicked => { root.retry-all-failed(); } }
             Button { text: "View logs"; clicked => { root.open-logs(); } }
         }
 
@@ -1186,6 +1195,7 @@ export component PageHistory inherits Rectangle {
     callback refresh(string, string);
     callback set-filter(string);
     callback open-location(int);
+    callback play-entry(int);
     callback copy-url(int);
     callback re-download(int);
     callback delete-entry(int);
@@ -1255,6 +1265,7 @@ export component PageHistory inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 8px;
                                 Rectangle { horizontal-stretch: 1; background: transparent; }
+                                if !h.file-missing : Button { text: "Play"; clicked => { root.play-entry(h.id); } }
                                 Button { text: "Open folder"; clicked => { root.open-location(h.id); } }
                                 Button { text: "Copy URL"; clicked => { root.copy-url(h.id); } }
                                 Button { text: "Re-download"; clicked => { root.re-download(h.id); } }

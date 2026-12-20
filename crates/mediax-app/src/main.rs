@@ -1582,6 +1582,38 @@ rt.spawn(async move {
             });
         });
         let ctx2 = ctx.clone();
+        ui.on_queue_retry_all_failed(move || {
+            let retried = {
+                let mut q = ctx2.queue.lock().unwrap();
+                let ids = q.failed_ids();
+                let mut n = 0usize;
+                for id in ids {
+                    if q.retry(id) {
+                        n += 1;
+                    }
+                }
+                n
+            };
+            if retried > 0 {
+                push_log(
+                    &ctx2,
+                    "INFO",
+                    "queue",
+                    &format!("Retried {} failed download(s).", retried),
+                );
+            }
+            let ctx = ctx2.clone();
+            ui_set(ctx.ui.clone(), move |ui| {
+                let ctx = ui_ctx(ui);
+                sync_queue_model(ui, &ctx);
+                if retried > 0 {
+                    toast(ui, &format!("Retried {} failed download(s).", retried));
+                } else {
+                    toast(ui, "No failed downloads to retry.");
+                }
+            });
+        });
+        let ctx2 = ctx.clone();
         ui.on_queue_open_output(move |id| {
             let path = ctx2
                 .queue
@@ -1940,6 +1972,21 @@ rt.spawn(async move {
                 &ui,
                 &format!("Deleted {} history entries (files kept on disk).", n),
             );
+        });
+        let ctx2 = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_play_history_entry(move |id| {
+            let ui = w.upgrade().expect("ui handle dropped");
+            if let Some(e) = find_history(&ctx2, id as i64) {
+                let dl_dir = ctx2.settings.lock().unwrap().download_dir.clone();
+                match mediax_core::core::history::resolve_file(&e, &dl_dir) {
+                    Some(path) => {
+                        push_log(&ctx2, "INFO", "player", &format!("Playing: {}", path));
+                        play_file(&path);
+                    }
+                    None => toast(&ui, "The file has been moved or deleted."),
+                }
+            }
         });
         let ctx2 = ctx.clone();
         let w = weak_ui.clone();
