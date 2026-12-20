@@ -3098,8 +3098,9 @@ rt.spawn(async move {
                     Ok(out) => {
                         let stdout = String::from_utf8_lossy(&out.stdout);
                         let stderr = String::from_utf8_lossy(&out.stderr);
-                        let mut count = 0usize;
-                        for l in stdout.lines().filter(|s| !s.trim().is_empty()) {
+                        for (count, l) in
+                            stdout.lines().filter(|s| !s.trim().is_empty()).enumerate()
+                        {
                             if count >= 80 {
                                 push_log(
                                     &ctx,
@@ -3110,7 +3111,6 @@ rt.spawn(async move {
                                 break;
                             }
                             push_log(&ctx, "INFO", &head, l);
-                            count += 1;
                         }
                         for l in stderr.lines().filter(|s| !s.trim().is_empty()).take(40) {
                             let lvl = if out.status.success() { "WARN" } else { "ERROR" };
