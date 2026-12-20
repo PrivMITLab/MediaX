@@ -597,6 +597,7 @@ export component PageQueue inherits Rectangle {
         }
 
         if root.queue-items.length > 0 : Card {
+            vertical-stretch: 1;
             VerticalLayout {
                 padding: 8px;
                 ListView {
@@ -613,11 +614,11 @@ export component PageQueue inherits Rectangle {
                             spacing: 6px;
                             HorizontalLayout {
                                 spacing: 10px;
-                                Text { text: item.title; font-size: 13px; font-weight: 600; color: Theme.text; width: parent.width - 330px; overflow: elide; vertical-alignment: center; }
+                                Text { text: item.title; font-size: 13px; font-weight: 600; color: Theme.text; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
                                 StateBadge { label: item.state; tint: item.state == "Completed" ? Theme.success : item.state == "Failed" ? Theme.danger : item.state == "Downloading" ? Theme.accent : Theme.warning; }
-                                Text { text: item.size; width: 150px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
-                                Text { text: item.speed; width: 90px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
-                                Text { text: "ETA " + item.eta; width: 90px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                                Text { text: item.size; width: 150px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; overflow: elide; }
+                                Text { text: item.speed; width: 90px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; overflow: elide; }
+                                Text { text: "ETA " + item.eta; width: 90px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; overflow: elide; }
                             }
                             ProgressBar { value: item.percent; }
                             HorizontalLayout {
@@ -627,7 +628,7 @@ export component PageQueue inherits Rectangle {
                                     font-size: 11px;
                                     color: Theme.danger;
                                     overflow: elide;
-                                    width: parent.width - 240px;
+                                    horizontal-stretch: 1;
                                     vertical-alignment: center;
                                 }
                                 if item.can-pause : Button { text: "Pause"; clicked => { root.pause-download(item.id); } }
@@ -1202,7 +1203,7 @@ export component PageHistory inherits Rectangle {
                             }
                             HorizontalLayout {
                                 spacing: 8px;
-                                Rectangle { vertical-stretch: 1; background: transparent; }
+                                Rectangle { horizontal-stretch: 1; background: transparent; }
                                 Button { text: "Open folder"; clicked => { root.open-location(h.id); } }
                                 Button { text: "Copy URL"; clicked => { root.copy-url(h.id); } }
                                 Button { text: "Re-download"; clicked => { root.re-download(h.id); } }
