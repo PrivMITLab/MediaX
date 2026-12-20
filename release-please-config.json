@@ -10,12 +10,7 @@
       "package-name": "MediaX",
       "release-type": "simple",
       "changelog-path": "CHANGELOG.md",
-      "extra-files": [
-        {
-          "type": "generic",
-          "path": "VERSION"
-        }
-      ]
+      "version-file": "VERSION"
     }
   }
 }
