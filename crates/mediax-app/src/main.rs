@@ -1436,7 +1436,20 @@ rt.spawn(async move {
                     Ok(pl) => {
                         let (entries, removed) = dedupe_entries(pl.entries.clone());
                         let total = entries.len();
-                        let thumb_url = pl.entries.iter().find_map(|e| e.thumbnail.clone());
+                        let thumb_url = pl
+                            .entries
+                            .iter()
+                            .find_map(|e| e.thumbnail.clone().filter(|s| !s.trim().is_empty()))
+                            .or_else(|| {
+                                pl.entries.iter().find_map(|e| {
+                                    let id = e.id.as_deref().unwrap_or("").trim();
+                                    if id.len() == 11 {
+                                        Some(format!("https://i.ytimg.com/vi/{}/hqdefault.jpg", id))
+                                    } else {
+                                        None
+                                    }
+                                })
+                            });
                         let thumb_path = match thumb_url {
                             Some(turl) if !turl.is_empty() => {
                                 let dir = ctx.data_dir.join("thumbs");
@@ -2773,17 +2786,26 @@ rt.spawn(async move {
                         let thumb_url = parsed
                             .get("thumbnail")
                             .and_then(|v| v.as_str())
-                            .unwrap_or("")
-                            .to_string();
+                            .filter(|s| !s.trim().is_empty())
+                            .map(|s| s.to_string())
+                            .or_else(|| {
+                                let id = parsed.get("id").and_then(|v| v.as_str()).unwrap_or("");
+                                if id.len() == 11 {
+                                    Some(format!("https://i.ytimg.com/vi/{}/hqdefault.jpg", id))
+                                } else {
+                                    None
+                                }
+                            })
+                            .unwrap_or_default();
                         let thumb_px = if !thumb_url.is_empty() {
-                            let base = ctx.thumb_dir.join("live-preview");
                             let _ = std::fs::create_dir_all(&ctx.thumb_dir);
-                            ytdlp
-                                .thumbnail(&thumb_url, &base)
-                                .await
-                                .ok()
-                                .flatten()
-                                .and_then(|p| load_thumbnail_rgba(&p))
+                            let dest = ctx
+                                .thumb_dir
+                                .join(format!("live_{}.jpg", hash_name(&thumb_url)));
+                            match dep_update::download_file(&thumb_url, &dest).await {
+                                Ok(_) => load_thumbnail_rgba(&dest),
+                                Err(_) => None,
+                            }
                         } else {
                             None
                         };
@@ -3165,6 +3187,8 @@ fn download_playlist(ctx: &Arc<Ctx>, items_arg: Option<String>, msg: &str) {
         None => (0, 0, 0, 0),
     };
     let mut req = base_request(ctx, &url, &pl.title);
+    req.embed_metadata = true;
+    req.embed_thumbnail = true;
     if mode_idx == 1 {
         req.kind = DownloadKind::Audio;
         req.format_selector = "bestaudio/best".to_string();
