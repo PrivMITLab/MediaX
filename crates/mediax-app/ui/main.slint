@@ -3,11 +3,11 @@
 // bottom navigation shell per ANDROID.md.)
 
 import { Button, ProgressIndicator, ScrollView } from "std-widgets.slint";
-import { Theme, FormatRowData, QueueItemData, PlaylistRowData, DepRowData, LibraryRowData, HistoryRowData, SubtitleRowData, ExtractorRowData, NavButton, NavSection } from "theme.slint";
+import { Theme, FormatRowData, QueueItemData, PlaylistRowData, DepRowData, LibraryRowData, HistoryRowData, SubtitleRowData, ExtractorRowData, LogRowData, NavButton, NavSection } from "theme.slint";
 import {
     PageDashboard, PageNewDownload, PageSocialMedia, PageImageDownloader, PageLiveStreams,
     PageFormats, PageQueue, PagePlaylist, PageAudio, PageConverter, PageLibrary, PageHistory,
-    PageSettings, PageAdvanced, PageDiagnostics,
+    PageSettings, PageAdvanced, PageDiagnostics, PageTerminal,
 } from "screens.slint";
 
 export { Theme }
@@ -75,6 +75,7 @@ export component AppWindow inherits Window {
     in-out property <string> pl-title;
     in-out property <string> pl-channel;
     in-out property <int> pl-total;
+    in-out property <int> pl-selected-count;
     in-out property <bool> has-playlist;
     in-out property <bool> pl-busy;
     in-out property <image> pl-thumbnail;
@@ -188,6 +189,15 @@ export component AppWindow inherits Window {
     in-out property <bool> live-busy;
     in-out property <string> live-message;
 
+    // ----- terminal & logs -------------------------------------------------
+    in-out property <[LogRowData]> term-logs;
+    in-out property <int> term-total-count;
+    in-out property <int> term-error-count;
+    in-out property <string> term-filter-level;
+    in-out property <string> term-search-text;
+    in-out property <string> term-cmd-text;
+    in-out property <bool> term-cmd-busy;
+
     // ----- toast -----------------------------------------------------------
     in-out property <string> toast-message;
     in-out property <bool> toast-visible;
@@ -214,6 +224,7 @@ export component AppWindow inherits Window {
     callback queue-resume(int);
     callback queue-retry(int);
     callback queue-clear-finished();
+    callback queue-retry-all-failed();
     callback queue-open-output(int);
     callback pick-conv-input();
     callback pick-conv-output();
@@ -224,6 +235,7 @@ export component AppWindow inherits Window {
     callback play-local-file();
     callback refresh-history(string, string);
     callback open-history-location(int);
+    callback play-history-entry(int);
     callback copy-history-url(int);
     callback re-download-history(int);
     callback delete-history-entry(int);
@@ -248,6 +260,12 @@ export component AppWindow inherits Window {
     callback live-check(string);
     callback live-start(string, bool, int, int);
     callback live-stop();
+    callback term-set-filter(string);
+    callback term-refresh();
+    callback term-copy();
+    callback term-export();
+    callback term-clear();
+    callback term-run-cmd(string);
 
     // Keyboard shortcuts (desktop): Ctrl+1..9, Ctrl+0 switch pages, Ctrl+B theme.
     FocusScope {
@@ -365,6 +383,7 @@ export component AppWindow inherits Window {
                         NavButton { icon: @image-url("icons/settings.svg"); label: "Settings"; active: current-page == 12; collapsed: sidebar.collapsed; clicked => { current-page = 12; } }
                         NavButton { icon: @image-url("icons/zap.svg"); label: "Advanced"; active: current-page == 13; collapsed: sidebar.collapsed; clicked => { current-page = 13; } }
                         NavButton { icon: @image-url("icons/info.svg"); label: "Diagnostics"; active: current-page == 14; collapsed: sidebar.collapsed; clicked => { current-page = 14; } }
+                        NavButton { icon: @image-url("icons/terminal.svg"); label: "Terminal & Logs"; active: current-page == 15; collapsed: sidebar.collapsed; clicked => { current-page = 15; } }
                     }
                 }
                 Rectangle { height: 4px; background: transparent; }
@@ -470,6 +489,7 @@ export component AppWindow inherits Window {
                         open-new-download => { current-page = 1; }
                         open-queue => { current-page = 6; }
                         open-diagnostics => { current-page = 14; }
+                        open-terminal => { current-page = 15; }
                         play-local => { play-local-file(); }
                         open-update(url) => { open-link(url); }
                         use-clipboard => { use-clipboard-url(); }
@@ -573,12 +593,15 @@ export component AppWindow inherits Window {
                         resume-download(id) => { queue-resume(id); }
                         retry-download(id) => { queue-retry(id); }
                         clear-finished => { queue-clear-finished(); }
+                        retry-all-failed => { queue-retry-all-failed(); }
+                        open-logs => { current-page = 15; }
                         open-output(id) => { queue-open-output(id); }
                     }
                     if current-page == 7 : PagePlaylist {
                         pl-title: pl-title;
                         pl-channel: pl-channel;
                         pl-total: pl-total;
+                        pl-selected-count: pl-selected-count;
                         has-playlist: has-playlist;
                         busy: pl-busy;
                         thumbnail: pl-thumbnail;
@@ -641,6 +664,7 @@ export component AppWindow inherits Window {
                         refresh(q, kind) => { refresh-history(q, kind); }
                         set-filter(kind) => { history-filter = kind; }
                         open-location(id) => { open-history-location(id); }
+                        play-entry(id) => { play-history-entry(id); }
                         copy-url(id) => { copy-history-url(id); }
                         re-download(id) => { re-download-history(id); }
                         delete-entry(id) => { delete-history-entry(id); }
@@ -694,6 +718,22 @@ export component AppWindow inherits Window {
                         check-app-update => { check-app-update(); }
                         open-logs => { open-logs(); }
                         open-link(url) => { open-link(url); }
+                    }
+                    if current-page == 15 : PageTerminal {
+                        logs: term-logs;
+                        total-count: term-total-count;
+                        error-count: term-error-count;
+                        filter-level: term-filter-level;
+                        search-text <=> term-search-text;
+                        cmd-text <=> term-cmd-text;
+                        cmd-busy: term-cmd-busy;
+                        set-filter(lvl) => { term-set-filter(lvl); }
+                        refresh-logs => { term-refresh(); }
+                        copy-logs => { term-copy(); }
+                        export-logs => { term-export(); }
+                        open-log-folder => { open-logs(); }
+                        clear-logs => { term-clear(); }
+                        run-cmd(c) => { term-run-cmd(c); }
                     }
                 }
             }

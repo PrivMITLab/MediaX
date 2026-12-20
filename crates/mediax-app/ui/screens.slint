@@ -5,7 +5,7 @@ import { Button, LineEdit, CheckBox, ComboBox, SpinBox, Switch, ScrollView, List
 import {
     Theme, PageHeader, Card, ProgressBar, NavButton, StatCard, StateBadge, LinkChip,
     FormatRowData, QueueItemData, HistoryRowData, PlaylistRowData,
-    DepRowData, LibraryRowData, SubtitleRowData, ExtractorRowData,
+    DepRowData, LibraryRowData, SubtitleRowData, ExtractorRowData, LogRowData,
 } from "theme.slint";
 
 // ---------------------------------------------------------------------------
@@ -25,6 +25,7 @@ export component PageDashboard inherits Rectangle {
     callback use-clipboard;
     callback open-queue;
     callback open-diagnostics;
+    callback open-terminal;
     callback play-local;
     callback open-update(string);
 
@@ -147,6 +148,7 @@ export component PageDashboard inherits Rectangle {
                         Button { text: "View queue"; clicked => { root.open-queue(); } }
                         Button { text: "▶ Play local file"; clicked => { root.play-local(); } }
                         Button { text: "Check updates"; clicked => { root.open-diagnostics(); } }
+                        Button { text: "Terminal & Logs"; clicked => { root.open-terminal(); } }
                     }
                 }
             }
@@ -570,7 +572,14 @@ export component PageFormats inherits Rectangle {
                     }
                 }
             }
-            Button { text: "Download subtitles only"; clicked => { root.download-subtitles-only(); } }
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+                Button { text: "Download subtitles only"; clicked => { root.download-subtitles-only(); } }
+                if root.picked-video-id != "" : StateBadge { label: "Video #" + root.picked-video-id; tint: Theme.accent; }
+                if root.picked-audio-id != "" : StateBadge { label: "Audio #" + root.picked-audio-id; tint: Theme.success; }
+                if root.picked-video-id != "" || root.picked-audio-id != "" : Button { text: "Merge & download selected"; clicked => { root.start-manual-merge(); } }
+            }
         }
         Rectangle { height: 12px; background: transparent; }
         }
@@ -587,6 +596,8 @@ export component PageQueue inherits Rectangle {
     callback resume-download(int);
     callback retry-download(int);
     callback clear-finished;
+    callback retry-all-failed;
+    callback open-logs;
     callback open-output(int);
 
     background: transparent;
@@ -600,8 +611,10 @@ export component PageQueue inherits Rectangle {
 
         HorizontalLayout {
             spacing: 10px;
-            Rectangle { width: 1px; }
+            alignment: start;
             Button { text: "Clear finished"; clicked => { root.clear-finished(); } }
+            Button { text: "Retry all failed"; clicked => { root.retry-all-failed(); } }
+            Button { text: "View logs"; clicked => { root.open-logs(); } }
         }
 
         if root.queue-items.length == 0 : Card {
@@ -671,6 +684,7 @@ export component PagePlaylist inherits Rectangle {
     in property <string> pl-title;
     in property <string> pl-channel;
     in property <int> pl-total;
+    in property <int> pl-selected-count;
     in property <bool> has-playlist;
     in property <bool> busy;
     in property <image> thumbnail;
@@ -690,14 +704,12 @@ export component PagePlaylist inherits Rectangle {
 
     background: transparent;
 
-    ScrollView {
-        VerticalLayout {
-            spacing: 16px;
-            padding-right: 10px;
-            PageHeader {
-                title: "Playlist Manager";
-                subtitle: "Fetch a playlist, preview cover art, pick quality/format, and download what you need";
-            }
+    VerticalLayout {
+        spacing: 12px;
+        PageHeader {
+            title: "Playlist Manager";
+            subtitle: "Fetch a playlist, preview cover art, pick quality/format, and download what you need";
+        }
 
             Card {
                 height: 66px;
@@ -748,7 +760,13 @@ export component PagePlaylist inherits Rectangle {
                         horizontal-stretch: 1;
                         alignment: center;
                         Text { text: root.pl-title; font-size: 15px; font-weight: 700; color: Theme.text; overflow: elide; }
-                        Text { text: root.pl-channel != "" ? root.pl-channel + " · " + root.pl-total + " entries" : root.pl-total + " entries"; font-size: 12px; color: Theme.text-dim; }
+                        Text {
+                            text: root.pl-channel != ""
+                                ? root.pl-channel + " · " + root.pl-total + " entries · " + root.pl-selected-count + " selected"
+                                : root.pl-total + " entries · " + root.pl-selected-count + " selected";
+                            font-size: 12px;
+                            color: Theme.text-dim;
+                        }
                         HorizontalLayout {
                             spacing: 10px;
                             alignment: start;
@@ -837,32 +855,29 @@ export component PagePlaylist inherits Rectangle {
             }
 
             if root.has-playlist && root.pl-total > 0 : Card {
-                height: 300px;
-                ListView {
-                    for e[i] in root.entries : Rectangle {
-                        height: 44px;
-                        HorizontalLayout {
-                            padding-left: 12px;
-                            padding-right: 12px;
-                            spacing: 12px;
-                            CheckBox { checked: e.selected; toggled => { root.toggle-entry(i); } }
-                            Text { text: e.position; width: 46px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
-                            Text { text: e.title; font-size: 13px; color: Theme.text; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
-                            Text { text: e.duration; width: 70px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                vertical-stretch: 1;
+                clip: true;
+                VerticalLayout {
+                    padding: 6px;
+                    ListView {
+                        vertical-stretch: 1;
+                        for e[i] in root.entries : Rectangle {
+                            height: 44px;
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                spacing: 12px;
+                                CheckBox { checked: e.selected; toggled => { root.toggle-entry(i); } }
+                                Text { text: e.position; width: 46px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                                Text { text: e.title; font-size: 13px; color: Theme.text; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
+                                Text { text: e.duration; width: 70px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                            }
+                            Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.border; }
                         }
-                        Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.border; }
                     }
                 }
             }
-
-            if root.has-playlist && root.pl-total > 0 : HorizontalLayout {
-                spacing: 10px;
-                Button { text: "Download selected"; clicked => { root.download-selected(); } }
-                Button { text: "Download full playlist"; clicked => { root.download-full(); } }
-            }
-            Rectangle { height: 12px; background: transparent; }
         }
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1180,6 +1195,7 @@ export component PageHistory inherits Rectangle {
     callback refresh(string, string);
     callback set-filter(string);
     callback open-location(int);
+    callback play-entry(int);
     callback copy-url(int);
     callback re-download(int);
     callback delete-entry(int);
@@ -1249,6 +1265,7 @@ export component PageHistory inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 8px;
                                 Rectangle { horizontal-stretch: 1; background: transparent; }
+                                if !h.file-missing : Button { text: "Play"; clicked => { root.play-entry(h.id); } }
                                 Button { text: "Open folder"; clicked => { root.open-location(h.id); } }
                                 Button { text: "Copy URL"; clicked => { root.copy-url(h.id); } }
                                 Button { text: "Re-download"; clicked => { root.re-download(h.id); } }
@@ -2048,6 +2065,192 @@ export component PageLiveStreams inherits Rectangle {
                 }
             }
             Rectangle { height: 8px; background: transparent; }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Developer Terminal, Live Logs & Safe Command Console
+// ---------------------------------------------------------------------------
+export component PageTerminal inherits Rectangle {
+    in property <[LogRowData]> logs;
+    in property <int> total-count;
+    in property <int> error-count;
+    in property <string> filter-level; // "", "ERROR", "WARN", "INFO", "CMD"
+    in-out property <string> search-text;
+    in-out property <string> cmd-text;
+    in property <bool> cmd-busy;
+
+    callback set-filter(string);
+    callback refresh-logs();
+    callback copy-logs();
+    callback export-logs();
+    callback open-log-folder();
+    callback clear-logs();
+    callback run-cmd(string);
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 12px;
+        PageHeader {
+            title: "Terminal & Logs";
+            subtitle: "Live error logs, bug-report export, and safe shell-free yt-dlp / FFmpeg console";
+        }
+
+        // Toolbar: level filters + search + developer actions
+        Card {
+            height: 92px;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button { text: root.filter-level == "" ? "All *" : "All"; clicked => { root.set-filter(""); } }
+                    Button { text: root.filter-level == "ERROR" ? "Errors (" + root.error-count + ") *" : "Errors (" + root.error-count + ")"; clicked => { root.set-filter("ERROR"); } }
+                    Button { text: root.filter-level == "WARN" ? "Warn *" : "Warn"; clicked => { root.set-filter("WARN"); } }
+                    Button { text: root.filter-level == "INFO" ? "Info *" : "Info"; clicked => { root.set-filter("INFO"); } }
+                    Button { text: root.filter-level == "CMD" ? "Commands *" : "Commands"; clicked => { root.set-filter("CMD"); } }
+                    LineEdit {
+                        horizontal-stretch: 1;
+                        placeholder-text: "Filter logs (e.g. 403, WinError, ffmpeg, live)...";
+                        text <=> root.search-text;
+                        edited(t) => { root.refresh-logs(); }
+                        accepted(t) => { root.refresh-logs(); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Text {
+                        text: root.total-count + " event(s) in buffer";
+                        font-size: 11.5px;
+                        color: Theme.text-dim;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Button { text: "Refresh"; clicked => { root.refresh-logs(); } }
+                    Button { text: "Copy logs"; clicked => { root.copy-logs(); } }
+                    Button { text: "Export .txt"; clicked => { root.export-logs(); } }
+                    Button { text: "Open folder"; clicked => { root.open-log-folder(); } }
+                    Button { text: "Clear"; clicked => { root.clear-logs(); } }
+                }
+            }
+        }
+
+        // Terminal output viewport
+        Card {
+            vertical-stretch: 1;
+            background: Theme.dark ? #090b14 : #141724;
+            border-color: Theme.border;
+            VerticalLayout {
+                padding: 8px;
+                if root.logs.length == 0 : Rectangle {
+                    vertical-stretch: 1;
+                    background: transparent;
+                    Text {
+                        text: "No log entries match your filter. Errors, retries, downloads, and console commands appear here automatically.";
+                        font-size: 12px;
+                        color: #7c84a6;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+                if root.logs.length > 0 : ListView {
+                    vertical-stretch: 1;
+                    for entry in root.logs : Rectangle {
+                        min-height: 28px;
+                        background: entry.level == "ERROR" ? #ff5d7316
+                            : (entry.level == "WARN" ? #f5a62312 : transparent);
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            padding-top: 4px;
+                            padding-bottom: 4px;
+                            spacing: 8px;
+                            Text {
+                                text: entry.time;
+                                width: 62px;
+                                font-size: 11px;
+                                font-family: "Consolas";
+                                color: #6e7699;
+                                vertical-alignment: top;
+                            }
+                            Text {
+                                text: entry.level;
+                                width: 48px;
+                                font-size: 10.5px;
+                                font-weight: 700;
+                                font-family: "Consolas";
+                                color: entry.level == "ERROR" ? #ff6b81
+                                    : (entry.level == "WARN" ? #f5a623
+                                    : (entry.level == "CMD" ? #a29bfe : #54a0ff));
+                                vertical-alignment: top;
+                            }
+                            Text {
+                                text: "[" + entry.source + "]";
+                                width: 74px;
+                                font-size: 11px;
+                                font-family: "Consolas";
+                                color: #8c94b8;
+                                overflow: elide;
+                                vertical-alignment: top;
+                            }
+                            Text {
+                                horizontal-stretch: 1;
+                                text: entry.message;
+                                font-size: 11.5px;
+                                font-family: "Consolas";
+                                color: entry.level == "ERROR" ? #ffd1d8 : #e6e9f5;
+                                wrap: word-wrap;
+                            }
+                        }
+                        Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: #1e233a; }
+                    }
+                }
+            }
+        }
+
+        // Safe shell-free command console + quick developer presets
+        Card {
+            height: 92px;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: ">";
+                        font-size: 14px;
+                        font-weight: 800;
+                        font-family: "Consolas";
+                        color: Theme.accent;
+                        vertical-alignment: center;
+                    }
+                    LineEdit {
+                        horizontal-stretch: 1;
+                        placeholder-text: "Safe console: yt-dlp --version | yt-dlp -F <url> | ffmpeg -version | mediax info";
+                        text <=> root.cmd-text;
+                        accepted(c) => { root.run-cmd(c); }
+                    }
+                    Button {
+                        text: root.cmd-busy ? "Running..." : "Run";
+                        enabled: !root.cmd-busy && root.cmd-text != "";
+                        clicked => { root.run-cmd(root.cmd-text); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Text { text: "Quick:"; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
+                    LinkChip { label: "mediax info"; clicked => { root.cmd-text = "mediax info"; root.run-cmd("mediax info"); } }
+                    LinkChip { label: "yt-dlp --version"; clicked => { root.cmd-text = "yt-dlp --version"; root.run-cmd("yt-dlp --version"); } }
+                    LinkChip { label: "ffmpeg -version"; clicked => { root.cmd-text = "ffmpeg -version"; root.run-cmd("ffmpeg -version"); } }
+                    LinkChip { label: "ffprobe -version"; clicked => { root.cmd-text = "ffprobe -version"; root.run-cmd("ffprobe -version"); } }
+                    LinkChip { label: "yt-dlp --list-extractors"; clicked => { root.cmd-text = "yt-dlp --list-extractors"; root.run-cmd("yt-dlp --list-extractors"); } }
+                }
+            }
         }
     }
 }
