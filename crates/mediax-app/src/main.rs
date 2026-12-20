@@ -359,6 +359,7 @@ fn sync_playlist_model(ui: &AppWindow, ctx: &Ctx) {
         .collect();
     ui.set_pl_entries(ModelRc::new(VecModel::from(rows)));
     ui.set_pl_total(plan.total as i32);
+    ui.set_pl_selected_count(plan.selected.len() as i32);
 }
 
 fn sync_formats(ui: &AppWindow, ctx: &Ctx) {

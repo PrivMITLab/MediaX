@@ -75,6 +75,7 @@ export component AppWindow inherits Window {
     in-out property <string> pl-title;
     in-out property <string> pl-channel;
     in-out property <int> pl-total;
+    in-out property <int> pl-selected-count;
     in-out property <bool> has-playlist;
     in-out property <bool> pl-busy;
     in-out property <image> pl-thumbnail;
@@ -486,6 +487,7 @@ export component AppWindow inherits Window {
                         open-new-download => { current-page = 1; }
                         open-queue => { current-page = 6; }
                         open-diagnostics => { current-page = 14; }
+                        open-terminal => { current-page = 15; }
                         play-local => { play-local-file(); }
                         open-update(url) => { open-link(url); }
                         use-clipboard => { use-clipboard-url(); }
@@ -589,12 +591,14 @@ export component AppWindow inherits Window {
                         resume-download(id) => { queue-resume(id); }
                         retry-download(id) => { queue-retry(id); }
                         clear-finished => { queue-clear-finished(); }
+                        open-logs => { current-page = 15; }
                         open-output(id) => { queue-open-output(id); }
                     }
                     if current-page == 7 : PagePlaylist {
                         pl-title: pl-title;
                         pl-channel: pl-channel;
                         pl-total: pl-total;
+                        pl-selected-count: pl-selected-count;
                         has-playlist: has-playlist;
                         busy: pl-busy;
                         thumbnail: pl-thumbnail;
