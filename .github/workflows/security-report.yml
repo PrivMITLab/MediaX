@@ -1,0 +1,36 @@
+name: Security Report
+
+# Lists the repo's code-scanning and Dependabot alerts using the workflow
+# token, which has security-events access (a personal token often does not).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: read
+
+jobs:
+  report:
+    name: List open security alerts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Code scanning alerts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          echo "### Code scanning alerts"
+          gh api "repos/$REPO/code-scanning/alerts?state=open&per_page=100" \
+            --jq '.[] | [.number, .rule.id, .rule.severity, .most_recent_instance.location.path, (.most_recent_instance.location.start_line|tostring)] | @tsv' \
+            || echo "Could not read code scanning alerts."
+      - name: Dependabot alerts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          echo "### Dependabot alerts"
+          gh api "repos/$REPO/dependabot/alerts?state=open&per_page=100" \
+            --jq '.[] | [.number, .state, .security_advisory.severity, .dependency.package.name, .security_advisory.summary, (.security_advisory.vulnerabilities[0].patched_versions|tostring)] | @tsv' \
+            || echo "Could not read Dependabot alerts."
