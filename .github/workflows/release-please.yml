@@ -12,6 +12,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  actions: write
 
 concurrency:
   group: release-please-${{ github.ref }}
@@ -23,8 +24,48 @@ jobs:
     if: github.repository == 'PrivMITLab/MediaX'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - uses: googleapis/release-please-action@v4
+        id: release
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
           skip-github-release: true
+
+      # Release Please only updates VERSION, CHANGELOG.md and the manifest.
+      # Sync the remaining version surfaces (Cargo.toml, Cargo.lock, installer,
+      # README badge, SECURITY.md, docs site) so the release PR passes CI.
+      - name: Sync version surfaces on release PR
+        if: ${{ steps.release.outputs.pr }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_JSON: ${{ steps.release.outputs.pr }}
+        run: |
+          set -euo pipefail
+          BRANCH="$(printf '%s' "$PR_JSON" | jq -r '.headBranchName // empty')"
+          if [ -z "$BRANCH" ]; then
+            echo "No release PR branch reported; nothing to sync."
+            exit 0
+          fi
+          echo "Release PR branch: $BRANCH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin "$BRANCH"
+          git checkout -B "$BRANCH" "origin/$BRANCH"
+          python3 scripts/version.py sync
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Version surfaces already in sync."
+            exit 0
+          fi
+          git add -A
+          git commit -m "chore(release): 🧹 sync version surfaces with VERSION"
+          git push origin "HEAD:$BRANCH"
+          # GITHUB_TOKEN pushes do not trigger pull_request workflows, so run
+          # the checks explicitly against the release branch head.
+          gh workflow run ci.yml --ref "$BRANCH"
+          gh workflow run version-check.yml --ref "$BRANCH"
+          gh workflow run security.yml --ref "$BRANCH"
+          gh workflow run codeql.yml --ref "$BRANCH"
