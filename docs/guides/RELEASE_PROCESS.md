@@ -20,6 +20,8 @@ MediaX uses **Release Please** for changelog/PR preparation and **manual tag pus
 9. GitHub Actions builds all supported platforms on GitHub-hosted runners and generates `SHA256SUMS.txt`.
 10. GitHub Release is published with generated release notes, checksums, and automatic `prerelease: true` when the tag contains `-`.
 
+> **Important:** GitHub skips workflow runs for any commit whose message contains `[skip ci]` / `[ci skip]`, including tag pushes pointing at that commit. Make sure the tagged commit does not carry a skip marker (for example, tag a regular commit rather than a `[skip ci]` screenshot refresh commit), otherwise `build.yml` and `android.yml` will not run and no release assets will be published.
+
 ## Versioned Release Artifacts
 
 | Platform | Filename |
