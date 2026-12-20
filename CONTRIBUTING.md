@@ -59,9 +59,10 @@ LEFTHOOK=0 git push
 
 ## Commits and PRs
 
-- Conventional-ish subjects: `feat:`, `fix:`, `docs:`, `refactor:`, `ci:`, `test:`.
+- Follow [COMMIT_CONVENTION.md](COMMIT_CONVENTION.md): `<type>(<scope>): <emoji> <description>` (emoji **after** the colon for full Release Please compatibility).
+  - Examples: `feat(player): ✨ add MPV playback`, `fix(queue): 🐛 prevent duplicate jobs`, `fix(security): 🔒 block SSRF redirect`.
 - One logical change per PR; describe what you tested and on which platform.
-- CI runs the version check, fmt, clippy (`-D warnings`), tests, a Linux build and the Android APK build. All must be green before review proceeds.
+- CI runs the commit/PR title check, version check, fmt, clippy (`-D warnings`), tests, a Linux build and the Android APK build. All must be green before review proceeds.
 
 ## Adding a platform feature
 
