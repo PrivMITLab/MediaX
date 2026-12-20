@@ -232,6 +232,7 @@ export component PageNewDownload inherits Rectangle {
     callback start-download(int);
     callback watch-video();
     callback open-in-browser();
+    callback save-thumbnail();
     callback toggle-embed-subs(bool);
     callback toggle-embed-thumb(bool);
     callback toggle-embed-meta(bool);
@@ -317,6 +318,7 @@ export component PageNewDownload inherits Rectangle {
                         // or hand the URL to the system browser.
                         Button { text: "Watch / Preview"; clicked => { root.watch-video(); } }
                         Button { text: "Open in browser"; clicked => { root.open-in-browser(); } }
+                        Button { text: "Save thumbnail"; clicked => { root.save-thumbnail(); } }
                     }
                 }
             }
@@ -409,6 +411,12 @@ export component PageNewDownload inherits Rectangle {
                     CheckBox { text: "Embed subtitles"; checked <=> root.embed-subs; toggled => { root.toggle-embed-subs(self.checked); } }
                     CheckBox { text: "Embed thumbnail"; checked <=> root.embed-thumb; toggled => { root.toggle-embed-thumb(self.checked); } }
                     CheckBox { text: "Embed metadata"; checked <=> root.embed-meta; toggled => { root.toggle-embed-meta(self.checked); } }
+                }
+                Text {
+                    text: "Embed thumbnail = cover art inside the file · Embed metadata = title, channel, date & description tags inside the file.";
+                    font-size: 10.5px;
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
                 }
             }
         }
@@ -698,6 +706,8 @@ export component PagePlaylist inherits Rectangle {
 
     callback fetch-playlist(string);
     callback toggle-entry(int);
+    callback inspect-entry(int);
+    callback save-cover;
     callback select-all-entries(bool);
     callback download-selected;
     callback download-full;
@@ -794,6 +804,10 @@ export component PagePlaylist inherits Rectangle {
                                 text: "Download full playlist";
                                 clicked => { root.download-full(); }
                             }
+                            if root.has-thumb : Button {
+                                text: "Save cover";
+                                clicked => { root.save-cover(); }
+                            }
                         }
                     }
                 }
@@ -847,9 +861,10 @@ export component PagePlaylist inherits Rectangle {
                         }
                     }
                     Text {
-                        text: root.mode-index == 0 ? "Downloads selected/all items as video with merged audio." : "Extracts audio only in the chosen format with best available bitrate.";
+                        text: (root.mode-index == 0 ? "Downloads as video + merged audio." : "Extracts audio only.") + " Auto-embeds thumbnail (cover art) & metadata (title, channel, date). Click Inspect on any row for exact size & qualities.";
                         font-size: 11px;
                         color: Theme.text-dim;
+                        wrap: word-wrap;
                     }
                 }
             }
@@ -862,15 +877,37 @@ export component PagePlaylist inherits Rectangle {
                     ListView {
                         vertical-stretch: 1;
                         for e[i] in root.entries : Rectangle {
-                            height: 44px;
+                            height: 58px;
                             HorizontalLayout {
                                 padding-left: 12px;
                                 padding-right: 12px;
-                                spacing: 12px;
+                                spacing: 10px;
                                 CheckBox { checked: e.selected; toggled => { root.toggle-entry(i); } }
-                                Text { text: e.position; width: 46px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                                Rectangle {
+                                    width: 78px;
+                                    height: 44px;
+                                    y: (parent.height - self.height) / 2;
+                                    border-radius: 6px;
+                                    clip: true;
+                                    background: Theme.surface-2;
+                                    if e.has-thumb : Image {
+                                        source: e.thumbnail;
+                                        width: parent.width;
+                                        height: parent.height;
+                                        image-fit: cover;
+                                    }
+                                    if !e.has-thumb : Text {
+                                        text: "#" + e.position;
+                                        font-size: 11px;
+                                        color: Theme.text-dim;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                Text { text: e.position; width: 32px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
                                 Text { text: e.title; font-size: 13px; color: Theme.text; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
-                                Text { text: e.duration; width: 70px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                                Text { text: e.duration; width: 66px; font-size: 12px; color: Theme.accent; vertical-alignment: center; }
+                                Button { text: "Inspect"; clicked => { root.inspect-entry(i); } }
                             }
                             Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.border; }
                         }
