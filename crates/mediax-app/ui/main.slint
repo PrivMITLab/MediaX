@@ -209,6 +209,7 @@ export component AppWindow inherits Window {
     callback start-audio-download(int, int);
     callback watch-video();
     callback open-in-browser();
+    callback save-video-thumbnail();
     callback toggle-embed-subs(bool);
     callback toggle-embed-thumb(bool);
     callback toggle-embed-meta(bool);
@@ -216,6 +217,8 @@ export component AppWindow inherits Window {
     callback toggle-sub(int);
     callback fetch-playlist(string);
     callback toggle-playlist-entry(int);
+    callback inspect-playlist-entry(int);
+    callback save-playlist-cover();
     callback select-all-playlist(bool);
     callback download-selected-playlist();
     callback download-full-playlist();
@@ -523,6 +526,7 @@ export component AppWindow inherits Window {
                         start-download(idx) => { start-auto-download(idx); }
                         watch-video() => { watch-video(); }
                         open-in-browser() => { open-in-browser(); }
+                        save-thumbnail() => { save-video-thumbnail(); }
                         toggle-embed-subs(v) => { toggle-embed-subs(v); }
                         toggle-embed-thumb(v) => { toggle-embed-thumb(v); }
                         toggle-embed-meta(v) => { toggle-embed-meta(v); }
@@ -613,6 +617,8 @@ export component AppWindow inherits Window {
                         entries: pl-entries;
                         fetch-playlist(url) => { fetch-playlist(url); }
                         toggle-entry(i) => { toggle-playlist-entry(i); }
+                        inspect-entry(i) => { inspect-playlist-entry(i); }
+                        save-cover => { save-playlist-cover(); }
                         select-all-entries(all) => { select-all-playlist(all); }
                         download-selected => { download-selected-playlist(); }
                         download-full => { download-full-playlist(); }

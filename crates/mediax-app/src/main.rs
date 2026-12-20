@@ -159,6 +159,7 @@ struct Ctx {
     metadata: Arc<Mutex<Option<VideoInfo>>>,
     playlist: Arc<Mutex<Option<PlaylistInfo>>>,
     playlist_entries: Arc<Mutex<Vec<mediax_core::models::PlaylistEntry>>>,
+    playlist_thumbs: Arc<Mutex<HashMap<usize, (Vec<u8>, u32, u32)>>>,
     playlist_plan: Arc<Mutex<PlaylistPlan>>,
     subs_selected: Arc<Mutex<std::collections::HashSet<String>>>,
     conv_cancel: Arc<tokio::sync::Notify>,
@@ -347,21 +348,62 @@ fn sync_library_model(ui: &AppWindow, ctx: &Ctx) {
     ui.set_library_files(ModelRc::new(VecModel::from(rows)));
 }
 
+fn entry_thumb_url(e: &mediax_core::models::PlaylistEntry) -> Option<String> {
+    e.thumbnail
+        .clone()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| {
+            let id = e.id.trim();
+            if id.len() == 11 {
+                Some(format!("https://i.ytimg.com/vi/{}/hqdefault.jpg", id))
+            } else {
+                None
+            }
+        })
+}
+
+fn entry_watch_url(e: &mediax_core::models::PlaylistEntry) -> Option<String> {
+    e.url
+        .clone()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| {
+            let id = e.id.trim();
+            if id.len() == 11 {
+                Some(format!("https://www.youtube.com/watch?v={}", id))
+            } else {
+                None
+            }
+        })
+}
+
 fn sync_playlist_model(ui: &AppWindow, ctx: &Ctx) {
     let entries = ctx.playlist_entries.lock().unwrap();
+    let thumbs = ctx.playlist_thumbs.lock().unwrap();
     let plan = ctx.playlist_plan.lock().unwrap();
     let rows: Vec<PlaylistRowData> = entries
         .iter()
         .enumerate()
-        .map(|(i, e)| PlaylistRowData {
-            position: (i + 1) as i32,
-            title: e.title.clone().into(),
-            duration: e
-                .duration
-                .map(|d| mediax_core::models::video::format_duration(d as u64))
-                .unwrap_or_else(|| "--:--".into())
-                .into(),
-            selected: plan.selected.contains(&(i + 1)),
+        .map(|(i, e)| {
+            let (thumbnail, has_thumb) = match thumbs.get(&i) {
+                Some((px, w, h)) => {
+                    let buf = slint::SharedPixelBuffer::clone_from_slice(px, *w, *h);
+                    (slint::Image::from_rgba8(buf), true)
+                }
+                None => (slint::Image::default(), false),
+            };
+            PlaylistRowData {
+                position: (i + 1) as i32,
+                title: e.title.clone().into(),
+                duration: e
+                    .duration
+                    .map(|d| mediax_core::models::video::format_duration(d as u64))
+                    .unwrap_or_else(|| "--:--".into())
+                    .into(),
+                selected: plan.selected.contains(&(i + 1)),
+                url: entry_watch_url(e).unwrap_or_default().into(),
+                thumbnail,
+                has_thumb,
+            }
         })
         .collect();
     ui.set_pl_entries(ModelRc::new(VecModel::from(rows)));
@@ -749,6 +791,7 @@ fn main() {
         metadata: Arc::new(Mutex::new(None)),
         playlist: Arc::new(Mutex::new(None)),
         playlist_entries: Arc::new(Mutex::new(Vec::new())),
+        playlist_thumbs: Arc::new(Mutex::new(HashMap::new())),
         playlist_plan: Arc::new(Mutex::new(PlaylistPlan::default())),
         subs_selected: Arc::new(Mutex::new(std::collections::HashSet::new())),
         conv_cancel: Arc::new(tokio::sync::Notify::new()),
@@ -1189,7 +1232,7 @@ rt.spawn(async move {
                     });
                     return;
                 };
-                match engine.metadata(&url, 60).await {
+                match engine.metadata(&url, 120).await {
                     Ok(info) => {
                         let thumb_base = ctx.thumb_dir.join(hash_name(&url));
                         let thumb = engine.thumbnail(&url, &thumb_base).await.ok().flatten();
@@ -1471,10 +1514,35 @@ rt.spawn(async move {
                         };
                         let thumb_px = thumb_path.as_deref().and_then(load_thumbnail_rgba);
                         let has_thumb = thumb_px.is_some();
-                        *ctx.playlist_entries.lock().unwrap() = entries;
+                        *ctx.playlist_entries.lock().unwrap() = entries.clone();
+                        ctx.playlist_thumbs.lock().unwrap().clear();
                         *ctx.playlist.lock().unwrap() = Some(pl.clone());
                         *ctx.playlist_plan.lock().unwrap() =
                             mediax_core::core::playlist::PlaylistPlan::new(total);
+                        let ctx_thumbs = ctx.clone();
+                        let rt_thumbs = ctx.rt.clone();
+                        rt_thumbs.spawn(async move {
+                            let dir = ctx_thumbs.data_dir.join("thumbs");
+                            let _ = std::fs::create_dir_all(&dir);
+                            for (idx, e) in entries.iter().enumerate().take(25) {
+                                let Some(turl) = entry_thumb_url(e) else {
+                                    continue;
+                                };
+                                let dest = dir.join(format!("pe_{}.jpg", hash_name(&turl)));
+                                if !dest.is_file() {
+                                    let _ = dep_update::download_file(&turl, &dest).await;
+                                }
+                                if let Some(px) = load_thumbnail_rgba(&dest) {
+                                    ctx_thumbs.playlist_thumbs.lock().unwrap().insert(idx, px);
+                                    if idx % 3 == 2 || idx + 1 == entries.len().min(25) {
+                                        ui_set(ctx_thumbs.ui.clone(), |ui| {
+                                            let c = ui_ctx(ui);
+                                            sync_playlist_model(ui, &c);
+                                        });
+                                    }
+                                }
+                            }
+                        });
                         ui_set(ctx.ui.clone(), move |ui| {
                             if let Some((px, w, h)) = thumb_px {
                                 let buf = slint::SharedPixelBuffer::clone_from_slice(&px, w, h);
@@ -1514,6 +1582,99 @@ rt.spawn(async move {
             ui_set(ctx.ui.clone(), move |ui| {
                 let ctx = ui_ctx(ui);
                 sync_playlist_model(ui, &ctx);
+            });
+        });
+        let ctx2 = ctx.clone();
+        ui.on_inspect_playlist_entry(move |i| {
+            let url = ctx2
+                .playlist_entries
+                .lock()
+                .unwrap()
+                .get(i as usize)
+                .and_then(entry_watch_url);
+            let Some(url) = url else {
+                ui_set(ctx2.ui.clone(), |ui| {
+                    toast(ui, "No playable URL available for this playlist entry.");
+                });
+                return;
+            };
+            let ctx_fetch = ctx2.clone();
+            ui_set(ctx2.ui.clone(), move |ui| {
+                ui.set_new_url_text(url.clone().into());
+                ui.set_current_page(1);
+                ui.invoke_fetch_metadata(url.into());
+                let _ = &ctx_fetch;
+            });
+        });
+        let ctx2 = ctx.clone();
+        ui.on_save_playlist_cover(move || {
+            let (title, thumb_url) = {
+                let pl = ctx2.playlist.lock().unwrap();
+                let entries = ctx2.playlist_entries.lock().unwrap();
+                let title = pl
+                    .as_ref()
+                    .map(|p| p.title.clone())
+                    .unwrap_or_else(|| "playlist-cover".into());
+                let turl = entries.iter().find_map(entry_thumb_url);
+                (title, turl)
+            };
+            let Some(turl) = thumb_url else {
+                ui_set(ctx2.ui.clone(), |ui| toast(ui, "No cover thumbnail found."));
+                return;
+            };
+            let dir = ctx2.image_dir.lock().unwrap().clone();
+            let rt = ctx2.rt.clone();
+            let ui_w = ctx2.ui.clone();
+            rt.spawn(async move {
+                let _ = std::fs::create_dir_all(&dir);
+                let dest = mediax_core::core::image_downloader::unique_output_path(
+                    &dir,
+                    &title,
+                    "jpg",
+                );
+                match dep_update::download_file(&turl, &dest).await {
+                    Ok(_) => ui_set(ui_w, move |ui| {
+                        toast(ui, &format!("Saved cover: {}", dest.display()));
+                    }),
+                    Err(e) => ui_set(ui_w, move |ui| {
+                        toast(ui, &format!("Cover save failed: {}", e));
+                    }),
+                }
+            });
+        });
+        let ctx2 = ctx.clone();
+        ui.on_save_video_thumbnail(move || {
+            let (title, thumb_url) = {
+                let meta = ctx2.metadata.lock().unwrap();
+                match meta.as_ref() {
+                    Some(info) => (info.title.clone(), info.thumbnail.clone()),
+                    None => (String::new(), None),
+                }
+            };
+            let Some(turl) = thumb_url.filter(|s| !s.trim().is_empty()) else {
+                ui_set(ctx2.ui.clone(), |ui| {
+                    toast(ui, "No thumbnail available for this video.");
+                });
+                return;
+            };
+            let dir = ctx2.image_dir.lock().unwrap().clone();
+            let rt = ctx2.rt.clone();
+            let ui_w = ctx2.ui.clone();
+            rt.spawn(async move {
+                let _ = std::fs::create_dir_all(&dir);
+                let dest = mediax_core::core::image_downloader::unique_output_path(
+                    &dir,
+                    &title,
+                    "jpg",
+                );
+                match dep_update::download_file(&turl, &dest).await {
+                    Ok(_) => ui_set(ui_w, move |ui| {
+                        toast(ui, &format!("Saved thumbnail: {}", dest.display()));
+                    }),
+                    Err(e) => ui_set(ui_w, move |ui| {
+                        toast(ui, &format!("Thumbnail save failed: {}", e));
+                    }),
+                }
             });
         });
         let ctx2 = ctx.clone();
