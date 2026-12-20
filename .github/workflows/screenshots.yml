@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
   capture:
@@ -57,20 +58,31 @@ jobs:
           path: C:\Users\runneradmin\AppData\Roaming\MediaX\logs\*
           if-no-files-found: ignore
 
-      - name: Commit updated screenshots to main
+      - name: Open or update screenshots PR
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ -z "$(ls -A docs/screenshots/*.png 2>/dev/null || true)" ]; then
-            echo "No PNG screenshots captured; skipping commit."
+            echo "No PNG screenshots captured; skipping PR."
             exit 0
           fi
+          BRANCH="docs/auto-screenshots"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
           git add docs/screenshots/*.png
           if git diff --cached --quiet; then
-            echo "Screenshots unchanged; skipping commit."
+            echo "Screenshots unchanged; skipping PR."
             exit 0
           fi
-          git commit -m "docs(screenshots): refresh real Windows UI captures [skip ci]"
-          git push origin HEAD:main
+          git commit -m "docs(ui): 📚 refresh real Windows UI screenshots"
+          git push --force origin "HEAD:$BRANCH"
+          if gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number' | grep -qE '^[0-9]+$'; then
+            echo "Updated existing screenshots PR on $BRANCH."
+          else
+            gh pr create --base main --head "$BRANCH" \
+              --title "docs(ui): 📚 refresh real Windows UI screenshots" \
+              --body "Automatically captured real Windows UI screenshots into \`docs/screenshots/\` from run ${{ github.run_id }}."
+          fi
