@@ -798,6 +798,13 @@ fn main() {
     toast_timer(ui.as_weak());
     start_queue_runner(&ctx);
 
+    // Optional initial page for automated screenshot capture (CI only).
+    if let Ok(raw) = std::env::var("MEDIAX_START_PAGE") {
+        if let Ok(page) = raw.trim().parse::<i32>() {
+            ui.set_current_page(page);
+        }
+    }
+
     ui.run().expect("Slint event loop");
 }
 
