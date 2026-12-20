@@ -22,12 +22,26 @@ OUT_DOCS = ROOT / "docs" / "docs-data.js"
 RELEASES = "https://github.com/PrivMITLab/MediaX/releases/tag/v"
 
 TONES = {
+    "Added": "features",
+    "Features": "features",
     "Features & Capabilities": "features",
+    "Fixed": "fixes",
+    "Bug Fixes": "fixes",
     "Bug Fixes & Stability": "fixes",
+    "Performance Improvements": "performance",
     "Performance & Smoothness": "performance",
+    "Security": "security",
     "Security & Privacy": "security",
+    "Documentation": "docs",
     "Documentation & Guides": "docs",
+    "Build System": "ci",
+    "Continuous Integration": "ci",
     "CI/CD & Release Engineering": "ci",
+    "Miscellaneous Chores": "maintenance",
+    "Code Refactoring": "maintenance",
+    "Tests": "maintenance",
+    "Styles": "maintenance",
+    "Reverts": "maintenance",
     "Maintenance & Dependencies": "maintenance",
 }
 
@@ -59,12 +73,25 @@ def parse_releases() -> list[dict]:
     for raw in lines:
         line = raw.rstrip()
         if line.startswith("## ["):
-            m = re.match(r"## \[([^\]]+)\](?:\s*-\s*(.+))?", line)
+            # Keep a Changelog: "## [1.2.3] - 2026-01-01"
+            # Release Please:  "## [1.2.3](compare-url) (2026-01-01)"
+            m = re.match(
+                r"## \[([^\]]+)\](?:\([^)]*\))?(?:\s+-\s+([^(]+?))?(?:\s*\((\d{4}-\d{2}-\d{2})\))?",
+                line,
+            )
             if not m:
                 continue
-            version, date = m.group(1).strip(), (m.group(2) or "").strip()
+            version = m.group(1).strip()
+            date = (m.group(2) or m.group(3) or "").strip()
             if version == "Unreleased":
-                current, group = None, None
+                current = {
+                    "version": "Unreleased",
+                    "date": "in progress",
+                    "url": "https://github.com/PrivMITLab/MediaX/compare/main...HEAD",
+                    "groups": [],
+                }
+                releases.append(current)
+                group = None
                 continue
             current = {"version": version, "date": date, "url": RELEASES + version, "groups": []}
             releases.append(current)
@@ -73,11 +100,13 @@ def parse_releases() -> list[dict]:
             name = line[4:].strip()
             group = {"title": name, "tone": TONES.get(name, "features"), "items": []}
             current["groups"].append(group)
-        elif current is not None and line.startswith("- "):
+        elif current is not None and re.match(r"^[-*] ", line):
             if group is None:
                 group = {"title": "Highlights", "tone": "features", "items": []}
                 current["groups"].append(group)
-            item = line[2:].strip()
+            item = re.sub(r"^[-*] ", "", line).strip()
+            item = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", item)
+            item = item.replace("**", "")
             if item:
                 group["items"].append(item)
         elif current is not None and line.startswith("## "):

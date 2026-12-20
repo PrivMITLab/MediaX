@@ -242,7 +242,7 @@
       var dot = document.createElement("span");
       dot.className = "cl-dot";
       var label = document.createElement("b");
-      label.textContent = "v" + rel.version;
+      label.textContent = rel.version === "Unreleased" ? "Unreleased" : "v" + rel.version;
       var date = document.createElement("span");
       date.className = "cl-date";
       date.textContent = rel.date || "";
