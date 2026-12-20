@@ -682,14 +682,19 @@ export component PagePlaylist inherits Rectangle {
             }
 
             Card {
-                height: 92px;
-                VerticalLayout {
+                height: 66px;
+                HorizontalLayout {
                     padding: 14px;
                     spacing: 10px;
-                    pl-url := LineEdit { placeholder-text: "https:// playlist URL"; accepted(url) => { root.fetch-playlist(url); } }
-                    HorizontalLayout {
-                        spacing: 10px;
-                        Button { text: root.busy ? "Fetching..." : "Fetch playlist"; enabled: !root.busy; clicked => { root.fetch-playlist(pl-url.text); } }
+                    pl-url := LineEdit {
+                        horizontal-stretch: 1;
+                        placeholder-text: "Paste YouTube or supported playlist URL...";
+                        accepted(url) => { root.fetch-playlist(url); }
+                    }
+                    Button {
+                        text: root.busy ? "Fetching..." : "Fetch playlist";
+                        enabled: !root.busy;
+                        clicked => { root.fetch-playlist(pl-url.text); }
                     }
                 }
             }
@@ -731,6 +736,28 @@ export component PagePlaylist inherits Rectangle {
                             alignment: start;
                             Button { text: "Select all"; clicked => { root.select-all-entries(true); } }
                             Button { text: "Deselect all"; clicked => { root.select-all-entries(false); } }
+                            if root.pl-total > 0 : Rectangle {
+                                width: 174px;
+                                height: 34px;
+                                border-radius: Theme.radius-sm;
+                                background: @linear-gradient(90deg, Theme.accent, Theme.accent-2);
+                                Text {
+                                    text: "↓  Download selected";
+                                    font-size: 12.5px;
+                                    font-weight: 700;
+                                    color: #ffffff;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.download-selected(); }
+                                }
+                            }
+                            if root.pl-total > 0 : Button {
+                                text: "Download full playlist";
+                                clicked => { root.download-full(); }
+                            }
                         }
                     }
                 }
