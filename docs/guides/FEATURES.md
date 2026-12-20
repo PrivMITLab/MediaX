@@ -1,6 +1,16 @@
 # FEATURES.md
 
-Complete feature matrix for **v0.1.0-alpha.1**. ✅ = implemented and exercised by the UI; 🧪 = implemented in `mediax-core` with tests but not yet surfaced as a dedicated screen; 📋 = planned, see the linked notes.
+Complete feature matrix for **v0.1.0-alpha.7**. ✅ = implemented and exercised by the UI; 🧪 = implemented in `mediax-core` with tests but not yet surfaced as a dedicated screen; 📋 = planned, see the linked notes.
+
+## Universal platform & new screens (v0.1.0-alpha.4 – alpha.7)
+
+- ✅ **Social Media & Supported Sites**: URL platform/content detector, platform notes, and live searchable `yt-dlp --list-extractors` browser with exact extractor count.
+- ✅ **Direct Image URL Downloader**: SSRF-safe HTTP/HTTPS downloader (blocks localhost/private IPs), 50 MiB limit, magic-byte validation (`JPEG`, `PNG`, `WebP`, `GIF`, `AVIF`), sanitized unique filenames, and safe preview.
+- ✅ **Live Streams Detection & Recording**: `Live` / `Upcoming` / `Offline / VOD` / `Unknown` status check, playlist URL guard, quality/audio-only/container selectors, and `--hls-use-mpegts` start/stop recording (no fake `%` or ETA).
+- ✅ **Developer `Terminal & Logs`**: 500-entry ring buffer, level filters (`All`, `Errors`, `Warn`, `Info`, `Commands`), search, `Copy logs`, `Export .txt`, and safe shell-free console (`mediax info`, `yt-dlp`, `ffmpeg`, `ffprobe`).
+- ✅ **Grouped Collapsible Sidebar**: `MAIN`, `MEDIA TOOLS`, `LIBRARY`, `SYSTEM` sections inside a scrollable sidebar with 25 bundled `24×24` SVG icons.
+- ✅ **Queue & History upgrades**: duplicate URL / `WinError 32` guard, terminal-only failure notifications, `Retry all failed`, 1-click `View logs`, direct VLC `Play` in History, and Format Explorer selection summary bar.
+- 🧪 **Multi-engine core (`EngineRegistry` / `EngineRouter`)**: lazy engine registry, deterministic URL routing, `mpv` JSON IPC (`--input-ipc-server`) module, and `ComponentManifest` schema with downgrade guard.
 
 ## URL management
 
