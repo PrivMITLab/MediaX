@@ -18,7 +18,7 @@ Welcome to the MediaX documentation hub. Return to the [main README](../../READM
 - [Architecture](ARCHITECTURE.md) — Crates, engines, queue, storage, and platform adapters
 - [Build Guide](BUILD.md) — Building desktop and Android binaries
 - [Versioning](VERSIONING.md) — SemVer, prerelease channels, and single source of truth
-- [Release Process](RELEASE_PROCESS.md) - Release Please prepares the PR and auto-publishes the tag/release on merge
+- [Release Process](RELEASE_PROCESS.md) - Release Please prepares PRs; manual Publish release workflow tags/publishes
 - [Roadmap](ROADMAP.md) — Completed and planned milestones
 - [Third-Party Licenses](THIRD_PARTY_LICENSES.md) — Credits and open-source attributions
 
