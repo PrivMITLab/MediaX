@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// Platform-appropriate IPC endpoint for one MediaX-launched `mpv` instance.
 pub fn mpv_ipc_endpoint(pid: u32) -> String {
@@ -44,7 +44,7 @@ pub fn find_mpv(extra_dirs: &[PathBuf]) -> Option<PathBuf> {
             r"C:\Program Files\mpv\mpv.exe",
             r"C:\Program Files\MPV Player\mpv.exe",
         ] {
-            let path = Path::new(p);
+            let path = std::path::Path::new(p);
             if path.is_file() {
                 return Some(path.to_path_buf());
             }

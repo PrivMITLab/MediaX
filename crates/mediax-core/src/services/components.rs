@@ -87,10 +87,7 @@ pub fn is_valid_component_upgrade(installed: &str, candidate: &str) -> bool {
 }
 
 /// Compute honest [`ComponentState`] from installed vs manifest version.
-pub fn evaluate_component_state(
-    installed: Option<&str>,
-    latest: Option<&str>,
-) -> ComponentState {
+pub fn evaluate_component_state(installed: Option<&str>, latest: Option<&str>) -> ComponentState {
     let Some(inst) = installed.map(str::trim).filter(|s| !s.is_empty()) else {
         return ComponentState::Missing;
     };
@@ -117,7 +114,8 @@ mod tests {
                 channel: "stable".into(),
                 platform: "windows".into(),
                 arch: "x86_64".into(),
-                download_url: "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe".into(),
+                download_url:
+                    "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe".into(),
                 size_bytes: 18_000_000,
                 sha256: "abc".into(),
                 license: "Unlicense".into(),
@@ -140,7 +138,10 @@ mod tests {
     fn blocks_downgrade_and_evaluates_state() {
         assert!(is_valid_component_upgrade("2026.12.10", "2026.12.12"));
         assert!(!is_valid_component_upgrade("2026.12.12", "2026.12.10"));
-        assert_eq!(evaluate_component_state(None, Some("2026.12.12")), ComponentState::Missing);
+        assert_eq!(
+            evaluate_component_state(None, Some("2026.12.12")),
+            ComponentState::Missing
+        );
         assert_eq!(
             evaluate_component_state(Some("2026.12.12"), Some("2026.12.12")),
             ComponentState::UpToDate

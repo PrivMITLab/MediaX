@@ -124,7 +124,13 @@ impl EngineRouter {
 
         let is_direct_file = [".mp4", ".mkv", ".webm", ".mp3", ".m4a", ".wav", ".flac"]
             .iter()
-            .any(|ext| lower.split(['?', '#']).next().unwrap_or(&lower).ends_with(ext));
+            .any(|ext| {
+                lower
+                    .split(['?', '#'])
+                    .next()
+                    .unwrap_or(&lower)
+                    .ends_with(ext)
+            });
         if is_direct_file {
             if registry.is_available(EngineId::Aria2) {
                 return RouteDecision {

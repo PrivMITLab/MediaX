@@ -99,6 +99,9 @@ pub struct EngineStatus {
 
 impl EngineStatus {
     pub fn is_available(&self) -> bool {
-        matches!(self.health, ProviderHealth::Ready | ProviderHealth::Outdated)
+        matches!(
+            self.health,
+            ProviderHealth::Ready | ProviderHealth::Outdated
+        )
     }
 }
