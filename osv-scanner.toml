@@ -1,0 +1,56 @@
+# OSV-Scanner configuration for MediaX.
+# Run locally: osv-scanner --lockfile=Cargo.lock --config=osv-scanner.toml
+# CI runs the same command in .github/workflows/security.yml.
+#
+# Only advisories that cannot be fixed in MediaX itself (unmaintained
+# transitive crates with no patched release, or target-gated Linux GTK
+# crates that are not compiled into MediaX) are listed here. Each entry
+# documents why it is accepted; remove it as soon as upstream ships a fix.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2025-0141"
+reason = "bincode 2.0.1 is unmaintained; transitive build-time dependency of slint-build / i-slint-compiler (no patched release, not shipped in the runtime binary)."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+reason = "chrono is flagged unmaintained with no fixed release; used for local timestamps in mediax-core and transitively by Slint. No known vulnerability, replace when upstream migrates."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2025-0057"
+reason = "fxhash is unmaintained; transitive dependency of selectors/kuchikiki pulled by wry (Windows-only target dependency, no patched release)."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0429"
+reason = "glib 0.18 unsoundness in VariantStrIter is only reachable through the Linux GTK 0.18 stack of wry 0.46/tao 0.30; both are target-gated to Windows in MediaX, so this code is never compiled into shipped Linux builds. Fix blocked on wry/tao GTK 0.20 migration."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0384"
+reason = "instant is unmaintained; transitive dependency of tao 0.30 (Windows-only target dependency, no patched release)."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0441"
+reason = "pin-utils is unmaintained; transitive dependency of spin_on/Slint (no patched release)."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0370"
+reason = "proc-macro-error is unmaintained; transitive dependency of glib-macros/gtk3-macros in the Windows-only wry/tao GTK stack (no patched release)."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0097"
+reason = "rand 0.7.3 unsoundness requires a custom global logger calling rand::rng(); MediaX does not install a custom logger. Transitive only via phf_generator (build-time, wry) and ashpd (rfd on Linux); no patched 0.7.x exists."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0192"
+reason = "ttf-parser is unmaintained; transitive dependency of owned_ttf_parser/ab_glyph/sctk-adwaita via winit in Slint (no patched release)."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0371"
+reason = "zbus_names is unmaintained; transitive dependency of zbus 5 via ashpd/rfd and Slint winit backend (no patched release)."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0370"
+reason = "zvariant is unmaintained; transitive dependency of zbus 5 via ashpd/rfd and Slint winit backend (no patched release)."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0372"
+reason = "zvariant_derive is unmaintained; transitive dependency of zvariant/zbus 5 (no patched release)."
