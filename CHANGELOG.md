@@ -1,4 +1,4 @@
-﻿# Changelog
+# Changelog
 
 All notable changes to MediaX are documented in this file.
 
@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 including prerelease identifiers (`-alpha.N`, `-beta.N`, `-rc.N`).
 
 See [VERSIONING.md](docs/guides/VERSIONING.md) and [RELEASE_PROCESS.md](docs/guides/RELEASE_PROCESS.md) for the release lifecycle.
+
+## [0.2.0](https://github.com/PrivMITLab/MediaX/compare/v0.1.0...v0.2.0) (2026-12-20)
+
+
+### Features
+
+* **core:** add EngineRegistry/Router, MPV JSON IPC, ComponentManifest & auto size report ([#30](https://github.com/PrivMITLab/MediaX/issues/30)) ([46f0176](https://github.com/PrivMITLab/MediaX/commit/46f0176058512d1f7520f376abbf2ab2a0debf44))
+* **playlist:** ✨ add per-video thumbnails, Inspect & Save thumbnail + engine-versions CI ([#37](https://github.com/PrivMITLab/MediaX/issues/37)) ([e34dde1](https://github.com/PrivMITLab/MediaX/commit/e34dde1c81c0d15c9da132929b39ae3171a164d9))
+* **site:** ✨ show full changelog, docs hub, security board and OG preview ([40316b6](https://github.com/PrivMITLab/MediaX/commit/40316b637a20ac59f294b080ee3ca4fd4bd6aba0))
+* **ui:** add icons and smooth collapsible/expandable sidebar ([f365b46](https://github.com/PrivMITLab/MediaX/commit/f365b46c31075b6d31a4fc24e7e59f8bdfa76a86))
+* **ui:** apply midnight-violet PageHeader, Card gradient, ProgressBar, and full-width status bar ([c1fde28](https://github.com/PrivMITLab/MediaX/commit/c1fde281e87f039a5f46a4fabe0c750c03b50f69))
+* **ui:** premium midnight-violet redesign with gradient nav, icon StatCards, version badge, and theme toggle ([f4ef844](https://github.com/PrivMITLab/MediaX/commit/f4ef84448ebe5d265078117c43ec4300d136e248))
+* v0.1.0-alpha.3 - premium UI redesign, silent Windows CLI, playlist/library/history & VLC fixes ([a1ffb4f](https://github.com/PrivMITLab/MediaX/commit/a1ffb4f639ce352a0d22f1d3a3e014be66f7bd25))
+* v0.1.0-alpha.4 social media, image downloader, live streams, SVG icons & website fixes ([#27](https://github.com/PrivMITLab/MediaX/issues/27)) ([72547a2](https://github.com/PrivMITLab/MediaX/commit/72547a26b810fada42d6288bdade05087f8f7b92))
+* v0.1.0-alpha.6 Terminal & Logs, Playlist scroll fix, Retry all failed, History Play & Format summary ([#29](https://github.com/PrivMITLab/MediaX/issues/29)) ([9348f33](https://github.com/PrivMITLab/MediaX/commit/9348f335b2111cd79b44576e9630789f8f1de8fd))
+
+
+### Bug Fixes
+
+* add ScrollView to New Download/Formats, VLC-first playback, and app updates in Diagnostics ([4f11073](https://github.com/PrivMITLab/MediaX/commit/4f110738b5648d678c02e52d2a3595c874f62079))
+* add ScrollView to New Download/Formats, VLC-first playback, and app updates in Diagnostics ([c45a73d](https://github.com/PrivMITLab/MediaX/commit/c45a73dc435da9c0ad51488c12cf00c13da2e374))
+* **app:** 🐛 speed up diagnostics and polish dashboard, credits layout ([b2765a2](https://github.com/PrivMITLab/MediaX/commit/b2765a2a662a27cdcfcfccc7d083466dd02c1c7e))
+* **ci:** 🐛 use MEDIAX_START_PAGE for deterministic 16-page screenshot capture ([#35](https://github.com/PrivMITLab/MediaX/issues/35)) ([73ffc2f](https://github.com/PrivMITLab/MediaX/commit/73ffc2fac4f2473967e562bc8c9c5f7bc3c208c9))
+* **ci:** 🐛 use PrintWindow for clean 1180x760 screenshots & bump to 0.1.0-alpha.8 ([#38](https://github.com/PrivMITLab/MediaX/issues/38)) ([14d4b8e](https://github.com/PrivMITLab/MediaX/commit/14d4b8e16d27d3a68d4333600ddc6428679cd3fd))
+* **ci:** resolve Slint width binding loop and satisfy rustfmt ([9e584e0](https://github.com/PrivMITLab/MediaX/commit/9e584e069c9c4cb328f5f274db82e139e5d1a10e))
+* **ci:** update stream_args test assertion and satisfy rustfmt ([6d731b3](https://github.com/PrivMITLab/MediaX/commit/6d731b3e8d01c4122ef63faa5513309714109e67))
+* **player:** avoid VLC youtube.lua 00:00 bug, pass referrer/caching, prefer muxed stream ([ea0e585](https://github.com/PrivMITLab/MediaX/commit/ea0e585bc6640bf75eebcb5ae50af8c1a5cb8e4d))
+* **playlist:** fix 0-entries bug, add cover thumbnail, and add Video/Audio format & quality selectors ([bc8e0ae](https://github.com/PrivMITLab/MediaX/commit/bc8e0ae5305010370a1c582cca2dd808d6575f5a))
+* **security:** 🔒 upgrade rusqlite/libsqlite3-sys and add OSV ignore policy ([bbf951e](https://github.com/PrivMITLab/MediaX/commit/bbf951e792add3d7f67b852cf0ad9354775f2bcf))
+* **ui:** fix History toolbar height, add Library Change folder & Play button, shorten VLC status ([ffa84ac](https://github.com/PrivMITLab/MediaX/commit/ffa84acc43e5d44fed89984346650a5e07413f3a))
+* v0.1.0-alpha.5 UX/scrolling fixes, WinError 32/retry spam, Live Streams guard & release title ([#28](https://github.com/PrivMITLab/MediaX/issues/28)) ([6e321fe](https://github.com/PrivMITLab/MediaX/commit/6e321febe41f2c5ffa5896d666d5f5bac05bcc99))
+* **windows:** 🐛 stop spawning vlc.exe --version popup and hang on startup ([#33](https://github.com/PrivMITLab/MediaX/issues/33)) ([631c686](https://github.com/PrivMITLab/MediaX/commit/631c6861ba0b3ebf57eaae57215bd133f45f1c0f))
+* **windows:** fix ControlFlow path, improve queue Open fallback, taller Subtitles card ([bdd411b](https://github.com/PrivMITLab/MediaX/commit/bdd411b578c90b4f73f43d6fdd6738a0463fab69))
+* **windows:** fix ControlFlow path, improve queue Open fallback, taller Subtitles card ([042f4e0](https://github.com/PrivMITLab/MediaX/commit/042f4e03c8dcebb721c1eb094b98cbe4188b48fc))
+* **windows:** suppress flashing CMD windows via CREATE_NO_WINDOW on all CLI subprocesses ([3e0d10c](https://github.com/PrivMITLab/MediaX/commit/3e0d10ce4fcf0a91559f28cd7b380d942343cfe9))
 
 ## [Unreleased]
 
