@@ -1,10 +1,11 @@
-# Captures real screenshots of the running MediaX desktop app on Windows.
+# Captures real screenshots of the running MediaX desktop app on Windows
+# using deterministic MEDIAX_START_PAGE launches (no flaky sidebar clicks).
 # Used by .github/workflows/screenshots.yml and runnable locally:
 #   pwsh scripts/capture-screenshots.ps1 -Exe target\release\MediaX.exe -OutDir docs\screenshots
 param(
     [string]$Exe = "target\release\MediaX.exe",
     [string]$OutDir = "docs\screenshots",
-    [int]$SettleMs = 700,
+    [int]$SettleMs = 900,
     [int]$EngineTimeoutSec = 600
 )
 
@@ -18,7 +19,6 @@ using System.Runtime.InteropServices;
 using System.Text;
 public static class MediaXNative {
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
-    [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
     public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
     [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
@@ -26,18 +26,12 @@ public static class MediaXNative {
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
-    [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr hWnd, out RECT rect);
-    [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr hWnd, ref POINT pt);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int X, int Y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int cmd);
-    [DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);
-    [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
-    // Find the real visible top-level Slint window that belongs to `pid`
-    // (Process.MainWindowHandle can point at a hidden helper window).
     public static IntPtr FindWindow(int pid, string title, int minW, int minH) {
         IntPtr best = IntPtr.Zero;
         EnumWindows(delegate(IntPtr h, IntPtr l) {
@@ -61,164 +55,112 @@ public static class MediaXNative {
 [MediaXNative]::SetProcessDPIAware() | Out-Null
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
-# Fresh profile (keep the engine binaries if a previous run / CI cache put
-# them there, so re-runs do not re-download ~85 MB).
 $appData = Join-Path $env:APPDATA "MediaX"
 if (Test-Path $appData) {
     Get-ChildItem $appData -Force | Where-Object { $_.Name -ne "bin" } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 }
+
 $env:SLINT_BACKEND = "winit-software"
 $fullExe = (Resolve-Path $Exe).Path
-Write-Host "Starting $fullExe"
-$proc = Start-Process -FilePath $fullExe -PassThru
 
-function Show-AppLogs {
-    $logDir = Join-Path $appData "logs"
-    if (Test-Path $logDir) {
-        Get-ChildItem $logDir -File | Sort-Object LastWriteTime | Select-Object -Last 2 | ForEach-Object {
-            Write-Host "----- $($_.Name) (tail) -----"
-            Get-Content $_.FullName -Tail 30 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+function Wait-ForWindow([System.Diagnostics.Process]$p, [int]$timeoutSec = 30) {
+    for ($i = 0; $i -lt ($timeoutSec * 2); $i++) {
+        Start-Sleep -Milliseconds 500
+        if ($p.HasExited) { throw "MediaX exited before showing a window (exit code $($p.ExitCode))" }
+        $h = [MediaXNative]::FindWindow($p.Id, "MediaX", 700, 450)
+        if ($h -ne [IntPtr]::Zero) { return $h }
+    }
+    throw "MediaX window did not appear within ${timeoutSec}s"
+}
+
+function Close-App([System.Diagnostics.Process]$p, [IntPtr]$h) {
+    if ($p -and -not $p.HasExited) {
+        if ($h -ne [IntPtr]::Zero) {
+            [MediaXNative]::PostMessage($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+        }
+        if (-not $p.WaitForExit(4000)) {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
         }
     }
 }
 
+# 1. Warm up once on Dashboard to finish first-run engine setup (yt-dlp/ffmpeg/ffprobe).
+$env:MEDIAX_START_PAGE = "0"
+Write-Host "Warming up $fullExe for engine setup..."
+$warm = Start-Process -FilePath $fullExe -PassThru
+$warmHwnd = [IntPtr]::Zero
 try {
-    # 1. Wait for the visible top-level MediaX window.
-    $hwnd = [IntPtr]::Zero
-    for ($i = 0; $i -lt 60; $i++) {
-        Start-Sleep -Milliseconds 500
-        if ($proc.HasExited) { throw "MediaX exited before showing a window (exit code $($proc.ExitCode))" }
-        $hwnd = [MediaXNative]::FindWindow($proc.Id, "MediaX", 700, 450)
-        if ($hwnd -ne [IntPtr]::Zero) { break }
-    }
-    if ($hwnd -eq [IntPtr]::Zero) { throw "MediaX window did not appear within 30 s" }
-    Write-Host "Window handle: $hwnd"
-
-    # 2. Wait for the one-time engine setup (yt-dlp + FFmpeg + ffprobe).
+    $warmHwnd = Wait-ForWindow $warm 30
     $binDir = Join-Path $appData "bin"
     $need = @("yt-dlp.exe", "ffmpeg.exe", "ffprobe.exe")
     $deadline = (Get-Date).AddSeconds($EngineTimeoutSec)
-    $lastNote = [DateTime]::MinValue
     while ((Get-Date) -lt $deadline) {
-        $missing = @($need | Where-Object { -not (Test-Path (Join-Path $binDir $_)) })
-        if ($missing.Count -eq 0) { break }
-        if ($proc.HasExited) { break }
-        if (((Get-Date) - $lastNote).TotalSeconds -ge 15) {
-            Write-Host "[$((Get-Date).ToString('HH:mm:ss'))] waiting for engines: $($missing -join ', ')"
-            $lastNote = Get-Date
+        $present = @($need | Where-Object { Test-Path (Join-Path $binDir $_) })
+        if ($present.Count -eq $need.Count) {
+            Write-Host "Engines present: $($need -join ', ')"
+            break
         }
-        Start-Sleep -Seconds 1
+        Start-Sleep -Seconds 2
     }
-    $present = @($need | Where-Object { Test-Path (Join-Path $binDir $_) })
-    Write-Host "Engines present: $($present -join ', ') ($($present.Count)/$($need.Count))"
-    if ($present.Count -lt $need.Count) {
-        Show-AppLogs
-        throw "Engine setup did not finish within $EngineTimeoutSec s (missing: $($need | Where-Object { $present -notcontains $_ }))"
-    }
-    # Let the setup banner clear and the "Engines ready" toast fade out.
-    Start-Sleep -Seconds 6
+    Start-Sleep -Milliseconds 1200
+} finally {
+    Close-App $warm $warmHwnd
+}
 
-    # 3. Move the window to a deterministic on-screen rectangle and keep it
-    #    above the runner's console window while capturing.
-    [MediaXNative]::ShowWindow($hwnd, 9) | Out-Null   # SW_RESTORE
-    $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-    $targetW = [Math]::Min(1180, $work.Width)
-    $targetH = [Math]::Min(760, $work.Height)
-    [MediaXNative]::SetWindowPos($hwnd, [IntPtr](-1), $work.X, $work.Y, $targetW, $targetH, 0x0040) | Out-Null  # HWND_TOPMOST | SWP_SHOWWINDOW
-    Start-Sleep -Milliseconds 500
-    [MediaXNative]::SetForegroundWindow($hwnd) | Out-Null
-    Start-Sleep -Milliseconds 500
+# 2. Capture every page deterministically via MEDIAX_START_PAGE.
+# Maps current main.slint page indices (0..15) to canonical docs/screenshots/ filenames.
+$pages = @(
+    @{ index = 0;  name = "01-dashboard.png" },
+    @{ index = 1;  name = "02-new-download.png" },
+    @{ index = 5;  name = "03-format-explorer.png" },
+    @{ index = 6;  name = "04-queue.png" },
+    @{ index = 7;  name = "05-playlists.png" },
+    @{ index = 8;  name = "06-audio-studio.png" },
+    @{ index = 9;  name = "07-ffmpeg-converter.png" },
+    @{ index = 10; name = "08-media-library.png" },
+    @{ index = 11; name = "09-history.png" },
+    @{ index = 12; name = "10-settings.png" },
+    @{ index = 13; name = "11-advanced.png" },
+    @{ index = 14; name = "12-diagnostics.png" },
+    @{ index = 2;  name = "13-social-media.png" },
+    @{ index = 3;  name = "14-image-downloader.png" },
+    @{ index = 4;  name = "15-live-streams.png" },
+    @{ index = 15; name = "16-terminal.png" }
+)
 
-    $rect = New-Object MediaXNative+RECT
-    [MediaXNative]::GetWindowRect($hwnd, [ref]$rect) | Out-Null
-    $winW = $rect.Right - $rect.Left
-    $winH = $rect.Bottom - $rect.Top
-    $clientOrigin = New-Object MediaXNative+POINT
-    $clientOrigin.X = 0; $clientOrigin.Y = 0
-    [MediaXNative]::ClientToScreen($hwnd, [ref]$clientOrigin) | Out-Null
-    Write-Host "Window rect: ${winW}x${winH} at ($($rect.Left),$($rect.Top)); client origin ($($clientOrigin.X),$($clientOrigin.Y)); workarea=$($work.Width)x$($work.Height)"
+$hashes = @()
+foreach ($entry in $pages) {
+    $env:MEDIAX_START_PAGE = "$($entry.index)"
+    $p = Start-Process -FilePath $fullExe -PassThru
+    $h = [IntPtr]::Zero
+    try {
+        $h = Wait-ForWindow $p 30
+        [MediaXNative]::ShowWindow($h, 9) | Out-Null
+        [MediaXNative]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, 1180, 760, 0x0040) | Out-Null
+        [MediaXNative]::SetForegroundWindow($h) | Out-Null
+        Start-Sleep -Milliseconds $SettleMs
 
-    function Save-WindowShot([string]$name) {
         $r = New-Object MediaXNative+RECT
-        [MediaXNative]::GetWindowRect($hwnd, [ref]$r) | Out-Null
+        [MediaXNative]::GetWindowRect($h, [ref]$r) | Out-Null
         $w = $r.Right - $r.Left
-        $h = $r.Bottom - $r.Top
-        $bmp = New-Object System.Drawing.Bitmap($w, $h)
+        $hh = $r.Bottom - $r.Top
+        $bmp = New-Object System.Drawing.Bitmap($w, $hh)
         $gfx = [System.Drawing.Graphics]::FromImage($bmp)
-        $gfx.CopyFromScreen($r.Left, $r.Top, 0, 0, [System.Drawing.Size]::new($w, $h))
+        $gfx.CopyFromScreen($r.Left, $r.Top, 0, 0, [System.Drawing.Size]::new($w, $hh))
         $gfx.Dispose()
-        $path = Join-Path $OutDir $name
+        $path = Join-Path $OutDir $entry.name
         $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
         $bmp.Dispose()
-        $hash = (Get-FileHash $path -Algorithm MD5).Hash
-        Write-Host "Saved $name (${w}x${h}, md5 $hash)"
-        return $hash
-    }
-
-    function Invoke-SidebarClick([int]$index) {
-        # Sidebar geometry (main.slint): 218px column, padding 14, brand text,
-        # 8px spacer, 38px NavButtons with 4px spacing -> first button centre
-        # at client y ~70, stride 42, x centre ~109.
-        $sx = $clientOrigin.X + 109
-        $sy = $clientOrigin.Y + 70 + (42 * $index)
-        [MediaXNative]::SetForegroundWindow($hwnd) | Out-Null
-        Start-Sleep -Milliseconds 120
-        [MediaXNative]::SetCursorPos($sx, $sy) | Out-Null
-        Start-Sleep -Milliseconds 150
-        [MediaXNative]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)  # LEFTDOWN
-        Start-Sleep -Milliseconds 80
-        [MediaXNative]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)  # LEFTUP
-        Start-Sleep -Milliseconds $SettleMs
-    }
-
-    $pages = @(
-        "01-dashboard.png",
-        "02-new-download.png",
-        "03-format-explorer.png",
-        "04-queue.png",
-        "05-playlists.png",
-        "06-audio-studio.png",
-        "07-ffmpeg-converter.png",
-        "08-media-library.png",
-        "09-history.png",
-        "10-settings.png",
-        "11-advanced.png",
-        "12-diagnostics.png"
-    )
-
-    $hashes = @()
-    for ($i = 0; $i -lt $pages.Count; $i++) {
-        Invoke-SidebarClick $i
-        $h = Save-WindowShot $pages[$i]
-        if ($i -gt 0 -and $h -eq $hashes[$i - 1]) {
-            Write-Warning "Screenshot $($pages[$i]) is pixel-identical to the previous page - navigation may not have registered"
-        }
-        $hashes += $h
-    }
-
-    $unique = ($hashes | Sort-Object -Unique).Count
-    Write-Host "Captured $($hashes.Count) frames ($unique unique)"
-    if ($unique -lt 10) {
-        Show-AppLogs
-        throw "Only $unique unique screenshots out of $($hashes.Count) - navigation clicks did not register"
-    }
-}
-catch {
-    Show-AppLogs
-    throw
-}
-finally {
-    if ($proc -and -not $proc.HasExited) {
-        Start-Sleep -Milliseconds 200
-        if ($hwnd -and $hwnd -ne [IntPtr]::Zero) {
-            [MediaXNative]::PostMessage($hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null  # WM_CLOSE
-        } else {
-            $proc.CloseMainWindow() | Out-Null
-        }
-        if (-not $proc.WaitForExit(3000)) { $proc.Kill() }
+        $md5 = (Get-FileHash $path -Algorithm MD5).Hash
+        Write-Host "Saved $($entry.name) [page $($entry.index)] (${w}x${hh}, md5 $md5)"
+        $hashes += $md5
+    } finally {
+        Close-App $p $h
     }
 }
 
-$files = Get-ChildItem $OutDir -Filter *.png
-Write-Host "Screenshots in ${OutDir}: $($files.Count)"
-if ($files.Count -lt 12) { throw "Expected 12 screenshots, got $($files.Count)" }
+$unique = ($hashes | Sort-Object -Unique).Count
+Write-Host "Captured $($hashes.Count) frames ($unique unique)"
+if ($unique -lt 14) {
+    throw "Only $unique unique screenshots out of $($hashes.Count) - expected at least 14 distinct pages"
+}
