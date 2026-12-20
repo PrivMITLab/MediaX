@@ -1,11 +1,10 @@
-# Captures real screenshots of the running MediaX desktop app on Windows
-# using deterministic MEDIAX_START_PAGE launches (no flaky sidebar clicks).
-# Used by .github/workflows/screenshots.yml and runnable locally:
-#   pwsh scripts/capture-screenshots.ps1 -Exe target\release\MediaX.exe -OutDir docs\screenshots
+# Captures crisp, unclipped real screenshots of the running MediaX desktop app
+# on Windows using Win32 PrintWindow(PW_RENDERFULLCONTENT) + MEDIAX_START_PAGE.
+# Never captures the Windows taskbar or off-screen white bars even on 1024x768 runners.
 param(
     [string]$Exe = "target\release\MediaX.exe",
     [string]$OutDir = "docs\screenshots",
-    [int]$SettleMs = 900,
+    [int]$SettleMs = 1100,
     [int]$EngineTimeoutSec = 600
 )
 
@@ -31,6 +30,7 @@ public static class MediaXNative {
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int cmd);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hWnd, IntPtr hdcBlt, uint nFlags);
 
     public static IntPtr FindWindow(int pid, string title, int minW, int minH) {
         IntPtr best = IntPtr.Zero;
@@ -102,30 +102,30 @@ try {
         }
         Start-Sleep -Seconds 2
     }
-    Start-Sleep -Milliseconds 1200
+    Start-Sleep -Milliseconds 1500
 } finally {
     Close-App $warm $warmHwnd
 }
 
-# 2. Capture every page deterministically via MEDIAX_START_PAGE.
-# Maps current main.slint page indices (0..15) to canonical docs/screenshots/ filenames.
+# 2. Capture every page cleanly at 1180x760 using PrintWindow (PW_RENDERFULLCONTENT = 2).
+#    Falls back to CopyFromScreen clamped to the actual window rect if PrintWindow fails.
 $pages = @(
-    @{ index = 0;  name = "01-dashboard.png" },
-    @{ index = 1;  name = "02-new-download.png" },
-    @{ index = 5;  name = "03-format-explorer.png" },
-    @{ index = 6;  name = "04-queue.png" },
-    @{ index = 7;  name = "05-playlists.png" },
-    @{ index = 8;  name = "06-audio-studio.png" },
-    @{ index = 9;  name = "07-ffmpeg-converter.png" },
-    @{ index = 10; name = "08-media-library.png" },
-    @{ index = 11; name = "09-history.png" },
-    @{ index = 12; name = "10-settings.png" },
-    @{ index = 13; name = "11-advanced.png" },
-    @{ index = 14; name = "12-diagnostics.png" },
-    @{ index = 2;  name = "13-social-media.png" },
-    @{ index = 3;  name = "14-image-downloader.png" },
-    @{ index = 4;  name = "15-live-streams.png" },
-    @{ index = 15; name = "16-terminal.png" }
+    @{ index = 0;  name = "01-dashboard.png";       extraMs = 1500 },
+    @{ index = 1;  name = "02-new-download.png";    extraMs = 0 },
+    @{ index = 5;  name = "03-format-explorer.png"; extraMs = 0 },
+    @{ index = 6;  name = "04-queue.png";           extraMs = 0 },
+    @{ index = 7;  name = "05-playlists.png";       extraMs = 0 },
+    @{ index = 8;  name = "06-audio-studio.png";    extraMs = 0 },
+    @{ index = 9;  name = "07-ffmpeg-converter.png"; extraMs = 0 },
+    @{ index = 10; name = "08-media-library.png";   extraMs = 0 },
+    @{ index = 11; name = "09-history.png";         extraMs = 0 },
+    @{ index = 12; name = "10-settings.png";        extraMs = 0 },
+    @{ index = 13; name = "11-advanced.png";        extraMs = 0 },
+    @{ index = 14; name = "12-diagnostics.png";     extraMs = 1200 },
+    @{ index = 2;  name = "13-social-media.png";    extraMs = 0 },
+    @{ index = 3;  name = "14-image-downloader.png"; extraMs = 0 },
+    @{ index = 4;  name = "15-live-streams.png";    extraMs = 0 },
+    @{ index = 15; name = "16-terminal.png";        extraMs = 0 }
 )
 
 $hashes = @()
@@ -138,21 +138,27 @@ foreach ($entry in $pages) {
         [MediaXNative]::ShowWindow($h, 9) | Out-Null
         [MediaXNative]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, 1180, 760, 0x0040) | Out-Null
         [MediaXNative]::SetForegroundWindow($h) | Out-Null
-        Start-Sleep -Milliseconds $SettleMs
+        Start-Sleep -Milliseconds ($SettleMs + $entry.extraMs)
 
         $r = New-Object MediaXNative+RECT
         [MediaXNative]::GetWindowRect($h, [ref]$r) | Out-Null
-        $w = $r.Right - $r.Left
-        $hh = $r.Bottom - $r.Top
+        $w = [Math]::Max(1, $r.Right - $r.Left)
+        $hh = [Math]::Max(1, $r.Bottom - $r.Top)
         $bmp = New-Object System.Drawing.Bitmap($w, $hh)
         $gfx = [System.Drawing.Graphics]::FromImage($bmp)
-        $gfx.CopyFromScreen($r.Left, $r.Top, 0, 0, [System.Drawing.Size]::new($w, $hh))
+        $hdc = $gfx.GetHdc()
+        $ok = [MediaXNative]::PrintWindow($h, $hdc, 2)
+        $gfx.ReleaseHdc($hdc)
+        if (-not $ok) {
+            Write-Warning "PrintWindow failed for $($entry.name); falling back to CopyFromScreen"
+            $gfx.CopyFromScreen($r.Left, $r.Top, 0, 0, [System.Drawing.Size]::new($w, $hh))
+        }
         $gfx.Dispose()
         $path = Join-Path $OutDir $entry.name
         $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
         $bmp.Dispose()
         $md5 = (Get-FileHash $path -Algorithm MD5).Hash
-        Write-Host "Saved $($entry.name) [page $($entry.index)] (${w}x${hh}, md5 $md5)"
+        Write-Host "Saved $($entry.name) [page $($entry.index)] (${w}x${hh}, PrintWindow=$ok, md5 $md5)"
         $hashes += $md5
     } finally {
         Close-App $p $h
