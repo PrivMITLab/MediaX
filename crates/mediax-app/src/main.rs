@@ -1442,7 +1442,7 @@ rt.spawn(async move {
                             .find_map(|e| e.thumbnail.clone().filter(|s| !s.trim().is_empty()))
                             .or_else(|| {
                                 pl.entries.iter().find_map(|e| {
-                                    let id = e.id.as_deref().unwrap_or("").trim();
+                                    let id = e.id.trim();
                                     if id.len() == 11 {
                                         Some(format!("https://i.ytimg.com/vi/{}/hqdefault.jpg", id))
                                     } else {
