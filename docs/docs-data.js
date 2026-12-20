@@ -130,7 +130,7 @@ window.MEDIAX_DOCS = [
       "Release Lifecycle",
       "Versioned Release Artifacts",
       "Verifying Artifacts",
-      "Prerelease-Only Development Policy",
+      "Channels",
       "Rollback Considerations",
       "Troubleshooting"
     ]
