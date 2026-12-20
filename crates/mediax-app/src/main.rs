@@ -147,6 +147,8 @@ fn format_logs_report(entries: &[AppLogEntry]) -> String {
 // Shared application state (Send + Sync; the UI handle is stored as Weak)
 // ---------------------------------------------------------------------------
 
+type ThumbRgba = (Vec<u8>, u32, u32);
+
 struct Ctx {
     ui: Weak<AppWindow>,
     rt: tokio::runtime::Handle,
@@ -159,7 +161,7 @@ struct Ctx {
     metadata: Arc<Mutex<Option<VideoInfo>>>,
     playlist: Arc<Mutex<Option<PlaylistInfo>>>,
     playlist_entries: Arc<Mutex<Vec<mediax_core::models::PlaylistEntry>>>,
-    playlist_thumbs: Arc<Mutex<HashMap<usize, (Vec<u8>, u32, u32)>>>,
+    playlist_thumbs: Arc<Mutex<HashMap<usize, ThumbRgba>>>,
     playlist_plan: Arc<Mutex<PlaylistPlan>>,
     subs_selected: Arc<Mutex<std::collections::HashSet<String>>>,
     conv_cancel: Arc<tokio::sync::Notify>,
@@ -363,17 +365,14 @@ fn entry_thumb_url(e: &mediax_core::models::PlaylistEntry) -> Option<String> {
 }
 
 fn entry_watch_url(e: &mediax_core::models::PlaylistEntry) -> Option<String> {
-    e.url
-        .clone()
-        .filter(|s| !s.trim().is_empty())
-        .or_else(|| {
-            let id = e.id.trim();
-            if id.len() == 11 {
-                Some(format!("https://www.youtube.com/watch?v={}", id))
-            } else {
-                None
-            }
-        })
+    e.url.clone().filter(|s| !s.trim().is_empty()).or_else(|| {
+        let id = e.id.trim();
+        if id.len() == 11 {
+            Some(format!("https://www.youtube.com/watch?v={}", id))
+        } else {
+            None
+        }
+    })
 }
 
 fn sync_playlist_model(ui: &AppWindow, ctx: &Ctx) {
@@ -1627,11 +1626,8 @@ rt.spawn(async move {
             let ui_w = ctx2.ui.clone();
             rt.spawn(async move {
                 let _ = std::fs::create_dir_all(&dir);
-                let dest = mediax_core::core::image_downloader::unique_output_path(
-                    &dir,
-                    &title,
-                    "jpg",
-                );
+                let dest =
+                    mediax_core::core::image_downloader::unique_output_path(&dir, &title, "jpg");
                 match dep_update::download_file(&turl, &dest).await {
                     Ok(_) => ui_set(ui_w, move |ui| {
                         toast(ui, &format!("Saved cover: {}", dest.display()));
@@ -1662,11 +1658,8 @@ rt.spawn(async move {
             let ui_w = ctx2.ui.clone();
             rt.spawn(async move {
                 let _ = std::fs::create_dir_all(&dir);
-                let dest = mediax_core::core::image_downloader::unique_output_path(
-                    &dir,
-                    &title,
-                    "jpg",
-                );
+                let dest =
+                    mediax_core::core::image_downloader::unique_output_path(&dir, &title, "jpg");
                 match dep_update::download_file(&turl, &dest).await {
                     Ok(_) => ui_set(ui_w, move |ui| {
                         toast(ui, &format!("Saved thumbnail: {}", dest.display()));
