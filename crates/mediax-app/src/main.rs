@@ -41,6 +41,100 @@ mod notifier;
 mod player;
 
 const APP_VERSION: &str = env!("MEDIAX_VERSION");
+const MAX_TERM_LOGS: usize = 500;
+
+#[derive(Debug, Clone)]
+struct AppLogEntry {
+    time: String,
+    level: String,
+    source: String,
+    message: String,
+}
+
+fn format_log_time() -> String {
+    chrono::Local::now().format("%H:%M:%S").to_string()
+}
+
+fn push_log(ctx: &Arc<Ctx>, level: &str, source: &str, message: &str) {
+    let msg = message.trim().to_string();
+    if msg.is_empty() {
+        return;
+    }
+    let entry = AppLogEntry {
+        time: format_log_time(),
+        level: level.to_string(),
+        source: source.to_string(),
+        message: msg,
+    };
+    {
+        let mut logs = ctx.logs.lock().unwrap();
+        if logs.len() >= MAX_TERM_LOGS {
+            logs.pop_front();
+        }
+        logs.push_back(entry);
+    }
+    let ctx2 = ctx.clone();
+    ui_set(ctx.ui.clone(), move |ui| {
+        sync_terminal_model(ui, &ctx2);
+    });
+}
+
+fn filtered_log_entries(ui: &AppWindow, ctx: &Ctx) -> Vec<AppLogEntry> {
+    let filter = ui.get_term_filter_level().trim().to_uppercase();
+    let q = ui.get_term_search_text().trim().to_lowercase();
+    let logs = ctx.logs.lock().unwrap();
+    logs.iter()
+        .filter(|e| filter.is_empty() || e.level == filter)
+        .filter(|e| {
+            q.is_empty()
+                || e.message.to_lowercase().contains(&q)
+                || e.source.to_lowercase().contains(&q)
+                || e.level.to_lowercase().contains(&q)
+        })
+        .cloned()
+        .collect()
+}
+
+fn sync_terminal_model(ui: &AppWindow, ctx: &Ctx) {
+    let (total, errors) = {
+        let logs = ctx.logs.lock().unwrap();
+        (
+            logs.len() as i32,
+            logs.iter().filter(|e| e.level == "ERROR").count() as i32,
+        )
+    };
+    let rows: Vec<LogRowData> = filtered_log_entries(ui, ctx)
+        .into_iter()
+        .rev()
+        .map(|e| LogRowData {
+            time: e.time.into(),
+            level: e.level.into(),
+            source: e.source.into(),
+            message: e.message.into(),
+        })
+        .collect();
+    ui.set_term_total_count(total);
+    ui.set_term_error_count(errors);
+    ui.set_term_logs(ModelRc::new(VecModel::from(rows)));
+}
+
+fn format_logs_report(entries: &[AppLogEntry]) -> String {
+    let mut out = format!(
+        "MediaX Diagnostic Log Report\nVersion: {} ({} · {})\nPlatform: {} ({})\n\n",
+        APP_VERSION,
+        env!("MEDIAX_CHANNEL"),
+        env!("MEDIAX_GIT_SHA"),
+        std::env::consts::OS,
+        std::env::consts::ARCH
+    );
+    for e in entries {
+        out.push_str(&format!(
+            "{} {:<5} [{}] {}\n",
+            e.time, e.level, e.source, e.message
+        ));
+    }
+    out
+}
 
 // ---------------------------------------------------------------------------
 // Shared application state (Send + Sync; the UI handle is stored as Weak)
@@ -64,6 +158,7 @@ struct Ctx {
     extractors: Arc<Mutex<Vec<mediax_core::core::platform_detector::ExtractorEntry>>>,
     image_dir: Arc<Mutex<PathBuf>>,
     live_cancel: Arc<tokio::sync::Notify>,
+    logs: Arc<Mutex<std::collections::VecDeque<AppLogEntry>>>,
     data_dir: PathBuf,
     thumb_dir: PathBuf,
 }
@@ -654,9 +749,23 @@ fn main() {
             PathBuf::from(&settings.download_dir).join("Images"),
         )),
         live_cancel: Arc::new(tokio::sync::Notify::new()),
+        logs: Arc::new(Mutex::new(std::collections::VecDeque::new())),
         thumb_dir: data_dir.join("thumbs"),
         data_dir,
     });
+    push_log(
+        &ctx,
+        "INFO",
+        "app",
+        &format!(
+            "MediaX v{} ({} · {}) started on {} ({})",
+            APP_VERSION,
+            env!("MEDIAX_CHANNEL"),
+            env!("MEDIAX_GIT_SHA"),
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        ),
+    );
     ui.set_image_dir(
         PathBuf::from(&settings.download_dir)
             .join("Images")
@@ -958,6 +1067,12 @@ fn spawn_worker(ctx: &Arc<Ctx>, id: u64) {
                     None,
                 );
                 ctx.queue.lock().unwrap().complete(id, &path);
+                push_log(
+                    &ctx,
+                    "INFO",
+                    "queue",
+                    &format!("Completed: {} -> {}", title, path),
+                );
                 ui_set(ctx.ui.clone(), move |ui| {
                     let ctx = ui_ctx(ui);
                     sync_queue_model(ui, &ctx);
@@ -983,6 +1098,21 @@ fn spawn_worker(ctx: &Arc<Ctx>, id: u64) {
                         q.fail(id, &message);
                         q.is_failed(id)
                     };
+                    if is_final {
+                        push_log(
+                            &ctx,
+                            "ERROR",
+                            "queue",
+                            &format!("Failed (job #{}): {}", id, message),
+                        );
+                    } else {
+                        push_log(
+                            &ctx,
+                            "WARN",
+                            "queue",
+                            &format!("Retrying (job #{}): {}", id, message),
+                        );
+                    }
                     ui_set(ctx.ui.clone(), move |ui| {
                         let ctx = ui_ctx(ui);
                         sync_queue_model(ui, &ctx);
@@ -2751,6 +2881,204 @@ rt.spawn(async move {
         let ctx = ctx.clone();
         ui.on_live_stop(move || {
             ctx.live_cancel.notify_waiters();
+            push_log(&ctx, "INFO", "live", "Stop requested by user.");
+        });
+    }
+
+    // ---- terminal & logs (live errors, export & safe shell-free console) ---
+    {
+        let ctx = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_term_set_filter(move |lvl| {
+            let Some(ui) = w.upgrade() else { return };
+            ui.set_term_filter_level(lvl);
+            sync_terminal_model(&ui, &ctx);
+        });
+    }
+    {
+        let ctx = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_term_refresh(move || {
+            let Some(ui) = w.upgrade() else { return };
+            sync_terminal_model(&ui, &ctx);
+        });
+    }
+    {
+        let ctx = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_term_copy(move || {
+            let Some(ui) = w.upgrade() else { return };
+            let text = format_logs_report(&filtered_log_entries(&ui, &ctx));
+            if let Ok(mut cb) = arboard::Clipboard::new() {
+                if cb.set_text(text).is_ok() {
+                    toast(&ui, "Logs copied to clipboard (ready to paste in issue).");
+                }
+            }
+        });
+    }
+    {
+        let ctx = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_term_export(move || {
+            let Some(ui) = w.upgrade() else { return };
+            let text = format_logs_report(&filtered_log_entries(&ui, &ctx));
+            let file_name = format!("mediax-logs-{}.txt", APP_VERSION);
+            if let Some(dest) = rfd::FileDialog::new()
+                .set_file_name(&file_name)
+                .save_file()
+            {
+                match std::fs::write(&dest, text) {
+                    Ok(_) => toast(&ui, &format!("Saved logs: {}", dest.display())),
+                    Err(e) => toast(&ui, &format!("Export failed: {}", e)),
+                }
+            }
+        });
+    }
+    {
+        let ctx = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_term_clear(move || {
+            ctx.logs.lock().unwrap().clear();
+            if let Some(ui) = w.upgrade() {
+                sync_terminal_model(&ui, &ctx);
+                toast(&ui, "In-app log view cleared (disk app.log preserved).");
+            }
+        });
+    }
+    {
+        let ctx = ctx.clone();
+        ui.on_term_run_cmd(move |raw| {
+            let ctx = ctx.clone();
+            let line = raw.trim().to_string();
+            if line.is_empty() {
+                return;
+            }
+            // Reject shell chaining characters — console is strictly shell-free.
+            if line.contains(';') || line.contains('|') || line.contains('`') || line.contains('$')
+            {
+                push_log(
+                    &ctx,
+                    "ERROR",
+                    "console",
+                    "Blocked: shell metacharacters (; | ` $) are not allowed in safe console.",
+                );
+                return;
+            }
+            let parts: Vec<String> = line.split_whitespace().map(|s| s.to_string()).collect();
+            let Some(head) = parts.first().map(|s| s.to_lowercase()) else {
+                return;
+            };
+            push_log(&ctx, "CMD", "console", &format!("> {}", line));
+            if head == "mediax" {
+                let info = format!(
+                    "version={} channel={} commit={} os={} arch={} data_dir={} vlc={}",
+                    APP_VERSION,
+                    env!("MEDIAX_CHANNEL"),
+                    env!("MEDIAX_GIT_SHA"),
+                    std::env::consts::OS,
+                    std::env::consts::ARCH,
+                    ctx.data_dir.display(),
+                    mediax_core::platform::find_vlc()
+                        .map(|p| p.to_string_lossy().to_string())
+                        .unwrap_or_else(|| "not found".into())
+                );
+                push_log(&ctx, "INFO", "mediax", &info);
+                return;
+            }
+            if !matches!(head.as_str(), "yt-dlp" | "ffmpeg" | "ffprobe") {
+                push_log(
+                    &ctx,
+                    "WARN",
+                    "console",
+                    "Allowed commands: mediax info | yt-dlp <args> | ffmpeg <args> | ffprobe <args>",
+                );
+                return;
+            }
+            let args: Vec<String> = parts[1..].to_vec();
+            ui_set(ctx.ui.clone(), |ui| ui.set_term_cmd_busy(true));
+            let rt = ctx.rt.clone();
+            rt.spawn(async move {
+                let bin = match head.as_str() {
+                    "yt-dlp" => ctx
+                        .ytdlp
+                        .lock()
+                        .unwrap()
+                        .clone()
+                        .or_else(|| YtDlp::detect(&ctx.engine_dirs()).ok())
+                        .map(|e| e.binary),
+                    "ffmpeg" => ctx
+                        .ffmpeg
+                        .lock()
+                        .unwrap()
+                        .clone()
+                        .or_else(|| Ffmpeg::detect(&ctx.engine_dirs()).ok())
+                        .map(|e| e.binary),
+                    _ => Ffmpeg::detect(&ctx.engine_dirs()).ok().and_then(|e| {
+                        let p = e.binary.parent()?.join(if cfg!(windows) {
+                            "ffprobe.exe"
+                        } else {
+                            "ffprobe"
+                        });
+                        if p.is_file() {
+                            Some(p)
+                        } else {
+                            None
+                        }
+                    }),
+                };
+                let Some(bin) = bin else {
+                    push_log(
+                        &ctx,
+                        "ERROR",
+                        &head,
+                        &format!("{} binary not found. Open Diagnostics.", head),
+                    );
+                    ui_set(ctx.ui.clone(), |ui| ui.set_term_cmd_busy(false));
+                    return;
+                };
+                let mut cmd = tokio::process::Command::new(&bin);
+                cmd.args(&args)
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::piped())
+                    .stderr(std::process::Stdio::piped());
+                mediax_core::platform::hide_console_tokio(&mut cmd);
+                match cmd.output().await {
+                    Ok(out) => {
+                        let stdout = String::from_utf8_lossy(&out.stdout);
+                        let stderr = String::from_utf8_lossy(&out.stderr);
+                        let mut count = 0usize;
+                        for l in stdout.lines().filter(|s| !s.trim().is_empty()) {
+                            if count >= 80 {
+                                push_log(
+                                    &ctx,
+                                    "INFO",
+                                    &head,
+                                    "... (truncated at 80 lines; use Export/app.log for full output)",
+                                );
+                                break;
+                            }
+                            push_log(&ctx, "INFO", &head, l);
+                            count += 1;
+                        }
+                        for l in stderr.lines().filter(|s| !s.trim().is_empty()).take(40) {
+                            let lvl = if out.status.success() { "WARN" } else { "ERROR" };
+                            push_log(&ctx, lvl, &head, l);
+                        }
+                        if !out.status.success() {
+                            push_log(
+                                &ctx,
+                                "ERROR",
+                                &head,
+                                &format!("Exited with status {}", out.status),
+                            );
+                        }
+                    }
+                    Err(e) => {
+                        push_log(&ctx, "ERROR", &head, &format!("Spawn failed: {}", e));
+                    }
+                }
+                ui_set(ctx.ui.clone(), |ui| ui.set_term_cmd_busy(false));
+            });
         });
     }
 }
