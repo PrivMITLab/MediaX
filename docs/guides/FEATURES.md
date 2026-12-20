@@ -1,6 +1,6 @@
 # FEATURES.md
 
-Complete feature matrix for **v0.1.0-alpha.7**. ✅ = implemented and exercised by the UI; 🧪 = implemented in `mediax-core` with tests but not yet surfaced as a dedicated screen; 📋 = planned, see the linked notes.
+Complete feature matrix for the current release. ✅ = implemented and exercised by the UI; 🧪 = implemented in `mediax-core` with tests but not yet surfaced as a dedicated screen; 📋 = planned, see the linked notes.
 
 ## Universal platform & new screens (v0.1.0-alpha.4 – alpha.7)
 
@@ -29,10 +29,11 @@ Complete feature matrix for **v0.1.0-alpha.7**. ✅ = implemented and exercised 
 ## Video preview player
 
 - ✅ **Watch / Preview** resolves a direct media URL with `yt-dlp -g` (`best[height<=720][ext=mp4]/best[height<=720]/best`, no playlist)
-- ✅ Native HTML5 `<video>` playback in an embedded WebView2 window on Windows (bypasses site embed restrictions)
+- ✅ VLC-first playback when VLC is installed (`--network-caching=2000`, `--http-referrer`), with full native controls
+- ✅ Native HTML5 `<video>` playback in an embedded WebView2 window on Windows when VLC is absent (bypasses site embed restrictions)
 - ✅ Live HLS streams (`.m3u8`) via `hls.js` when the WebView cannot play HLS natively
 - ✅ Watch/embed page fallback when no direct stream can be resolved
-- ✅ Automatic system-browser fallback when WebView2 is unavailable (or on Linux/macOS), with an explanatory toast
+- ✅ Automatic system-browser fallback when neither VLC nor WebView2 is available (or on Linux/macOS), with an explanatory toast
 - ✅ **Open in browser** button for a direct hand-off
 - ✅ Player window event loop uses `ControlFlow::Wait` (idle preview uses no CPU)
 - ✅ Player launch runs off the async worker pool (`spawn_blocking`)

@@ -6,8 +6,8 @@ Windows 10 / 11, x64.
 
 | Artifact | Description |
 | --- | --- |
-| `MediaX-<version>-Windows-x64-Setup.exe` | Inno Setup installer: Start-menu shortcut (with AppUserModelID), optional desktop shortcut, version info, uninstaller, log folder |
-| `MediaX-<version>-Windows-x64-Portable.zip` | Portable archive containing `MediaX.exe`; no installer, settings still stored in `%APPDATA%\MediaX` |
+| `MediaX-<version>-Windows-x64-Setup.exe` | Inno Setup installer (~9.7 MB): Start-menu shortcut (with AppUserModelID), optional desktop shortcut, version info, uninstaller, log folder |
+| `MediaX-<version>-Windows-x64-Portable.zip` | Portable archive (~11.6 MB) containing `MediaX.exe`; no installer, settings still stored in `%APPDATA%\MediaX` |
 
 Both are produced by the `build.yml` GitHub Actions workflow on every `v*` tag, together with `SHA256SUMS.txt`. Nothing is published unless the tag matches the root `VERSION` file, the build passes and the unit tests pass.
 
@@ -25,9 +25,9 @@ MSI: currently not shipped. Inno Setup covers the installer requirements; a WiX-
 
 - Windows 10 or 11 (x64).
 - **Nothing else to install manually.** `yt-dlp`, `FFmpeg` and `ffprobe` are installed automatically by the in-app dependency manager on first launch.
-- Optional: **WebView2 Runtime** for the embedded preview window. Preinstalled on Windows 11; on Windows 10 install it once from [Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/). Without it, **Watch / Preview** and **Open in browser** open your default browser instead.
+- Optional: **VLC** (preferred) plays **Watch / Preview** direct streams and "Play file" with full native controls. Install it from [videolan.org](https://www.videolan.org/vlc/) for the best experience.
+- Optional: **WebView2 Runtime** is the embedded preview fallback when VLC is absent. Preinstalled on Windows 11; on Windows 10 install it once from [Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/). Without VLC or WebView2, **Watch / Preview** opens your default browser instead.
 - If the exe fails to start with a missing-DLL error, install the [Microsoft Visual C++ 2015–2022 Redistributable (x64)](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist). It is already present on essentially every up-to-date Windows system.
-- Optional: VLC for "Play file" (otherwise the system default player is used).
 
 ## Data locations
 
@@ -50,9 +50,9 @@ The installer removes only `%APPDATA%\MediaX\bin` on uninstall — your download
 
 ## Preview player
 
-- **Watch / Preview** resolves a direct stream with `yt-dlp -g` (`best[height<=720][ext=mp4]/best[height<=720]/best`) and plays it in an embedded WebView2 window with a native HTML5 `<video>` element (HLS via `hls.js`).
-- If resolving fails, the YouTube embed / source watch page is loaded in the same window.
-- If the embedded window cannot start, the page opens in your default browser and a toast explains why. **Open in browser** is always available.
+- **Watch / Preview** resolves a direct stream with `yt-dlp -g` and launches **VLC** (`--network-caching=2000`, `--http-referrer`) when VLC is installed — full native controls and no embedded-webview issues.
+- If VLC is not installed, Windows falls back to an embedded WebView2 window with a native HTML5 `<video>` element (HLS via `hls.js`).
+- If the embedded window cannot start (e.g. missing WebView2 Runtime), the page opens in your default browser and a toast explains why. **Open in browser** is always available using the real `watch?v=` URL.
 - The player window has its own message loop (`ControlFlow::Wait`) so it uses no CPU while idle.
 
 ## Notifications

@@ -41,7 +41,7 @@ cd android
 ./gradlew assembleRelease    # debug-signed until release keys are configured
 ```
 
-CI builds both APKs on every push (`android.yml`) and attaches them to `v*` releases as `MediaX-Android-debug.apk` and `MediaX-Android-arm64.apk`. The workflow also verifies the version SSOT before building and requires Python 3.12 (Chaquopy `buildPython` must be ≤ 3.13) and JDK 17.
+CI builds both APKs on every push (`android.yml`) and attaches them to `v*` releases as `MediaX-<version>-Android-debug.apk` and `MediaX-<version>-Android-arm64.apk` (~25.3 MB and ~27.0 MB). The workflow also verifies the version SSOT before building and requires Python 3.12 (Chaquopy `buildPython` must be ≤ 3.13) and JDK 17.
 
 ## Feature disabling policy
 

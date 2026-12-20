@@ -155,12 +155,81 @@
     });
   }
 
+  // Screenshot lightbox: click any screenshot to view it full-size.
+  function wireLightbox() {
+    var box = document.getElementById("lightbox");
+    var img = document.getElementById("lb-img");
+    var title = document.getElementById("lb-title");
+    var caption = document.getElementById("lb-caption");
+    var buttons = Array.prototype.slice.call(document.querySelectorAll(".shot-btn"));
+    if (!box || !img || !buttons.length) return;
+    var index = 0;
+    var lastFocus = null;
+
+    function render() {
+      var btn = buttons[index];
+      var shot = btn.getAttribute("data-shot") || "";
+      img.src = shot;
+      img.alt = btn.querySelector("img") ? btn.querySelector("img").alt : "";
+      if (title) title.textContent = btn.getAttribute("data-title") || "";
+      if (caption) caption.textContent = btn.getAttribute("data-caption") || "";
+      img.style.objectFit = "contain";
+    }
+    function open(i) {
+      index = (i + buttons.length) % buttons.length;
+      lastFocus = document.activeElement;
+      render();
+      box.hidden = false;
+      document.body.style.overflow = "hidden";
+    }
+    function close() {
+      box.hidden = true;
+      document.body.style.overflow = "";
+      if (lastFocus && lastFocus.focus) lastFocus.focus();
+    }
+    function step(delta) {
+      index = (index + delta + buttons.length) % buttons.length;
+      render();
+    }
+
+    buttons.forEach(function (btn, i) {
+      btn.addEventListener("click", function () {
+        open(i);
+      });
+    });
+    box.querySelectorAll("[data-lb-close]").forEach(function (el) {
+      el.addEventListener("click", close);
+    });
+    box.querySelectorAll("[data-lb-prev]").forEach(function (el) {
+      el.addEventListener("click", function (e) {
+        e.stopPropagation();
+        step(-1);
+      });
+    });
+    box.querySelectorAll("[data-lb-next]").forEach(function (el) {
+      el.addEventListener("click", function (e) {
+        e.stopPropagation();
+        step(1);
+      });
+    });
+    box.addEventListener("click", function (e) {
+      if (e.target === box) close();
+    });
+    document.addEventListener("keydown", function (e) {
+      if (box.hidden) return;
+      if (e.key === "Escape") close();
+      else if (e.key === "ArrowLeft") step(-1);
+      else if (e.key === "ArrowRight") step(1);
+    });
+  }
+
   function init() {
     paintVersions();
     wireOS();
     wireTheme();
     wireNav();
     wireReveal();
+    wireLightbox();
     var year = document.getElementById("year");
     if (year) year.textContent = String(new Date().getFullYear());
   }

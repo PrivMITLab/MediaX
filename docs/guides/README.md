@@ -5,11 +5,11 @@ Welcome to the MediaX documentation hub. Return to the [main README](../../READM
 ## Getting Started
 - [Installation](INSTALLATION.md) — Download and checksum verification for every platform
 - [System Requirements](SYSTEM_REQUIREMENTS.md) — Supported OS, architecture, hardware, and engines
-- [Features](FEATURES.md) — Complete feature matrix for `v0.1.0-alpha.7`
+- [Features](FEATURES.md) — Complete feature matrix for the current release
 - [Troubleshooting](TROUBLESHOOTING.md) — Common issues and fixes
 
 ## Platform Guides
-- [Windows](WINDOWS.md) — Windows 10/11 (x64) installer, portable build, and WebView2 preview
+- [Windows](WINDOWS.md) - Windows 10/11 (x64) installer, portable build, and VLC/WebView2 preview
 - [Android](ANDROID.md) — Android 11+ APK (Chaquopy + foreground download service)
 - [Linux](LINUX.md) — Portable x64 binary and runtime libraries
 - [macOS](MACOS.md) — Apple Silicon portable binary and Gatekeeper notes

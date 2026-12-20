@@ -34,7 +34,7 @@ Command-line `yt-dlp` is powerful — and intimidating. MediaX puts the full pow
 | **Zero terminal** | No console windows, no shell scripts, no flags to memorize. |
 | **Zero manual setup** | On first launch MediaX downloads the official `yt-dlp` and `FFmpeg` builds, verifies their SHA-256 checksums and activates them automatically. Pasting a URL is all you do. |
 | **Zero telemetry** | Local-first: history, settings and media stay on your device. No account, no cloud, no tracking. |
-| **Preview before download** | Watch any fetched video — including live streams — in the built-in player, or hand it straight to your browser. |
+| **Preview before download** | Watch any fetched video — including live streams — in VLC when installed, in the embedded WebView2 player on Windows, or hand it straight to your browser. |
 | **Native notifications** | Windows toast, macOS Notification Center and Linux `notify-send` tell you when a download or conversion finishes, even when the app is minimised. |
 | **Never fake progress** | Percentage, speed, ETA and size come from yt-dlp's structured JSON progress — and the exit code is checked, so a failure is never reported as "Completed". |
 
@@ -62,8 +62,12 @@ Real captures of the MediaX desktop app running on Windows:
 | ![History](docs/screenshots/09-history.png) | ![Settings](docs/screenshots/10-settings.png) |
 | **Advanced** | **Diagnostics** |
 | ![Advanced](docs/screenshots/11-advanced.png) | ![Diagnostics](docs/screenshots/12-diagnostics.png) |
+| **Social Media** | **Image Downloader** |
+| ![Social Media](docs/screenshots/13-social-media.png) | ![Image Downloader](docs/screenshots/14-image-downloader.png) |
+| **Live Streams** | **Terminal & Logs** |
+| ![Live Streams](docs/screenshots/15-live-streams.png) | ![Terminal & Logs](docs/screenshots/16-terminal.png) |
 
-More details on the [showcase website](https://privmitlab.github.io/MediaX/#screens).
+All 16 screens are also on the [showcase website](https://privmitlab.github.io/MediaX/#screens) with a full-size lightbox viewer.
 
 ## ✨ Features
 
@@ -105,26 +109,47 @@ More details on the [showcase website](https://privmitlab.github.io/MediaX/#scre
 
 ## 📦 Install
 
+All builds are published on [GitHub Releases](../../releases/latest) with versioned filenames and a
+`SHA256SUMS.txt` file. Published asset sizes for the latest release:
+
+| Platform | File | Size | Download time @ 2 / 10 / 50 MB/s |
+| --- | --- | --- | --- |
+| **Windows 10/11 x64** | `MediaX-<version>-Windows-x64-Setup.exe` | 9.7 MB | ~5 s / ~1 s / < 1 s |
+| **Windows portable** | `MediaX-<version>-Windows-x64-Portable.zip` | 11.6 MB | ~6 s / ~1.2 s / < 1 s |
+| **Linux x64** | `MediaX-<version>-Linux-x64.tar.gz` | 13.0 MB | ~7 s / ~1.3 s / < 1 s |
+| **macOS Apple Silicon** | `MediaX-<version>-macOS-arm64.tar.gz` | 10.3 MB | ~5 s / ~1 s / < 1 s |
+| **Android arm64** | `MediaX-<version>-Android-arm64.apk` | 25.3 MB | ~13 s / ~2.5 s / ~0.5 s |
+| **Android debug** | `MediaX-<version>-Android-debug.apk` | 27.0 MB | ~14 s / ~3 s / ~0.6 s |
+
+Times are download-only estimates (1 MB/s = 8 Mbps); installing or extracting adds a few seconds.
+
 ### Windows 10/11 (x64) — recommended
 
-1. Open the [latest release](../../releases/latest) and download **`MediaX-Setup.exe`** (installer) or **`MediaX-Portable.exe`** (single file, no install).
-2. Run it. On first start MediaX performs a **one-time setup**: `yt-dlp` (≈ 3 MB) and `FFmpeg` (≈ 80 MB) are fetched from their official releases, SHA-256 verified and enabled automatically — progress is shown in the app.
+1. Open the [latest release](../../releases/latest) and download **`MediaX-<version>-Windows-x64-Setup.exe`** (installer, per-user, no admin rights) or **`MediaX-<version>-Windows-x64-Portable.zip`** (no install).
+2. Run it. On first start MediaX performs a **one-time setup**: `yt-dlp` (≈ 3 MB) and `FFmpeg + ffprobe` (≈ 80 MB) are fetched from their official releases, SHA-256 verified and enabled automatically — progress is shown in the app. Later launches reuse the cached engines instantly.
 3. Paste a URL, press **Fetch metadata**, optionally **Watch / Preview**, pick a quality and download.
 
-> Optional: **WebView2 Runtime** (already present on Windows 11) enables the embedded preview.
-> Without it the preview opens in your default browser. Download it from
-> [Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/) if you want the in-app player on Windows 10.
+> Optional: **VLC** (preferred) or **WebView2 Runtime** (already present on Windows 11) power in-app preview.
+> Without either, preview opens in your default browser. Download WebView2 from
+> [Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/) if you want the embedded player on Windows 10.
 
-### Linux / macOS
+### Linux x64
 
-Build from source with [BUILD.md](docs/guides/BUILD.md) (Rust + the Slint system libraries on Linux),
-then let the same in-app engine setup fetch `yt-dlp`/`FFmpeg` — or install them on your `PATH`.
-The preview opens in your default browser.
+Download `MediaX-<version>-Linux-x64.tar.gz`, extract it, then run `./MediaX` (make it executable with
+`chmod +x MediaX`). The preview opens in your default browser or VLC if installed. See [LINUX.md](docs/guides/LINUX.md)
+for the X11/Wayland runtime libraries.
+
+### macOS 13+ (Apple Silicon)
+
+Download `MediaX-<version>-macOS-arm64.tar.gz`. The build is unsigned: right-click the app → **Open**, or allow it in
+**System Settings → Privacy & Security → Open Anyway**. If Gatekeeper still complains, run
+`xattr -dr com.apple.quarantine MediaX`. Intel Macs are not supported by this pre-release.
 
 ### Android 11+
 
-The APK embeds CPython and `yt-dlp` via Chaquopy; grab the ARM64 APK from the
-[latest release](../../releases/latest). See [ANDROID.md](docs/guides/ANDROID.md) for the honest capability matrix.
+The APK embeds CPython and `yt-dlp` via Chaquopy; grab `MediaX-<version>-Android-arm64.apk` from the
+[latest release](../../releases/latest). Allow **Install unknown apps** when prompted. See [ANDROID.md](docs/guides/ANDROID.md)
+for the honest capability matrix.
 
 ### First-run setup time
 
@@ -132,9 +157,21 @@ The APK embeds CPython and `yt-dlp` via Chaquopy; grab the ARM64 APK from the
 | --- | --- | --- | --- | --- |
 | `yt-dlp` (standalone) | ≈ 3 MB | ~2 s | < 1 s | < 1 s |
 | `FFmpeg` + `ffprobe` | ≈ 80 MB | ~40 s | ~8 s | ~2 s |
-| MediaX app (installer / portable) | ≈ 15 MB | ~8 s | ~2 s | < 1 s |
+| **Total one-time engines** | **≈ 83 MB** | **~42 s** | **~8 s** | **~2 s** |
 
-Times are download-only estimates; engines are cached in the app data folder and reused on every later launch.
+Add the app download from the table above: a Windows installer first run is ≈ 93 MB total (~47 s at 2 MB/s,
+~10 s at 10 MB/s, ~2 s at 50 MB/s). Engines are cached in the app data folder and reused on every later launch.
+
+### If the download doesn't work on your PC
+
+Most issues are browser or OS warnings, not broken files. Verify the SHA-256 checksum first, then follow the fix for your platform:
+
+- **Windows browser / SmartScreen blocked it** — Chrome/Edge: **Downloads → Keep → Keep anyway**; Firefox: right-click → **Allow download**; SmartScreen: **More info → Run anyway**. If **Smart App Control** blocks it, keep Smart App Control on and use the Portable `.zip` or wait for a signed build. Antivirus quarantine: add an exclusion for the downloaded file or use the Portable build.
+- **Windows app won't start** — install the [VC++ Redistributable 2015–2022 (x64)](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) if a DLL is missing. Engine setup needs access to GitHub / gyan.dev; behind a proxy allow those hosts or put `yt-dlp` and `ffmpeg`/`ffprobe` on `PATH`.
+- **Linux archive won't run** — `chmod +x MediaX`; for missing shared libraries install the X11/Wayland/fontconfig/xkbcommon packages listed in [LINUX.md](docs/guides/LINUX.md); try `SLINT_BACKEND=winit-software ./MediaX` on Wayland.
+- **macOS “cannot be opened” / damaged** — right-click → **Open**, or **System Settings → Privacy & Security → Open Anyway**, or `xattr -dr com.apple.quarantine MediaX`. Requires Apple Silicon and macOS 13+.
+- **Android APK won't install** — allow **Install unknown apps** for the browser/file manager; use the ARM64 APK on Android 11+; uninstall an older conflicting build first; choose **Install anyway** on Play Protect warnings after verifying SHA-256.
+- **Verify & get help** — compare your file with `SHA256SUMS.txt` (`Get-FileHash -Algorithm SHA256` on PowerShell, `sha256sum -c SHA256SUMS.txt --ignore-missing` on Linux/macOS). A mismatch means the download was interrupted. Open **Diagnostics → Open log folder** and attach `app.log` to a [GitHub issue](../../issues/new/choose). Full guide: [TROUBLESHOOTING.md](docs/guides/TROUBLESHOOTING.md).
 
 ## 🖥 Requirements — and what to do if your PC lacks something
 
@@ -145,13 +182,13 @@ MediaX is a single native binary. **No Python, no Node.js and no admin rights ar
 | **Rust 1.89+** | *Not needed* (prebuilt `.exe`) | Build only — [rustup.rs](https://rustup.rs) | Build only — [rustup.rs](https://rustup.rs) | *Not needed* (prebuilt APK) |
 | **yt-dlp** | ✅ Auto-installed, SHA-256 verified | ✅ Auto-installed or on `PATH` | ✅ Auto-installed or on `PATH` | ✅ Bundled via Chaquopy |
 | **FFmpeg + ffprobe** | ✅ Auto-installed (≈ 80 MB once) | ✅ Auto-installed or on `PATH` | ✅ Auto-installed or on `PATH` | Optional (see ANDROID.md) |
-| **WebView2 Runtime** | Recommended — preinstalled on Windows 11. On Windows 10 install once from [Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/). **Without it, preview falls back to your default browser.** | *Not needed* | *Not needed* | *Not needed* |
+| **WebView2 Runtime** | Recommended — preinstalled on Windows 11. On Windows 10 install once from [Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/). **Without VLC or WebView2, preview falls back to your default browser.** | *Not needed* | *Not needed* | *Not needed* |
 | **VC++ Redistributable 2015–2022 (x64)** | Usually present. If **MediaX.exe does not start** with a DLL error, install from [Microsoft](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist). | *Not needed* | *Not needed* | *Not needed* |
 | **Slint system libraries** | *Not needed* | Build only: `libxkbcommon-dev`, `libwayland-dev`, `libxkbcommon-x11-dev`, `libxcb1-dev`, `libxcb-render0-dev`, `libxcb-shape0-dev`, `libxcb-xfixes0-dev`, `libfontconfig1-dev` | *Not needed* | *Not needed* |
 | **Python** | *Not needed* | *Not needed* | *Not needed* | *Embedded* (CPython 3.11) |
-| **VLC (optional)** | Used for "Play file" when found; otherwise the default player | Optional | Optional | *Not needed* |
-| **OS version** | Windows 10 or 11 (x64) | Modern glibc distro (X11/Wayland) | macOS 11+ (Apple Silicon) | Android 11+ (API 30) |
-| **Disk space** | ≈ 15 MB app + ≈ 100 MB engines + your media | same | same | ≈ 60 MB APK + your media |
+| **VLC (optional)** | Preferred for "Watch / Preview" direct streams and "Play file"; falls back to WebView2/browser when absent | Optional | Optional | *Not needed* |
+| **OS version** | Windows 10 or 11 (x64) | Modern glibc distro (X11/Wayland) | macOS 13+ (Apple Silicon) | Android 11+ (API 30) |
+| **Disk space** | ≈ 10–12 MB app + ≈ 85 MB engines + your media | ≈ 13 MB app + ≈ 85 MB engines + your media | ≈ 10 MB app + ≈ 85 MB engines + your media | ≈ 25–27 MB APK + your media |
 | **Internet** | Required for downloads and the one-time engine setup | same | same | same |
 
 Per-platform details: [WINDOWS.md](docs/guides/WINDOWS.md) · [BUILD.md](docs/guides/BUILD.md) · [ANDROID.md](docs/guides/ANDROID.md) · [TROUBLESHOOTING.md](docs/guides/TROUBLESHOOTING.md).
@@ -191,10 +228,12 @@ and the release workflow refuses to publish a tag that does not match `VERSION`.
 <details>
 <summary><b>Watch / Preview doesn't play a video?</b></summary>
 
-On Windows, **Watch / Preview** resolves a direct stream with `yt-dlp -g` and plays it inside an embedded
-WebView2 window (HTML5 `<video>`, HLS via `hls.js`). If the embedded window cannot start — usually a missing
+**Watch / Preview** resolves a direct stream with `yt-dlp -g` and plays it in **VLC** when installed
+(with `--network-caching=2000` and the right HTTP referrer). If VLC is not installed, Windows falls back to the
+embedded WebView2 HTML5 player (HLS via `hls.js`), and if the embedded window cannot start — usually a missing
 WebView2 Runtime on Windows 10 — MediaX automatically opens the page in your default browser and tells you.
-**Open in browser** is always available as a direct hand-off. On Linux and macOS the system browser is used.
+**Open in browser** is always available as a direct hand-off using the real `watch?v=` URL. On Linux and macOS the
+system browser is used.
 </details>
 
 <details>
@@ -291,6 +330,8 @@ MediaX stands on the shoulders of these open-source projects and people. Please 
 | --- | --- | --- | --- |
 | **yt-dlp** | Extraction &amp; download engine | Unlicense | [github.com/yt-dlp/yt-dlp](https://github.com/yt-dlp/yt-dlp) |
 | **FFmpeg / ffprobe** | Merge, convert, inspect | LGPL/GPL | [ffmpeg.org](https://ffmpeg.org) |
+| **VLC** | Optional direct-stream preview &amp; local playback | GPL/LGPL | [videolan.org/vlc](https://www.videolan.org/vlc/) |
+| **Python** | Runtime bundled on Android | PSF | [python.org](https://www.python.org) |
 | **Rust** | Language &amp; toolchain | MIT / Apache-2.0 | [rust-lang.org](https://www.rust-lang.org) |
 | **Slint** | Native UI toolkit | GPL-3.0 / Royalty-free commercial | [slint.dev](https://slint.dev) |
 | **SQLite + rusqlite** | History &amp; settings storage | Public domain / MIT | [sqlite.org](https://sqlite.org) · [rusqlite](https://github.com/rusqlite/rusqlite) |
@@ -301,23 +342,26 @@ MediaX stands on the shoulders of these open-source projects and people. Please 
 | --- | --- | --- |
 | **wry &amp; tao** | Embedded WebView2 player window | [github.com/tauri-apps/wry](https://github.com/tauri-apps/wry) · [tao](https://github.com/tauri-apps/tao) |
 | **notify-rust** | Native OS notifications (Windows toast) | [github.com/hoodie/notify-rust](https://github.com/hoodie/notify-rust) |
-| **tauri-winrt-notification** | Windows toast backend | [github.com/tauri-apps/winrt-notification](https://github.com/tauri-apps/winrt-notification) |
+| **tauri-winrt-notification** | Windows toast backend (via notify-rust) | [github.com/tauri-apps/winrt-notification](https://github.com/tauri-apps/winrt-notification) |
 | **image** | Thumbnail decoding (jpg/png/webp) | [github.com/image-rs/image](https://github.com/image-rs/image) |
 | **rfd** | Native file dialogs | [github.com/PolyMeilex/rfd](https://github.com/PolyMeilex/rfd) |
 | **open** | Open files, folders &amp; URLs | [github.com/Byron/open-rs](https://github.com/Byron/open-rs) |
 | **arboard** | Clipboard URL detection | [github.com/1Password/arboard](https://github.com/1Password/arboard) |
-| **serde / serde_json** | JSON parsing | [serde.rs](https://serde.rs) |
+| **serde / serde_json** | JSON parsing | [serde.rs](https://serde.rs) · [serde-rs/json](https://github.com/serde-rs/json) |
+| **thiserror** | Typed error handling | [github.com/dtolnay/thiserror](https://github.com/dtolnay/thiserror) |
 | **sha2** | Engine checksum verification | [github.com/RustCrypto/hashes](https://github.com/RustCrypto/hashes) |
 | **chrono** | Local timestamps &amp; scheduling | [github.com/chronotope/chrono](https://github.com/chronotope/chrono) |
 | **tracing / tracing-subscriber / tracing-appender** | Structured logs | [github.com/tokio-rs/tracing](https://github.com/tokio-rs/tracing) |
-| **thiserror / tempfile / winresource** | Errors, test helpers, Windows resources | [github.com/dtolnay/thiserror](https://github.com/dtolnay/thiserror) · [tempfile](https://github.com/Stebalien/tempfile) · [winresource](https://github.com/mxre/winresource) |
+| **slint-build / winresource** | UI codegen, Windows exe resources | [github.com/slint-ui/slint](https://github.com/slint-ui/slint) · [github.com/nabijaczleweli/winresource](https://github.com/nabijaczleweli/winresource) |
+| **tempfile** | Safe temporary files &amp; tests | [github.com/Stebalien/tempfile](https://github.com/Stebalien/tempfile) |
 
 ### Packaging, Android &amp; CI
 | Project | Role | Link |
 | --- | --- | --- |
 | **Inno Setup** | Windows installer | [jrsoftware.org/isinfo.php](https://jrsoftware.org/isinfo.php) |
 | **Chaquopy** | CPython on Android | [chaquo.com/chaquopy](https://chaquo.com/chaquopy/) |
-| **AndroidX / Kotlin** | Android runtime &amp; tooling | [developer.android.com](https://developer.android.com) |
+| **AndroidX** | core-ktx, appcompat, lifecycle-service, documentfile | [developer.android.com/jetpack/androidx](https://developer.android.com/jetpack/androidx) |
+| **Kotlin &amp; Gradle** | Android app language &amp; build system | [kotlinlang.org](https://kotlinlang.org) · [gradle.org](https://gradle.org) |
 | **GitHub Actions** | CI, cross-platform builds, releases &amp; Pages | [github.com/features/actions](https://github.com/features/actions) |
 
 Full license texts and obligations: [THIRD_PARTY_LICENSES.md](docs/guides/THIRD_PARTY_LICENSES.md).
@@ -326,7 +370,7 @@ Rust and Slint communities — and to you for trying MediaX.
 
 ## 🗺 Roadmap
 
-- [x] Core engines, queue, FFmpeg studio, 12-screen UI
+- [x] Core engines, queue, FFmpeg studio, 16-screen UI
 - [x] One-time auto-setup, webp thumbnails, in-app player, UI animations
 - [x] Live speed/ETA/size in the queue, correct output paths, resizable window, row hover states
 - [x] Exit-code correctness, BEST-format badges, save-as rename, duplicate warnings, friendly history dates, VLC playback backend, scrollable long pages

@@ -17,10 +17,11 @@ Almost every engine problem is visible on the **Diagnostics** page: it shows yt-
 
 ## Watch / Preview does not play
 
-- **A browser opened instead of an in-app window**: WebView2 Runtime is missing (common only on Windows 10). The preview falls back to your default browser by design — install [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) to get the embedded player.
-- **Black window / playback error**: MediaX resolves a direct stream with `yt-dlp -g` and plays it in HTML5 `<video>`; if playback fails the player reloads the source page, and **Open in browser** always works. Update yt-dlp from **Diagnostics → Update engines** — extractor changes (e.g. site format changes) are the usual cause.
+- **Playback uses VLC first**: **Watch / Preview** resolves a direct stream with `yt-dlp -g` and launches VLC (`--network-caching=2000`, `--http-referrer`) when VLC is installed — full native controls and no embedded-webview issues. Install [VLC](https://www.videolan.org/vlc/) for the best experience.
+- **A browser opened instead of an in-app window**: VLC is not installed and WebView2 Runtime is missing (common only on Windows 10). The preview falls back to your default browser by design — install [VLC](https://www.videolan.org/vlc/) or [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) to get an in-app player.
+- **Black window / playback error**: MediaX resolves a direct stream with `yt-dlp -g` and plays it in the embedded WebView2 HTML5 `<video>` player when VLC is absent; if playback fails the player reloads the source page, and **Open in browser** always works with the real `watch?v=` URL. Update yt-dlp from **Diagnostics → Update engines** — extractor changes (e.g. site format changes) are the usual cause.
 - **Live streams**: HLS streams are played via `hls.js` (fetched from jsDelivr when the WebView cannot play HLS natively); the machine needs internet access to jsDelivr for that fallback.
-- **Linux / macOS**: preview intentionally opens in your default browser.
+- **Linux / macOS**: VLC is used when installed; otherwise preview intentionally opens in your default browser.
 - **Preview button does nothing**: fetch metadata first — the button uses the fetched video's ID/URL and shows a toast if metadata is missing.
 
 ## No system (OS) notification
@@ -64,8 +65,11 @@ Almost every engine problem is visible on the **Diagnostics** page: it shows yt-
 
 ## Windows-specific
 
-- If the app fails to start with a DLL error, ensure the Microsoft Visual C++ runtime is installed (standard on Windows 10/11).
-- Defender/SmartScreen warning for the portable exe: expected for unsigned binaries; check the `SHA256SUMS.txt` published with each release.
+- If the app fails to start with a DLL error, ensure the Microsoft Visual C++ 2015–2022 Redistributable (x64) is installed: <https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist>.
+- **Browser / SmartScreen / Smart App Control** warning for the unsigned build: expected for unsigned binaries. Browser: **Keep → Keep anyway**; SmartScreen: **More info → Run anyway**; if Smart App Control blocks it, keep Smart App Control on and use the Portable `.zip` or wait for a signed build.
+- Verify the downloaded file against `SHA256SUMS.txt` from the release page (`Get-FileHash -Algorithm SHA256` in PowerShell). A mismatch means the download was interrupted — download again.
+- Engine setup needs access to GitHub / gyan.dev. Behind a proxy or strict firewall, allow those hosts or install `yt-dlp` and `ffmpeg`/`ffprobe` and put them on `PATH`.
+- If a download doesn't work at all, see the **“If the download doesn't work on your PC”** section in the [README](../../README.md#-install).
 
 ## Android
 

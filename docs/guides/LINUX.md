@@ -1,14 +1,15 @@
 # Linux Guide
 
-MediaX provides a portable `x86_64` Linux binary (`MediaX-Linux`) built on Ubuntu runners in GitHub Actions.
+MediaX provides a portable `x86_64` Linux archive `MediaX-<version>-Linux-x64.tar.gz` (~13.0 MB) built on Ubuntu runners in GitHub Actions.
 
 ## Quick Start
 
-1. Download `MediaX-Linux` from [GitHub Releases](https://github.com/PrivMITLab/MediaX/releases).
-2. Make it executable:
+1. Download `MediaX-<version>-Linux-x64.tar.gz` from [GitHub Releases](https://github.com/PrivMITLab/MediaX/releases) and verify it against `SHA256SUMS.txt`.
+2. Extract and make the binary executable:
    ```bash
-   chmod +x MediaX-Linux
-   ./MediaX-Linux
+   tar -xzf MediaX-<version>-Linux-x64.tar.gz
+   chmod +x MediaX
+   ./MediaX
    ```
 
 ## Runtime Dependencies
@@ -33,5 +34,7 @@ sudo apt-get install -y ffmpeg
 ## Platform Notes
 
 - **Notifications**: Uses `notify-send` (`libnotify-bin`) when installed. Safe no-op if unavailable.
-- **Watch / Preview**: Opens the preview URL or local file in your default browser/player (`wry` embedded WebView2 is Windows-only).
+- **Watch / Preview**: Plays in VLC when installed; otherwise opens the preview URL or local file in your default browser/player (`wry` embedded WebView2 is Windows-only).
+- **Wayland issues**: try `SLINT_BACKEND=winit-software ./MediaX` or run under XWayland.
+- **Troubleshooting**: If the archive does not run, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md) or the “If the download doesn't work on your PC” section of the [README](../../README.md#-install).
 - **Packaging**: AppImage/Flatpak packages are listed on the [ROADMAP.md](ROADMAP.md).

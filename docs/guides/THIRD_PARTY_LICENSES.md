@@ -9,6 +9,7 @@ MediaX's own code is MIT-licensed (see [LICENSE](../../LICENSE)). It depends on 
 | yt-dlp | Unlicense | https://github.com/yt-dlp/yt-dlp | Executed as a separate process / Python library on Android. Not bundled on desktop; fetched by the dependency manager from the official releases after SHA-256 verification. |
 | FFmpeg | LGPL-2.1-or-later (default builds; some builds include GPL components) | https://ffmpeg.org | Executed as a separate process. On desktop, `ffmpeg` + `ffprobe` are fetched by the dependency manager from the official GyanD `ffmpeg-release-essentials` builds (https://github.com/GyanD/codexffmpeg) after verifying the SHA-256 checksum published by gyan.dev; those builds' license notices apply. |
 | FFprobe | Same as FFmpeg | https://ffmpeg.org | Executed as a separate process. |
+| VLC (optional) | GPL-2.0-or-later / LGPL-2.1-or-later | https://www.videolan.org/vlc/ | Optional external player launched for Watch / Preview direct streams and local playback when installed. Not bundled. |
 
 Because these are executed as external programs (not linked), the LGPL/GPL obligations of FFmpeg apply to those binaries themselves, not to this application. This application does not modify or statically link FFmpeg. Users must comply with the source sites' terms and applicable copyright law; the app does not circumvent DRM or access controls.
 
@@ -49,10 +50,10 @@ Slint is distributed under a dual license: GPL-3.0 or a commercial/royalty-free 
 
 | Component | License |
 | --- | --- |
-| Chaquopy | MIT (open-source plugin); embedded CPython — Python Software Foundation License |
-| yt-dlp (pip-installed into the APK) | Unlicense |
-| AndroidX libraries | Apache-2.0 |
-| Kotlin/JetBrains tooling | Apache-2.0 |
+| Chaquopy | MIT (open-source plugin); embedded CPython — Python Software Foundation License | https://chaquo.com/chaquopy/ · https://www.python.org |
+| yt-dlp (pip-installed into the APK) | Unlicense | https://github.com/yt-dlp/yt-dlp |
+| AndroidX (core-ktx, appcompat, lifecycle-service, documentfile) | Apache-2.0 | https://developer.android.com/jetpack/androidx |
+| Kotlin/JetBrains tooling &amp; Gradle | Apache-2.0 | https://kotlinlang.org · https://gradle.org |
 
 ## Tools & services
 

@@ -47,7 +47,7 @@ mediax-app/
 ├── src/main.rs          # wiring: models → Slint callbacks, queue workers, watch handler
 ├── src/player.rs        # preview player (WebView2 on Windows, browser elsewhere)
 ├── src/notifier.rs      # native OS notifications (Windows toast, macOS, Linux)
-└── ui/                  # theme.slint (globals, cards) / screens.slint (12 screens)
+└── ui/                  # theme.slint (globals, cards) / screens.slint (16 screens)
                          # / main.slint (shell, navigation, toast)
 ```
 
@@ -65,7 +65,8 @@ UI: New Download
 UI: Watch / Preview
    └─ YtDlp::stream_url(url)  (yt-dlp -g, 45 s timeout)
           └─ player::open(PlayRequest { page_url, stream_url })
-                 ├─ Windows: embedded WebView2 window (HTML5 <video> / hls.js)
+                 ├─ VLC installed: launch VLC with direct stream (all desktops)
+                 ├─ Windows fallback: embedded WebView2 window (HTML5 <video> / hls.js)
                  └─ fallback: system browser via `open`
 
 UI: Start download
