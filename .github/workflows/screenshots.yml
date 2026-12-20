@@ -1,20 +1,27 @@
 name: Screenshots
 
-# Manual-only: builds the Windows desktop app on a real Windows runner, opens
-# it, walks through all 12 screens and uploads real captures as an artifact.
-# Downstream: download the artifact into docs/screenshots/ and commit.
+# Builds the Windows desktop app on a real Windows runner, captures all UI
+# screens into docs/screenshots/, uploads them as an artifact, and commits
+# updated PNGs back to main with [skip ci] so README.md and the showcase
+# website automatically stay up to date.
 on:
   workflow_dispatch:
+  push:
+    tags:
+      - "v*"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   capture:
     name: Capture Windows screenshots
+    if: github.repository == 'PrivMITLab/MediaX'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -30,7 +37,7 @@ jobs:
       - name: Build desktop app (release)
         run: cargo build --release -p mediax-app
 
-      - name: Capture all 12 screens
+      - name: Capture all screens
         shell: pwsh
         run: ./scripts/capture-screenshots.ps1 -Exe "target/release/MediaX.exe" -OutDir "docs/screenshots"
 
@@ -49,3 +56,21 @@ jobs:
           name: mediax-screenshot-logs
           path: C:\Users\runneradmin\AppData\Roaming\MediaX\logs\*
           if-no-files-found: ignore
+
+      - name: Commit updated screenshots to main
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$(ls -A docs/screenshots/*.png 2>/dev/null || true)" ]; then
+            echo "No PNG screenshots captured; skipping commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots/*.png
+          if git diff --cached --quiet; then
+            echo "Screenshots unchanged; skipping commit."
+            exit 0
+          fi
+          git commit -m "docs(screenshots): refresh real Windows UI captures [skip ci]"
+          git push origin HEAD:main

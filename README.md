@@ -93,11 +93,15 @@ More details on the [showcase website](https://privmitlab.github.io/MediaX/#scre
 - **Diagnostics &amp; auto-updates** — engine availability, real versions (`yt-dlp`, `ffmpeg`, `ffprobe`, `vlc`), paths, log folder, silent startup update check against GitHub Releases (respecting prerelease channel), and inline changelog preview.
 - **System-level notifications** — Windows toast, macOS Notification Center, Linux `notify-send` on download finish, failure, conversion complete and engine setup ready (toggle in Settings).
 
-### Convert &amp; organise
+### Convert, view, debug &amp; organise
+- **Social Media &amp; Supported Sites** — detect platform/content type and browse the live searchable `yt-dlp --list-extractors` list with exact extractor count.
+- **Direct Image URL Downloader** — SSRF-safe HTTP/HTTPS downloads with 50 MiB limit, magic-byte checks (`JPEG`, `PNG`, `WebP`, `GIF`, `AVIF`), unique filenames, and safe preview.
+- **Live Streams** — detect `Live` / `Upcoming` / `Offline / VOD` status and record supported streams via `yt-dlp --hls-use-mpegts` (no fake `%` or ETA).
+- **Terminal &amp; Logs** — live 500-entry error/event buffer, level filters, clipboard/file `.txt` bug-report export, and a safe shell-free console (`mediax info`, `yt-dlp`, `ffmpeg`, `ffprobe`).
 - **Audio Studio** — extract MP3, M4A, AAC, WAV or FLAC with bitrate control, metadata and cover art.
 - **FFmpeg Studio** — inspect with `ffprobe`, remux MP4/MKV, transcode H.264/H.265/VP9 with CRF presets, scale, change fps, live progress, cancellation, never overwrites silently.
-- **History &amp; Library** — SQLite history with search, filters, friendly local dates, re-download, and a media library scan of your output folder.
-- **UI/UX** — premium midnight-violet dark/light themes, icons + expandable/collapsible sidebar with live queue badge &amp; version card, full-width status bar, smooth progress, toasts, empty/loading/error states, keyboard shortcuts (`Ctrl+1…0`, `Ctrl+B`), clipboard URL detection, and zero flashing CMD windows on Windows.
+- **History &amp; Library** — SQLite history with search, filters, friendly local dates, direct VLC `Play`, re-download, and a media library scan of your output folder.
+- **UI/UX** — premium midnight-violet dark/light themes, 25 bundled `24×24` SVG icons, scrollable grouped collapsible sidebar (`MAIN`, `MEDIA TOOLS`, `LIBRARY`, `SYSTEM`) with live queue badge &amp; version card, full-width status bar, smooth progress, clamped toasts, keyboard shortcuts (`Ctrl+1…0`, `Ctrl+B`), clipboard URL detection, and zero flashing CMD windows on Windows.
 
 ## 📦 Install
 

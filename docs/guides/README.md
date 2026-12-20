@@ -5,7 +5,7 @@ Welcome to the MediaX documentation hub. Return to the [main README](../../READM
 ## Getting Started
 - [Installation](INSTALLATION.md) — Download and checksum verification for every platform
 - [System Requirements](SYSTEM_REQUIREMENTS.md) — Supported OS, architecture, hardware, and engines
-- [Features](FEATURES.md) — Complete feature matrix for `v0.1.0-alpha.1`
+- [Features](FEATURES.md) — Complete feature matrix for `v0.1.0-alpha.7`
 - [Troubleshooting](TROUBLESHOOTING.md) — Common issues and fixes
 
 ## Platform Guides
@@ -25,6 +25,7 @@ Welcome to the MediaX documentation hub. Return to the [main README](../../READM
 ## Project Policies
 - [Changelog](../../CHANGELOG.md)
 - [Contributing](../../CONTRIBUTING.md)
+- [Commit Convention](../../COMMIT_CONVENTION.md)
 - [Security](../../SECURITY.md)
 - [Support](../../SUPPORT.md)
 - [Code of Conduct](../../CODE_OF_CONDUCT.md)
