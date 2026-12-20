@@ -152,11 +152,18 @@ pub async fn check_dependencies(
     deps.push(ffprobe);
 
     // Optional VLC playback engine (preferred for live streams & local playback).
+    // On Windows, `vlc.exe --version` opens a console window, writes `vlc-help.txt`,
+    // and blocks waiting for "Press the RETURN key to continue...", hanging startup
+    // dependency checks — so never spawn `vlc.exe --version` on Windows.
     let vlc = match crate::platform::find_vlc() {
         Some(path) => {
-            let ver = read_tool_version(&path, "--version", "vlc")
-                .await
-                .unwrap_or_else(|| "detected".into());
+            let ver = if cfg!(windows) {
+                "installed".into()
+            } else {
+                read_tool_version(&path, "--version", "vlc")
+                    .await
+                    .unwrap_or_else(|| "detected".into())
+            };
             DependencyStatus {
                 name: "vlc".into(),
                 available: true,
