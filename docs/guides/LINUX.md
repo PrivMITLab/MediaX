@@ -1,6 +1,6 @@
 # Linux Guide
 
-MediaX provides a portable `x86_64` Linux archive `MediaX-<version>-Linux-x64.tar.gz` (~13.0 MB) built on Ubuntu runners in GitHub Actions.
+MediaX provides a portable `x86_64` Linux archive `MediaX-<version>-Linux-x64.tar.gz` (~13.1 MB) built on Ubuntu runners in GitHub Actions.
 
 ## Quick Start
 

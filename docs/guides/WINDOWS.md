@@ -7,7 +7,7 @@ Windows 10 / 11, x64.
 | Artifact | Description |
 | --- | --- |
 | `MediaX-<version>-Windows-x64-Setup.exe` | Inno Setup installer (~9.7 MB): Start-menu shortcut (with AppUserModelID), optional desktop shortcut, version info, uninstaller, log folder |
-| `MediaX-<version>-Windows-x64-Portable.zip` | Portable archive (~11.6 MB) containing `MediaX.exe`; no installer, settings still stored in `%APPDATA%\MediaX` |
+| `MediaX-<version>-Windows-x64-Portable.zip` | Portable archive (~11.7 MB) containing `MediaX.exe`; no installer, settings still stored in `%APPDATA%\MediaX` |
 
 Both are produced by the `build.yml` GitHub Actions workflow on every `v*` tag, together with `SHA256SUMS.txt`. Nothing is published unless the tag matches the root `VERSION` file, the build passes and the unit tests pass.
 

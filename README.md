@@ -115,8 +115,8 @@ All builds are published on [GitHub Releases](../../releases/latest) with versio
 | Platform | File | Size | Download time @ 2 / 10 / 50 MB/s |
 | --- | --- | --- | --- |
 | **Windows 10/11 x64** | `MediaX-<version>-Windows-x64-Setup.exe` | 9.7 MB | ~5 s / ~1 s / < 1 s |
-| **Windows portable** | `MediaX-<version>-Windows-x64-Portable.zip` | 11.6 MB | ~6 s / ~1.2 s / < 1 s |
-| **Linux x64** | `MediaX-<version>-Linux-x64.tar.gz` | 13.0 MB | ~7 s / ~1.3 s / < 1 s |
+| **Windows portable** | `MediaX-<version>-Windows-x64-Portable.zip` | 11.7 MB | ~6 s / ~1.2 s / < 1 s |
+| **Linux x64** | `MediaX-<version>-Linux-x64.tar.gz` | 13.1 MB | ~7 s / ~1.3 s / < 1 s |
 | **macOS Apple Silicon** | `MediaX-<version>-macOS-arm64.tar.gz` | 10.3 MB | ~5 s / ~1 s / < 1 s |
 | **Android arm64** | `MediaX-<version>-Android-arm64.apk` | 25.3 MB | ~13 s / ~2.5 s / ~0.5 s |
 | **Android debug** | `MediaX-<version>-Android-debug.apk` | 27.0 MB | ~14 s / ~3 s / ~0.6 s |

@@ -16,8 +16,8 @@ Published asset sizes for the latest release (download-only estimates; 1 MB/s = 
 | Download | Size | @ 2 MB/s | @ 10 MB/s | @ 50 MB/s |
 |---|---|---|---|---|
 | Windows installer (`.exe`) | 9.7 MB | ~5 s | ~1 s | < 1 s |
-| Windows portable (`.zip`) | 11.6 MB | ~6 s | ~1.2 s | < 1 s |
-| Linux x64 (`.tar.gz`) | 13.0 MB | ~7 s | ~1.3 s | < 1 s |
+| Windows portable (`.zip`) | 11.7 MB | ~6 s | ~1.2 s | < 1 s |
+| Linux x64 (`.tar.gz`) | 13.1 MB | ~7 s | ~1.3 s | < 1 s |
 | macOS Apple Silicon (`.tar.gz`) | 10.3 MB | ~5 s | ~1 s | < 1 s |
 | Android arm64 (`.apk`) | 25.3 MB | ~13 s | ~2.5 s | ~0.5 s |
 | Android debug (`.apk`) | 27.0 MB | ~14 s | ~3 s | ~0.6 s |
