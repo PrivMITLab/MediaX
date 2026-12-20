@@ -6,9 +6,16 @@ name: Screenshots
 # website automatically stay up to date.
 on:
   workflow_dispatch:
-  schedule:
-    # Refresh all 16 screenshots every Monday so the gallery stays current.
-    - cron: "0 4 * * 1"
+  # Every published release (manual tag or Release Please) gets screenshots
+  # captured from the exact tag that was shipped.
+  release:
+    types: [published]
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: screenshots
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -22,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.event.release.tag_name || github.ref_name }}
 
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -77,8 +84,9 @@ jobs:
           git commit -m "docs(ui): 📚 refresh real Windows UI screenshots [skip ci]"
           # Commit directly to main so refreshed screenshots never wait on a
           # bot-authored PR approval (GITHUB_TOKEN PRs require manual approval).
-          # Rebase first in case main advanced while the app was building.
-          git pull --rebase origin main
+          # A release run checks out the tag, so replay our commit onto main.
+          git fetch origin main
+          git rebase origin/main
           git push origin "HEAD:main"
           echo "changed=true" >> "$GITHUB_OUTPUT"
 

@@ -84,3 +84,5 @@ jobs:
           gh workflow run build.yml --ref "$TAG"
           gh workflow run android.yml --ref "$TAG"
           gh workflow run version-check.yml --ref "$TAG"
+          # Refresh the gallery from the exact release tag, then Pages redeploys.
+          gh workflow run screenshots.yml --ref "$TAG"
