@@ -5,16 +5,16 @@ MediaX uses **Release Please** for changelog/PR preparation and **manual tag pus
 ## Release Lifecycle
 
 1. Developer pushes changes via a PR using Conventional Commits.
-2. GitHub Actions runs CI (`version-check.yml`, `ci.yml`, `security.yml`, `dependency-review.yml`).
+2. GitHub Actions runs CI (`version-check.yml`, `ci.yml`, `security.yml`, `codeql.yml`, `dependency-review.yml`).
 3. Once merged to `main`, Release Please analyzes Conventional Commits.
-4. Release Please opens or updates a release PR updating `CHANGELOG.md` and version metadata.
+4. Release Please opens or updates a release PR updating `CHANGELOG.md`, `.release-please-manifest.json`, and `VERSION` (configured via `version-file` in `release-please-config.json`).
 5. Maintainer reviews the proposed version (and runs `python3 scripts/version.py sync` if adjusting to a prerelease like `-beta.1` / `-rc.1`).
 6. Maintainer merges the release PR once checks are green.
 7. Maintainer creates and pushes the approved Git tag matching `v` + `VERSION`:
    ```bash
    git checkout main && git pull
-   git tag -a v0.1.0-alpha.1 -m "MediaX v0.1.0-alpha.1"
-   git push origin v0.1.0-alpha.1
+   git tag -a v0.1.0-alpha.9 -m "MediaX v0.1.0-alpha.9"
+   git push origin v0.1.0-alpha.9
    ```
 8. `version-check.yml`, `build.yml`, and `android.yml` verify the tag matches `VERSION` (otherwise they fail immediately).
 9. GitHub Actions builds all supported platforms on GitHub-hosted runners and generates `SHA256SUMS.txt`.
@@ -39,7 +39,7 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 ```
 
 ```powershell
-Get-FileHash .\MediaX-0.1.0-alpha.1-Windows-x64-Setup.exe -Algorithm SHA256
+Get-FileHash .\MediaX-<version>-Windows-x64-Setup.exe -Algorithm SHA256
 ```
 
 ## Prerelease-Only Development Policy
