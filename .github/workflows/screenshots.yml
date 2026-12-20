@@ -93,10 +93,10 @@ jobs:
           git push --force origin "HEAD:$BRANCH"
           PR="$(gh pr list --head "$BRANCH" --base main --json number --jq '.[0].number // empty')"
           if [ -z "$PR" ]; then
-            PR="$(gh pr create --base main --head "$BRANCH" \
+            PR_URL="$(gh pr create --base main --head "$BRANCH" \
               --title "docs(ui): 📚 refresh real Windows UI screenshots" \
-              --body "Automated capture from the MediaX release tag. Refreshes all 16 real Windows UI screenshots." \
-              --json number --jq '.number')"
+              --body "Automated capture from the MediaX release tag. Refreshes all 16 real Windows UI screenshots." | tail -n 1)"
+            PR="${PR_URL##*/}"
           fi
           echo "Screenshot PR: #$PR"
           # GITHUB_TOKEN pushes do not trigger workflows, so run the required
