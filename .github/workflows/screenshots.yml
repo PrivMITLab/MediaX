@@ -105,6 +105,9 @@ jobs:
           gh workflow run version-check.yml --ref "$BRANCH"
           gh workflow run security.yml --ref "$BRANCH"
           gh workflow run codeql.yml --ref "$BRANCH"
+          # Give the dispatched check runs a moment to register on the PR
+          # before asking gh to watch them (older gh errors with "no checks").
+          sleep 45
           gh pr checks "$PR" --watch --fail-fast
           gh pr merge "$PR" --squash --delete-branch
           echo "changed=true" >> "$GITHUB_OUTPUT"
