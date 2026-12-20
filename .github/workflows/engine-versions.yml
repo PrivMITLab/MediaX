@@ -19,14 +19,20 @@ jobs:
       - name: Query upstream latest releases
         id: versions
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          YTDLP_TAG="$(curl -fsSL -H 'Accept: application/vnd.github+json' \
-            https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest | jq -r '.tag_name // "unknown"')"
-          FFMPEG_TAG="$(curl -fsSL -H 'Accept: application/vnd.github+json' \
-            https://api.github.com/repos/GyanD/codexffmpeg/releases/latest | jq -r '.tag_name // "unknown"')"
-          MPV_TAG="$(curl -fsSL -H 'Accept: application/vnd.github+json' \
-            https://api.github.com/repos/mpv-player/mpv/releases/latest | jq -r '.tag_name // "unknown"')"
+          api() {
+            curl -fsSL --retry 3 --retry-delay 2 \
+              -H 'Accept: application/vnd.github+json' \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H 'User-Agent: MediaX-Engine-Versions' \
+              "$1" | jq -r '.tag_name // "unknown"'
+          }
+          YTDLP_TAG="$(api https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest)"
+          FFMPEG_TAG="$(api https://api.github.com/repos/GyanD/codexffmpeg/releases/latest)"
+          MPV_TAG="$(api https://api.github.com/repos/mpv-player/mpv/releases/latest)"
           CHECKED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
           cat <<EOF > engine-versions.json
