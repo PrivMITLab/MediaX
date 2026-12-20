@@ -117,11 +117,7 @@ pub fn engine_source_label(path: &Path, managed_dirs: &[PathBuf]) -> &'static st
 
 /// Build a concise human-readable engine status comparing installed vs latest
 /// GitHub version without ever claiming a match when latest is unknown.
-pub fn format_engine_version_status(
-    installed: &str,
-    latest: Option<&str>,
-    source: &str,
-) -> String {
+pub fn format_engine_version_status(installed: &str, latest: Option<&str>, source: &str) -> String {
     let installed = installed.trim();
     if installed.is_empty() {
         return "version unknown".to_string();

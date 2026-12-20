@@ -124,6 +124,9 @@ impl DownloadQueue {
     /// (`[WinError 32] The process cannot access the file because it is being used`).
     pub fn has_pending_or_active_url(&self, url: &str) -> bool {
         let needle = url.trim();
+        if needle.is_empty() {
+            return false;
+        }
         self.items.iter().any(|i| {
             i.request.url.trim() == needle
                 && matches!(
@@ -150,16 +153,17 @@ impl DownloadQueue {
                 continue;
             }
             let needle = item.request.url.trim();
-            let same_url_active = self.items.iter().any(|other| {
-                other.id != item.id
-                    && other.request.url.trim() == needle
-                    && matches!(
-                        other.state,
-                        DownloadState::Downloading
-                            | DownloadState::Extracting
-                            | DownloadState::Processing
-                    )
-            });
+            let same_url_active = !needle.is_empty()
+                && self.items.iter().any(|other| {
+                    other.id != item.id
+                        && other.request.url.trim() == needle
+                        && matches!(
+                            other.state,
+                            DownloadState::Downloading
+                                | DownloadState::Extracting
+                                | DownloadState::Processing
+                        )
+                });
             if same_url_active {
                 continue;
             }
@@ -515,9 +519,14 @@ mod tests {
     #[test]
     fn prevents_duplicate_active_url_collisions() {
         let mut q = DownloadQueue::new(4);
-        let id1 = q.push(req("https://youtu.be/same"), Priority::Normal);
+        let mk = |u: &str| DownloadRequest {
+            url: u.into(),
+            display_title: u.into(),
+            ..Default::default()
+        };
+        let id1 = q.push(mk("https://youtu.be/same"), Priority::Normal);
         assert!(q.has_pending_or_active_url("https://youtu.be/same"));
-        let id2 = q.push(req("https://youtu.be/same"), Priority::Normal);
+        let id2 = q.push(mk("https://youtu.be/same"), Priority::Normal);
         let first = q.next_ready().unwrap();
         assert_eq!(first, id1);
         q.set_state(id1, DownloadState::Downloading);

@@ -509,7 +509,12 @@ fn base_request(ctx: &Ctx, url: &str, title: &str) -> DownloadRequest {
 fn push_request(ctx: &Ctx, req: DownloadRequest, priority: Priority, msg: &str) {
     // Prevent duplicate concurrent/queued/paused jobs for the exact same URL
     // so two yt-dlp processes never collide on the same `.part` file (WinError 32).
-    if ctx.queue.lock().unwrap().has_pending_or_active_url(&req.url) {
+    if ctx
+        .queue
+        .lock()
+        .unwrap()
+        .has_pending_or_active_url(&req.url)
+    {
         ui_set(ctx.ui.clone(), |ui| {
             let ctx = ui_ctx(ui);
             sync_queue_model(ui, &ctx);
