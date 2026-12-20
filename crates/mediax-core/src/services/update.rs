@@ -96,6 +96,46 @@ pub fn compare_versions(a: &str, b: &str) -> std::cmp::Ordering {
 /// Official repository URL prefix for validating MediaX release downloads.
 pub const OFFICIAL_RELEASE_PREFIX: &str = "https://github.com/PrivMITLab/MediaX/releases/download/";
 
+/// Return the official `yt-dlp` release asset filename for the given OS.
+pub fn recommended_ytdlp_asset(os: &str) -> &'static str {
+    match os {
+        "windows" => "yt-dlp.exe",
+        "macos" => "yt-dlp_macos",
+        _ => "yt-dlp_linux",
+    }
+}
+
+/// Classify whether a detected engine binary lives in MediaX's managed bin
+/// directory or came from the system `PATH` (e.g. `winget`, Homebrew, apt).
+pub fn engine_source_label(path: &Path, managed_dirs: &[PathBuf]) -> &'static str {
+    if managed_dirs.iter().any(|dir| path.starts_with(dir)) {
+        "MediaX managed"
+    } else {
+        "system PATH"
+    }
+}
+
+/// Build a concise human-readable engine status comparing installed vs latest
+/// GitHub version without ever claiming a match when latest is unknown.
+pub fn format_engine_version_status(
+    installed: &str,
+    latest: Option<&str>,
+    source: &str,
+) -> String {
+    let installed = installed.trim();
+    if installed.is_empty() {
+        return "version unknown".to_string();
+    }
+    match latest.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(lat) => match compare_versions(installed, lat) {
+            std::cmp::Ordering::Equal => format!("exact match ({})", source),
+            std::cmp::Ordering::Greater => format!("newer than {} ({})", lat, source),
+            std::cmp::Ordering::Less => format!("update {} ({})", lat, source),
+        },
+        None => format!("ready ({})", source),
+    }
+}
+
 /// Validate that a download URL belongs to the official MediaX GitHub Releases.
 pub fn is_official_release_url(url: &str) -> bool {
     url.starts_with(OFFICIAL_RELEASE_PREFIX)
@@ -579,5 +619,30 @@ mod tests {
             "https://github.com/PrivMITLab/MediaX/releases/download/v0.1.0-alpha.1/MediaX-0.1.0-alpha.1-Windows-x64-Setup.exe"
         ));
         assert!(!is_official_release_url("https://evil.example/MediaX.exe"));
+    }
+
+    #[test]
+    fn engine_asset_source_and_status_helpers() {
+        assert_eq!(recommended_ytdlp_asset("windows"), "yt-dlp.exe");
+        assert_eq!(recommended_ytdlp_asset("macos"), "yt-dlp_macos");
+        assert_eq!(recommended_ytdlp_asset("linux"), "yt-dlp_linux");
+
+        let managed = vec![PathBuf::from("/opt/mediax/bin")];
+        assert_eq!(
+            engine_source_label(Path::new("/opt/mediax/bin/yt-dlp"), &managed),
+            "MediaX managed"
+        );
+        assert_eq!(
+            engine_source_label(Path::new("/usr/bin/yt-dlp"), &managed),
+            "system PATH"
+        );
+        assert_eq!(
+            format_engine_version_status("2026.12.12", Some("2026.12.12"), "system PATH"),
+            "exact match (system PATH)"
+        );
+        assert_eq!(
+            format_engine_version_status("2026.11.01", Some("2026.12.12"), "MediaX managed"),
+            "update 2026.12.12 (MediaX managed)"
+        );
     }
 }

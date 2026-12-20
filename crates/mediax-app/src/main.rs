@@ -507,6 +507,19 @@ fn base_request(ctx: &Ctx, url: &str, title: &str) -> DownloadRequest {
 }
 
 fn push_request(ctx: &Ctx, req: DownloadRequest, priority: Priority, msg: &str) {
+    // Prevent duplicate concurrent/queued/paused jobs for the exact same URL
+    // so two yt-dlp processes never collide on the same `.part` file (WinError 32).
+    if ctx.queue.lock().unwrap().has_pending_or_active_url(&req.url) {
+        ui_set(ctx.ui.clone(), |ui| {
+            let ctx = ui_ctx(ui);
+            sync_queue_model(ui, &ctx);
+            toast(
+                ui,
+                "Already in Download Queue (active or paused) — wait or resume it.",
+            );
+        });
+        return;
+    }
     let dup = ctx
         .db
         .lock()
@@ -960,13 +973,21 @@ fn spawn_worker(ctx: &Arc<Ctx>, id: u64) {
                 if final_state == DownloadState::Paused || final_state == DownloadState::Cancelled {
                     // User-interrupted: keep .part file for resume; state already set.
                 } else {
-                    ctx.queue.lock().unwrap().fail(id, &message);
+                    let is_final = {
+                        let mut q = ctx.queue.lock().unwrap();
+                        q.fail(id, &message);
+                        q.is_failed(id)
+                    };
                     ui_set(ctx.ui.clone(), move |ui| {
                         let ctx = ui_ctx(ui);
                         sync_queue_model(ui, &ctx);
-                        toast(ui, &format!("Download failed: {}", message));
-                        if ui.get_notifications() {
-                            notifier::notify("Download failed", &message);
+                        if is_final {
+                            toast(ui, &format!("Download failed: {}", message));
+                            if ui.get_notifications() {
+                                notifier::notify("Download failed", &message);
+                            }
+                        } else {
+                            toast(ui, "Temporary error — retrying download...");
                         }
                     });
                 }

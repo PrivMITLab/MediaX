@@ -74,6 +74,8 @@ pub async fn check_dependencies(
     match YtDlp::detect(managed_bin_dirs) {
         Ok(engine) => {
             let version = engine.version().await.unwrap_or_default();
+            let source =
+                crate::services::update::engine_source_label(&engine.binary, managed_bin_dirs);
             deps.push(DependencyStatus {
                 name: "yt-dlp".into(),
                 available: !version.is_empty(),
@@ -83,7 +85,7 @@ pub async fn check_dependencies(
                 message: if version.is_empty() {
                     "binary found but --version failed".into()
                 } else {
-                    format!("ready ({})", version)
+                    format!("ready ({}, {})", version, source)
                 },
             });
         }
@@ -98,6 +100,8 @@ pub async fn check_dependencies(
                 .ok()
                 .map(|line| parse_short_version(&line, "ffmpeg"));
             let ok = ver.as_deref().is_some_and(|v| !v.is_empty());
+            let source =
+                crate::services::update::engine_source_label(&engine.binary, managed_bin_dirs);
             deps.push(DependencyStatus {
                 name: "ffmpeg".into(),
                 available: ok,
@@ -105,7 +109,7 @@ pub async fn check_dependencies(
                 path: engine.binary.to_string_lossy().to_string(),
                 healthy: ok,
                 message: if ok {
-                    "ready".into()
+                    format!("ready ({})", source)
                 } else {
                     "binary found but failed to run".into()
                 },
@@ -130,13 +134,14 @@ pub async fn check_dependencies(
                 let ver = read_tool_version(&p, "-version", "ffprobe")
                     .await
                     .unwrap_or_else(|| "detected".into());
+                let source = crate::services::update::engine_source_label(&p, managed_bin_dirs);
                 DependencyStatus {
                     name: "ffprobe".into(),
                     available: true,
                     version: ver,
                     path: p.to_string_lossy().to_string(),
                     healthy: true,
-                    message: "ready".into(),
+                    message: format!("ready ({})", source),
                 }
             } else {
                 DependencyStatus::missing("ffprobe", "not found next to ffmpeg")

@@ -119,19 +119,53 @@ impl DownloadQueue {
             .count()
     }
 
+    /// Returns `true` when the exact same URL is already queued, active, or paused.
+    /// Prevents two yt-dlp processes from writing the same `.part` file on Windows
+    /// (`[WinError 32] The process cannot access the file because it is being used`).
+    pub fn has_pending_or_active_url(&self, url: &str) -> bool {
+        let needle = url.trim();
+        self.items.iter().any(|i| {
+            i.request.url.trim() == needle
+                && matches!(
+                    i.state,
+                    DownloadState::Queued
+                        | DownloadState::Extracting
+                        | DownloadState::Downloading
+                        | DownloadState::Processing
+                        | DownloadState::Paused
+                )
+        })
+    }
+
     /// Pick the next queued item if a concurrency slot is free.
     /// Highest priority first, FIFO within the same priority.
+    /// Never starts a queued item whose URL is already actively running.
     pub fn next_ready(&mut self) -> Option<u64> {
         if self.active_count() >= self.max_concurrent {
             return None;
         }
         let mut best: Option<(usize, u64, u8)> = None; // (index, id, priority)
         for (idx, item) in self.items.iter().enumerate() {
-            if item.state == DownloadState::Queued {
-                match best {
-                    Some((_, _, p)) if p >= item.priority => {}
-                    _ => best = Some((idx, item.id, item.priority)),
-                }
+            if item.state != DownloadState::Queued {
+                continue;
+            }
+            let needle = item.request.url.trim();
+            let same_url_active = self.items.iter().any(|other| {
+                other.id != item.id
+                    && other.request.url.trim() == needle
+                    && matches!(
+                        other.state,
+                        DownloadState::Downloading
+                            | DownloadState::Extracting
+                            | DownloadState::Processing
+                    )
+            });
+            if same_url_active {
+                continue;
+            }
+            match best {
+                Some((_, _, p)) if p >= item.priority => {}
+                _ => best = Some((idx, item.id, item.priority)),
             }
         }
         best.map(|(_, id, _)| id)
@@ -202,6 +236,13 @@ impl DownloadQueue {
             }
             item.error = Some(message.to_string());
         }
+    }
+
+    /// Returns `true` if the item reached terminal `Failed` state (retries exhausted).
+    pub fn is_failed(&self, id: u64) -> bool {
+        self.item(id)
+            .map(|i| i.state == DownloadState::Failed)
+            .unwrap_or(false)
     }
 
     /// IDs that failed permanently and can be retried manually.
@@ -469,5 +510,20 @@ mod tests {
         assert_eq!(p.total_bytes, Some(12_345));
         assert_eq!(p.downloaded_bytes, 12_345);
         assert_eq!(p.size_label(), "12.1 KB / 12.1 KB (0%)");
+    }
+
+    #[test]
+    fn prevents_duplicate_active_url_collisions() {
+        let mut q = DownloadQueue::new(4);
+        let id1 = q.push(req("https://youtu.be/same"), Priority::Normal);
+        assert!(q.has_pending_or_active_url("https://youtu.be/same"));
+        let id2 = q.push(req("https://youtu.be/same"), Priority::Normal);
+        let first = q.next_ready().unwrap();
+        assert_eq!(first, id1);
+        q.set_state(id1, DownloadState::Downloading);
+        // Second identical URL must wait until first finishes (prevents WinError 32).
+        assert_eq!(q.next_ready(), None);
+        q.complete(id1, "out.mp4");
+        assert_eq!(q.next_ready(), Some(id2));
     }
 }
