@@ -12,6 +12,7 @@ Describe what changed and why.
 
 ## Checklist
 
+- [ ] PR title follows `<type>(<scope>): <emoji> <description>` ([COMMIT_CONVENTION.md](../COMMIT_CONVENTION.md)).
 - [ ] Existing working features are preserved.
 - [ ] `VERSION` and pinned surfaces match (`python3 scripts/version.py check`).
 - [ ] No secrets, tokens, or personal data are included.
