@@ -81,7 +81,14 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           BRANCH="docs/screenshots-auto"
-          git checkout -B "$BRANCH"
+          # A release run checks out the release tag, which may be behind main.
+          # Keep the captured PNGs, then recreate the PR branch from latest main
+          # so the PR is immediately mergeable.
+          SHOT_TMP="$(mktemp -d)"
+          cp docs/screenshots/*.png "$SHOT_TMP/"
+          git fetch origin main
+          git checkout -B "$BRANCH" origin/main
+          cp "$SHOT_TMP"/*.png docs/screenshots/
           git add docs/screenshots/*.png
           if git diff --cached --quiet; then
             echo "Screenshots unchanged; skipping."
