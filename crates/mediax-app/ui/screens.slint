@@ -237,28 +237,28 @@ export component PageNewDownload inherits Rectangle {
     background: transparent;
 
     ScrollView {
+        width: 100%;
+        height: 100%;
         VerticalLayout {
-            spacing: 16px;
-            padding-right: 10px;
+            spacing: 12px;
+            padding-right: 14px;
         PageHeader {
             title: "New Download";
             subtitle: "YouTube · Instagram · Facebook · X · TikTok & more — paste a URL, fetch, choose a quality";
         }
 
         Card {
-            height: 92px;
-            VerticalLayout {
-                padding: 14px;
-                spacing: 10px;
+            height: 64px;
+            HorizontalLayout {
+                padding: 13px;
+                spacing: 8px;
                 url-field := LineEdit {
+                    horizontal-stretch: 1;
                     placeholder-text: "https:// (video, playlist or media URL)";
                     accepted(url) => { root.fetch-metadata(url); }
                 }
-                HorizontalLayout {
-                    spacing: 10px;
-                    Button { text: root.busy ? "Fetching..." : "Fetch metadata"; enabled: !root.busy; clicked => { root.fetch-metadata(url-field.text); } }
-                    Button { text: "Paste"; clicked => { url-field.text = root.clipboard-url; } }
-                }
+                Button { text: "Paste"; clicked => { url-field.text = root.clipboard-url; } }
+                Button { text: root.busy ? "Fetching..." : "Fetch metadata"; enabled: !root.busy; clicked => { root.fetch-metadata(url-field.text); } }
             }
         }
 
@@ -360,26 +360,44 @@ export component PageNewDownload inherits Rectangle {
         }
 
         if root.has-metadata && !root.busy : Card {
-            height: 240px;
+            height: 184px;
             VerticalLayout {
                 padding: 14px;
                 spacing: 10px;
                 Text { text: "Download options"; font-size: 15px; font-weight: 700; color: Theme.text; }
                 HorizontalLayout {
                     spacing: 12px;
-                    Text { text: "Quality:"; vertical-alignment: center; color: Theme.text-dim; font-size: 13px; width: 90px; }
+                    Text { text: "Quality:"; vertical-alignment: center; color: Theme.text-dim; font-size: 13px; width: 74px; }
                     ComboBox {
-                        width: 220px;
+                        width: 210px;
                         model: root.resolutions;
                         current-index <=> root.selected-resolution;
                     }
-                    Button { text: "Download best"; clicked => { root.start-download(-1); } }
+                    Rectangle {
+                        width: 156px;
+                        height: 34px;
+                        border-radius: Theme.radius-sm;
+                        background: @linear-gradient(90deg, Theme.accent, Theme.accent-2);
+                        Text {
+                            text: "↓  Download best";
+                            font-size: 12.5px;
+                            font-weight: 700;
+                            color: #ffffff;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.start-download(-1); }
+                        }
+                    }
                     Button { text: "Download selected"; clicked => { root.start-download(root.selected-resolution); } }
                 }
                 HorizontalLayout {
                     spacing: 12px;
-                    Text { text: "Save as:"; vertical-alignment: center; color: Theme.text-dim; font-size: 13px; width: 90px; }
+                    Text { text: "Save as:"; vertical-alignment: center; color: Theme.text-dim; font-size: 13px; width: 74px; }
                     save-as-field := LineEdit {
+                        horizontal-stretch: 1;
                         text <=> root.save-as;
                         placeholder-text: "(optional) custom file name — extension is added automatically";
                     }
