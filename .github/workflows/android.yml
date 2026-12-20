@@ -62,4 +62,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*
+          overwrite_files: true
           prerelease: ${{ contains(github.ref_name, '-') }}

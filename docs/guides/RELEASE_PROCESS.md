@@ -1,26 +1,27 @@
 # Release Process
 
-MediaX uses **Release Please** for changelog/PR preparation and **manual tag pushes** for release publication. Releases are never published just because a commit lands on `main`.
+MediaX uses **Release Please** end to end: it prepares the version/changelog PR,
+and merging that PR automatically creates the Git tag and GitHub Release.
+Nothing is published just because a normal commit lands on `main`.
 
 ## Release Lifecycle
 
 1. Developer pushes changes via a PR using Conventional Commits.
 2. GitHub Actions runs CI (`version-check.yml`, `ci.yml`, `security.yml`, `codeql.yml`, `dependency-review.yml`).
-3. Once merged to `main`, Release Please analyzes Conventional Commits.
-4. Release Please opens or updates a release PR updating `CHANGELOG.md`, `.release-please-manifest.json`, and `VERSION` (configured via `version-file` in `release-please-config.json`).
-5. Maintainer reviews the proposed version (and runs `python3 scripts/version.py sync` if adjusting to a prerelease like `-beta.1` / `-rc.1`).
-6. Maintainer merges the release PR once checks are green.
-7. Maintainer creates and pushes the approved Git tag matching `v` + `VERSION`:
-   ```bash
-   git checkout main && git pull
-   git tag -a v0.1.0-alpha.9 -m "MediaX v0.1.0-alpha.9"
-   git push origin v0.1.0-alpha.9
-   ```
-8. `version-check.yml`, `build.yml`, and `android.yml` verify the tag matches `VERSION` (otherwise they fail immediately).
-9. GitHub Actions builds all supported platforms on GitHub-hosted runners and generates `SHA256SUMS.txt`.
-10. GitHub Release is published with generated release notes, checksums, and automatic `prerelease: true` when the tag contains `-`.
+3. Once merged to `main`, Release Please analyzes the Conventional Commits.
+4. Release Please opens or updates a release PR updating `CHANGELOG.md`, `.release-please-manifest.json` and `VERSION` (configured with `version-file: VERSION` in `release-please-config.json`).
+5. A workflow step runs `python3 scripts/version.py sync` on the release PR so **every** version surface matches (`Cargo.toml`, `Cargo.lock`, installer, README badge, `SECURITY.md`, showcase site). Required checks are dispatched on the branch.
+6. Maintainer reviews the proposed version and merges the release PR once checks are green.
+7. Release Please **automatically** creates the `v` + `VERSION` tag and the GitHub Release (prerelease when the tag contains `-`). No manual tag push is needed.
+8. The Release Please workflow dispatches `build.yml`, `android.yml` and `version-check.yml` on that tag, because GitHub suppresses tag-triggered workflows for tags created with `GITHUB_TOKEN`.
+9. `build.yml` builds Windows/Linux/macOS artifacts and publishes `SHA256SUMS.txt` and `PACKAGE_SIZE_REPORT.md`; `android.yml` attaches both APKs.
+10. The showcase site redeploys from `main` with the new version, changelog and docs data.
 
-> **Important:** GitHub skips workflow runs for any commit whose message contains `[skip ci]` / `[ci skip]`, including tag pushes pointing at that commit. Make sure the tagged commit does not carry a skip marker (for example, tag a regular commit rather than a `[skip ci]` screenshot refresh commit), otherwise `build.yml` and `android.yml` will not run and no release assets will be published.
+> **Manual fallback:** if automatic publication is unavailable, a maintainer can
+> still push a tag manually with `git tag -a v<version> -m "MediaX v<version>"`
+> and `git push origin v<version>`. The tag must equal `VERSION` exactly.
+> Avoid tagging commits whose message contains `[skip ci]`: GitHub skips all
+> workflows for those commits, including tag pushes, so no assets would build.
 
 ## Versioned Release Artifacts
 
@@ -44,19 +45,21 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 Get-FileHash .\MediaX-<version>-Windows-x64-Setup.exe -Algorithm SHA256
 ```
 
-## Prerelease-Only Development Policy
+## Channels
 
-- **Release Please** runs with `skip-github-release: true` — it keeps `CHANGELOG.md` and release PRs up to date from Conventional Commits without auto-publishing any release.
-- During active development, only **prerelease** tags (`v0.1.0-alpha.N`, `-beta.N`, `-rc.N`) are pushed; GitHub Actions automatically marks them `prerelease: true`.
-- When you are ready to publish your first stable release (for example `v0.0.1` or `v0.1.0`), run `python3 scripts/version.py bump <version>`, merge the change, and manually push that tag — GitHub Actions builds and publishes it with `prerelease: false`.
+- `feat:` commits produce the next MINOR version; `fix:` commits produce the next PATCH version.
+- Prerelease tags (`-alpha.N`, `-beta.N`, `-rc.N`) are published as GitHub prereleases automatically.
+- A stable release has no suffix (for example `v0.1.0`) and is published as a normal release.
+- `python3 scripts/version.py bump <version>` remains the SSOT tool when a maintainer wants to choose the exact version explicitly.
 
 ## Rollback Considerations
 
 - Never force-push or silently overwrite a published release tag.
-- If a bad release ships, yank/mark it as superseded in release notes and publish a patch fix (e.g. `v0.1.1` or `v0.1.0-alpha.2`).
+- If a bad release ships, mark it as superseded in release notes and publish a patch fix (for example `v0.1.1`).
 
 ## Troubleshooting
 
-- **Tag mismatch error**: Verify `cat VERSION` equals the tag without the leading `v`. Run `python3 scripts/version.py check`.
-- **Android Gradle configure error on prerelease**: Ensure `android/app/build.gradle.kts` strips the `-prerelease` suffix before parsing `major.minor.patch` for `versionCode`.
-- **Release Please cannot open PRs**: Ensure Settings → Actions → General → *Allow GitHub Actions to create and approve pull requests* is enabled.
+- **Tag mismatch error**: verify `cat VERSION` equals the tag without the leading `v`; run `python3 scripts/version.py check`.
+- **Release PR fails Version SSOT**: re-run the Release Please workflow; the sync step pushes the missing surfaces and dispatches checks.
+- **Android Gradle configure error on prerelease**: ensure `android/app/build.gradle.kts` strips the prerelease suffix before parsing `major.minor.patch` for `versionCode`.
+- **Release Please cannot open PRs**: enable Settings → Actions → General → *Allow GitHub Actions to create and approve pull requests*.

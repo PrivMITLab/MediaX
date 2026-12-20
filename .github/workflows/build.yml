@@ -120,5 +120,6 @@ jobs:
         with:
           name: MediaX ${{ github.ref_name }}
           files: release/*
+          overwrite_files: true
           prerelease: ${{ contains(github.ref_name, '-') }}
           generate_release_notes: true
