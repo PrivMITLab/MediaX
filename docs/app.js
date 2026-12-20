@@ -3,24 +3,22 @@
   "use strict";
 
   var REPO = "https://github.com/PrivMITLab/MediaX";
+  var SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
   var version = window.MEDIAX_VERSION || "";
+  if (!SEMVER.test(version)) version = "";
   var RELEASES = version ? REPO + "/releases/tag/v" + version : REPO + "/releases";
-  var REL = version ? REPO + "/releases/download/v" + version + "/" : REPO + "/releases";
-
   function assetUrl(suffix) {
-    if (!version) return REPO + "/releases";
-    return REL + "MediaX-" + version + "-" + suffix;
+    // Download hrefs are baked into the HTML by scripts/version.py sync.
+    // JavaScript only picks one of those safe, same-origin-derived URLs.
+    var link = document.querySelector('[data-dl-asset="' + suffix + '"]');
+    return link && link.href ? link.href : RELEASES;
   }
 
-  // Fill every version marker and versioned download asset URL from docs/version.js.
+  // Fill every version marker from docs/version.js.
   function paintVersions() {
     if (!version) return;
     document.querySelectorAll("[data-app-version]").forEach(function (el) {
       el.textContent = el.hasAttribute("data-raw") ? version : "v" + version;
-    });
-    document.querySelectorAll("[data-dl-asset]").forEach(function (el) {
-      var suffix = el.getAttribute("data-dl-asset");
-      if (suffix) el.setAttribute("href", assetUrl(suffix));
     });
   }
 
@@ -40,22 +38,22 @@
     windows: {
       label: "Download for Windows",
       href: assetUrl("Windows-x64-Setup.exe"),
-      note: "Detected <strong>Windows</strong> — grab the installer (or portable <code>.zip</code> below). Unsigned pre-release."
+      note: "Detected Windows — grab the installer (or portable .zip below). Unsigned build; see the Windows help section."
     },
     android: {
       label: "Download for Android",
       href: assetUrl("Android-arm64.apk"),
-      note: "Detected <strong>Android</strong> — install the ARM64 APK (Android 11+)."
+      note: "Detected Android — install the ARM64 APK (Android 11+)."
     },
     macos: {
       label: "Download for macOS",
       href: assetUrl("macOS-arm64.tar.gz"),
-      note: "Detected <strong>macOS</strong> — Apple Silicon archive (<code>.tar.gz</code>)."
+      note: "Detected macOS — Apple Silicon archive (.tar.gz)."
     },
     linux: {
       label: "Download for Linux",
       href: assetUrl("Linux-x64.tar.gz"),
-      note: "Detected <strong>Linux</strong> — x86_64 archive (<code>.tar.gz</code>)."
+      note: "Detected Linux — x86_64 archive (.tar.gz)."
     },
     other: {
       label: "Download latest release",
@@ -72,7 +70,7 @@
     if (cta) cta.setAttribute("href", info.href);
     var label = document.getElementById("cta-label");
     if (label) label.textContent = info.label;
-    if (note) note.innerHTML = info.note;
+    if (note) note.textContent = info.note;
   }
 
   // Theme toggle (persisted; defaults to dark).
@@ -223,9 +221,150 @@
     });
   }
 
+  // Render the changelog generated from CHANGELOG.md by scripts/generate_site_data.py.
+  function renderChangelog() {
+    var host = document.getElementById("changelog-list");
+    var releases = window.MEDIAX_CHANGELOG || [];
+    if (!host) return;
+    if (!releases.length) {
+      host.textContent = "Changelog data is generated during the Pages deployment.";
+      return;
+    }
+    host.textContent = "";
+    releases.forEach(function (rel, index) {
+      var article = document.createElement("article");
+      article.className = "changelog-release reveal" + (index === 0 ? " is-latest" : "");
+
+      var head = document.createElement("div");
+      head.className = "cl-head";
+      var title = document.createElement("div");
+      title.className = "cl-title";
+      var dot = document.createElement("span");
+      dot.className = "cl-dot";
+      var label = document.createElement("b");
+      label.textContent = "v" + rel.version;
+      var date = document.createElement("span");
+      date.className = "cl-date";
+      date.textContent = rel.date || "";
+      title.appendChild(dot);
+      title.appendChild(label);
+      title.appendChild(date);
+      var link = document.createElement("a");
+      link.className = "cl-release-link";
+      link.href = rel.url;
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.textContent = "GitHub Release ↗";
+      head.appendChild(title);
+      head.appendChild(link);
+
+      var grid = document.createElement("div");
+      grid.className = "cl-grid";
+      (rel.groups || []).forEach(function (group) {
+        var card = document.createElement("div");
+        card.className = "cl-card tone-" + (group.tone || "features");
+        var heading = document.createElement("h3");
+        heading.textContent = group.title;
+        var list = document.createElement("ul");
+        (group.items || []).forEach(function (item) {
+          var li = document.createElement("li");
+          li.textContent = item;
+          list.appendChild(li);
+        });
+        card.appendChild(heading);
+        card.appendChild(list);
+        grid.appendChild(card);
+      });
+
+      article.appendChild(head);
+      article.appendChild(grid);
+      host.appendChild(article);
+    });
+  }
+
+  // Render the documentation hub generated from docs/guides/*.md.
+  function renderDocs() {
+    var host = document.getElementById("docs-list");
+    var view = document.getElementById("docs-view");
+    var input = document.getElementById("docs-filter-input");
+    var docs = window.MEDIAX_DOCS || [];
+    if (!host || !view) return;
+
+    function select(doc) {
+      view.textContent = "";
+      var top = document.createElement("div");
+      top.className = "dv-top";
+      var name = document.createElement("div");
+      name.className = "dv-name";
+      var cat = document.createElement("span");
+      cat.className = "dv-cat";
+      cat.textContent = doc.category;
+      var h = document.createElement("h3");
+      h.textContent = doc.title;
+      name.appendChild(cat);
+      name.appendChild(h);
+      var raw = document.createElement("a");
+      raw.className = "btn btn-ghost btn-sm";
+      raw.href = "https://github.com/PrivMITLab/MediaX/blob/main/" + doc.path;
+      raw.target = "_blank";
+      raw.rel = "noopener";
+      raw.textContent = "Copy raw on GitHub";
+      top.appendChild(name);
+      top.appendChild(raw);
+
+      var meta = document.createElement("p");
+      meta.className = "dv-path";
+      meta.textContent = doc.path;
+
+      var secs = document.createElement("div");
+      secs.className = "dv-sections";
+      (doc.sections || []).forEach(function (section, i) {
+        var chip = document.createElement("span");
+        chip.className = "dv-chip";
+        chip.textContent = (i + 1) + ". " + section;
+        secs.appendChild(chip);
+      });
+      view.appendChild(top);
+      view.appendChild(meta);
+      view.appendChild(secs);
+      Array.prototype.forEach.call(host.querySelectorAll("button"), function (b) {
+        b.classList.toggle("active", b.getAttribute("data-doc-path") === doc.path);
+      });
+    }
+
+    function paint(filter) {
+      var needle = (filter || "").toLowerCase().trim();
+      host.textContent = "";
+      var shown = docs.filter(function (doc) {
+        return !needle || (doc.title + " " + doc.category + " " + doc.path).toLowerCase().indexOf(needle) !== -1;
+      });
+      shown.forEach(function (doc) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "docs-item";
+        btn.setAttribute("data-doc-path", doc.path);
+        var b = document.createElement("b");
+        b.textContent = doc.title;
+        var s = document.createElement("span");
+        s.textContent = doc.category;
+        btn.appendChild(b);
+        btn.appendChild(s);
+        btn.addEventListener("click", function () { select(doc); });
+        host.appendChild(btn);
+      });
+      if (shown.length) select(shown[0]);
+      else view.textContent = "No guide matches that filter.";
+    }
+
+    if (input) input.addEventListener("input", function () { paint(input.value); });
+    paint("");
+  }
+
   function init() {
     paintVersions();
     wireOS();
+    renderChangelog();
+    renderDocs();
     wireTheme();
     wireNav();
     wireReveal();

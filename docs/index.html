@@ -11,14 +11,17 @@
   <meta property="og:site_name" content="MediaX" />
   <meta property="og:title" content="MediaX — Download. Convert. Manage." />
   <meta property="og:description" content="A fast, private, local-first media downloader & converter built in Rust. yt-dlp + FFmpeg inside a clean UI." />
-  <meta property="og:image" content="https://privmitlab.github.io/MediaX/social-preview.png" />
-  <meta property="og:image:width" content="1280" />
-  <meta property="og:image:height" content="640" />
+  <meta property="og:image" content="https://privmitlab.github.io/MediaX/screenshots/01-dashboard.png" />
+  <meta property="og:image:width" content="1180" />
+  <meta property="og:image:height" content="752" />
+  <meta property="og:image:alt" content="MediaX dashboard showing engine status, queue counters and quick actions" />
+  <meta property="og:locale" content="en_US" />
   <meta property="og:url" content="https://privmitlab.github.io/MediaX/" />
   <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:site" content="@PrivMITLab" />
   <meta name="twitter:title" content="MediaX — Download. Convert. Manage." />
   <meta name="twitter:description" content="Local-first media downloader & converter for Windows, Linux, macOS and Android." />
-  <meta name="twitter:image" content="https://privmitlab.github.io/MediaX/social-preview.png" />
+  <meta name="twitter:image" content="https://privmitlab.github.io/MediaX/screenshots/01-dashboard.png" />
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="apple-touch-icon" href="icon-192.png" />
@@ -38,9 +41,12 @@
       <nav class="nav-links" id="nav-links" aria-label="Primary">
         <a href="#features">Features</a>
         <a href="#screens">Screens</a>
+        <a href="#changelog">Changelog</a>
+        <a href="#docs">Docs</a>
         <a href="#install">Install</a>
         <a href="#requirements">Requirements</a>
         <a href="#help">Help</a>
+        <a href="#security">Security</a>
         <a href="#credits">Credits</a>
         <a href="#faq">FAQ</a>
       </nav>
@@ -65,7 +71,7 @@
     <section class="hero">
       <div class="wrap hero-grid">
         <div>
-          <span class="eyebrow"><span class="dot"></span> <code>v<span data-app-version data-raw>0.1.0-alpha.8</span></code> · Windows · Linux · macOS · Android</span>
+          <span class="eyebrow"><span class="dot"></span> <code>v<span data-app-version data-raw>0.1.0</span></code> · Windows · Linux · macOS · Android</span>
           <h1>Every video.<br /><span class="grad">One clean app.</span></h1>
           <p class="lede">
             MediaX puts the full power of <strong>yt-dlp</strong> and <strong>FFmpeg</strong> behind a fast,
@@ -328,11 +334,11 @@
         <div class="dl-grid reveal">
           <div class="dl-card dl-win">
             <div>
-              <h3>Windows <span class="pill-req">Unsigned Pre-release</span></h3>
+              <h3>Windows <span class="pill-req">Unsigned build</span></h3>
               <p class="dl-sub">Windows 10/11 · Intel and AMD 64-bit · Installer 9.7 MB · Portable 11.7 MB</p>
               <div class="dl-actions">
-                <a class="btn btn-primary" data-dl-asset="Windows-x64-Setup.exe" href="https://github.com/PrivMITLab/MediaX/releases" target="_blank" rel="noopener">Download Installer (.exe) <span class="dl-size">9.7 MB</span></a>
-                <a class="btn btn-ghost" data-dl-asset="Windows-x64-Portable.zip" href="https://github.com/PrivMITLab/MediaX/releases" target="_blank" rel="noopener">Portable (.zip) <span class="dl-size">11.7 MB</span></a>
+                <a class="btn btn-primary" data-dl-asset="Windows-x64-Setup.exe" href="https://github.com/PrivMITLab/MediaX/releases/download/v0.1.0/MediaX-0.1.0-Windows-x64-Setup.exe" target="_blank" rel="noopener">Download Installer (.exe) <span class="dl-size">9.7 MB</span></a>
+                <a class="btn btn-ghost" data-dl-asset="Windows-x64-Portable.zip" href="https://github.com/PrivMITLab/MediaX/releases/download/v0.1.0/MediaX-0.1.0-Windows-x64-Portable.zip" target="_blank" rel="noopener">Portable (.zip) <span class="dl-size">11.7 MB</span></a>
               </div>
               <p class="dl-note">Installs per-user without administrator rights. Verify checksums using <code>SHA256SUMS.txt</code>.</p>
             </div>
@@ -351,7 +357,7 @@
             <h3>Linux</h3>
             <p class="dl-sub">x86_64 · Modern glibc distros (X11 / Wayland) · 13.1 MB</p>
             <div class="dl-actions">
-              <a class="btn btn-ghost" data-dl-asset="Linux-x64.tar.gz" href="https://github.com/PrivMITLab/MediaX/releases" target="_blank" rel="noopener">Download (.tar.gz) <span class="dl-size">13.1 MB</span></a>
+              <a class="btn btn-ghost" data-dl-asset="Linux-x64.tar.gz" href="https://github.com/PrivMITLab/MediaX/releases/download/v0.1.0/MediaX-0.1.0-Linux-x64.tar.gz" target="_blank" rel="noopener">Download (.tar.gz) <span class="dl-size">13.1 MB</span></a>
             </div>
             <p class="dl-note">Extract, then run <code>./MediaX</code> (make it executable with <code>chmod +x</code>).</p>
           </div>
@@ -360,7 +366,7 @@
             <h3>macOS</h3>
             <p class="dl-sub">Apple Silicon (ARM64) · macOS 13+ · 10.3 MB</p>
             <div class="dl-actions">
-              <a class="btn btn-ghost" data-dl-asset="macOS-arm64.tar.gz" href="https://github.com/PrivMITLab/MediaX/releases" target="_blank" rel="noopener">Download (.tar.gz) <span class="dl-size">10.3 MB</span></a>
+              <a class="btn btn-ghost" data-dl-asset="macOS-arm64.tar.gz" href="https://github.com/PrivMITLab/MediaX/releases/download/v0.1.0/MediaX-0.1.0-macOS-arm64.tar.gz" target="_blank" rel="noopener">Download (.tar.gz) <span class="dl-size">10.3 MB</span></a>
             </div>
             <p class="dl-note">Unsigned build: right-click the app → <strong>Open</strong>, or allow it in <strong>System Settings → Privacy &amp; Security</strong>.</p>
           </div>
@@ -369,8 +375,8 @@
             <h3>Android</h3>
             <p class="dl-sub">Android 11+ (API 30) · ARM64 · APK 25.3 MB (debug 27.0 MB)</p>
             <div class="dl-actions">
-              <a class="btn btn-ghost" data-dl-asset="Android-arm64.apk" href="https://github.com/PrivMITLab/MediaX/releases" target="_blank" rel="noopener">Download APK (arm64) <span class="dl-size">25.3 MB</span></a>
-              <a class="btn btn-ghost" data-dl-asset="Android-debug.apk" href="https://github.com/PrivMITLab/MediaX/releases" target="_blank" rel="noopener">Debug APK <span class="dl-size">27.0 MB</span></a>
+              <a class="btn btn-ghost" data-dl-asset="Android-arm64.apk" href="https://github.com/PrivMITLab/MediaX/releases/download/v0.1.0/MediaX-0.1.0-Android-arm64.apk" target="_blank" rel="noopener">Download APK (arm64) <span class="dl-size">25.3 MB</span></a>
+              <a class="btn btn-ghost" data-dl-asset="Android-debug.apk" href="https://github.com/PrivMITLab/MediaX/releases/download/v0.1.0/MediaX-0.1.0-Android-debug.apk" target="_blank" rel="noopener">Debug APK <span class="dl-size">27.0 MB</span></a>
             </div>
             <p class="dl-note">Allow <strong>Install unknown apps</strong> for your browser or file manager when prompted.</p>
           </div>
@@ -380,7 +386,7 @@
           <h3 style="margin-top:0">Verify SHA-256 checksums</h3>
           <p style="font-size:13px;color:var(--text-2);margin-bottom:10px">Download <code>SHA256SUMS.txt</code> from the <a class="inline-link" href="https://github.com/PrivMITLab/MediaX/releases" target="_blank" rel="noopener">GitHub Releases</a> page and verify your file before running it:</p>
           <pre style="margin:0;padding:14px;border-radius:12px;background:rgba(0,0,0,.35);border:1px solid var(--border);overflow-x:auto;font-family:var(--mono);font-size:12.5px;line-height:1.7;color:var(--text-2)"><code># Windows (PowerShell)
-Get-FileHash .\MediaX-<span data-app-version data-raw>0.1.0-alpha.8</span>-Windows-x64-Setup.exe -Algorithm SHA256
+Get-FileHash .\MediaX-<span data-app-version data-raw>0.1.0</span>-Windows-x64-Setup.exe -Algorithm SHA256
 
 # Linux / macOS
 sha256sum -c SHA256SUMS.txt --ignore-missing</code></pre>
@@ -389,7 +395,7 @@ sha256sum -c SHA256SUMS.txt --ignore-missing</code></pre>
         <div class="steps" style="margin-top:22px">
           <div class="step reveal">
             <h3>Get the app</h3>
-            <p>All builds are published on <a class="inline-link" href="https://github.com/PrivMITLab/MediaX/releases" target="_blank" rel="noopener">GitHub Releases</a> with versioned filenames and <code>SHA256SUMS.txt</code> (e.g. <code>MediaX-<span data-app-version data-raw>0.1.0-alpha.8</span>-Windows-x64-Setup.exe</code>, <code>-Windows-x64-Portable.zip</code>, <code>-Linux-x64.tar.gz</code>, <code>-macOS-arm64.tar.gz</code>, and <code>-Android-arm64.apk</code>).</p>
+            <p>All builds are published on <a class="inline-link" href="https://github.com/PrivMITLab/MediaX/releases" target="_blank" rel="noopener">GitHub Releases</a> with versioned filenames and <code>SHA256SUMS.txt</code> (e.g. <code>MediaX-<span data-app-version data-raw>0.1.0</span>-Windows-x64-Setup.exe</code>, <code>-Windows-x64-Portable.zip</code>, <code>-Linux-x64.tar.gz</code>, <code>-macOS-arm64.tar.gz</code>, and <code>-Android-arm64.apk</code>).</p>
           </div>
           <div class="step reveal">
             <h3>Let the one-time setup run</h3>
@@ -403,7 +409,7 @@ sha256sum -c SHA256SUMS.txt --ignore-missing</code></pre>
 
         <div class="card reveal" style="margin-top:22px">
           <h3 style="margin-top:0">How long do downloads and first-run setup take?</h3>
-          <p style="margin:0;font-size:13.5px;color:var(--text-2)">Sizes below are the real published asset sizes for <strong>v<span data-app-version data-raw>0.1.0-alpha.8</span></strong>. Times are download-only estimates (1 MB/s = 8 Mbps); installing or extracting adds a few seconds, and first-run engine setup adds a one-time ≈ 83 MB.</p>
+          <p style="margin:0;font-size:13.5px;color:var(--text-2)">Sizes below are the real published asset sizes for <strong>v<span data-app-version data-raw>0.1.0</span></strong>. Times are download-only estimates (1 MB/s = 8 Mbps); installing or extracting adds a few seconds, and first-run engine setup adds a one-time ≈ 83 MB.</p>
           <div class="table-wrap" style="margin-top:14px">
             <table>
               <thead>
@@ -570,7 +576,7 @@ cargo test  -p mediax-core            # unit tests</code></pre>
             <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6 4 4 6-8"/><path d="M4 21h16"/></svg></span>
             <h3>Linux: archive won’t run</h3>
             <ul>
-              <li>Extract and make the binary executable: <code>tar -xzf MediaX-<span data-app-version data-raw>0.1.0-alpha.8</span>-Linux-x64.tar.gz</code>, then <code>chmod +x MediaX</code> and run <code>./MediaX</code>.</li>
+              <li>Extract and make the binary executable: <code>tar -xzf MediaX-<span data-app-version data-raw>0.1.0</span>-Linux-x64.tar.gz</code>, then <code>chmod +x MediaX</code> and run <code>./MediaX</code>.</li>
               <li>“error while loading shared libraries”: install your distro’s X11/Wayland/fontconfig/xkbcommon packages (listed in <a class="inline-link" href="https://github.com/PrivMITLab/MediaX/blob/main/docs/guides/LINUX.md">LINUX.md</a>).</li>
               <li>Wayland issues: try <code>SLINT_BACKEND=winit-software ./MediaX</code> or run under XWayland.</li>
               <li>Engine setup: allow <code>github.com</code> and <code>ffmpeg.org</code>/<code>gyan.dev</code>, or install <code>yt-dlp</code>, <code>ffmpeg</code>, <code>ffprobe</code> via your package manager.</li>
@@ -582,7 +588,7 @@ cargo test  -p mediax-core            # unit tests</code></pre>
             <ul>
               <li>The build is unsigned: right-click the app → <strong>Open</strong> → <strong>Open</strong>, or allow it in <strong>System Settings → Privacy &amp; Security → Open Anyway</strong>.</li>
               <li>If Gatekeeper still complains after extracting, remove the quarantine flag: <code>xattr -dr com.apple.quarantine MediaX</code>.</li>
-              <li>Requires Apple Silicon (ARM64) and macOS 13+. Intel Macs are not supported by this pre-release.</li>
+              <li>Requires Apple Silicon (ARM64) and macOS 13+. Intel Macs are not supported.</li>
               <li>Engines are fetched automatically on first launch; allow GitHub and ffmpeg downloads through your firewall/VPN.</li>
             </ul>
           </article>
@@ -691,8 +697,81 @@ cargo test  -p mediax-core            # unit tests</code></pre>
           </details>
           <details class="reveal">
             <summary>Where can I see the exact version and changelog?</summary>
-            <p>The current version is <strong>v<span data-app-version data-raw>0.1.0-alpha.8</span></strong>, tracked in a single <code>VERSION</code> file and verified across every build surface in CI. See the <a href="https://github.com/PrivMITLab/MediaX/releases" target="_blank" rel="noopener">releases page</a> for notes and downloads.</p>
+            <p>The current version is <strong>v<span data-app-version data-raw>0.1.0</span></strong>, tracked in a single <code>VERSION</code> file and verified across every build surface in CI. See the <a href="https://github.com/PrivMITLab/MediaX/releases" target="_blank" rel="noopener">releases page</a> for notes and downloads.</p>
           </details>
+        </div>
+      </div>
+    </section>
+    <!-- ============================== CHANGELOG ============================== -->
+    <section id="changelog">
+      <div class="wrap">
+        <div class="sec-head reveal">
+          <p class="sec-kicker">Changelog</p>
+          <h2>Every release, explained plainly.</h2>
+          <p>Grouped by features, fixes, performance, security, docs and CI. Generated from <code>CHANGELOG.md</code> — no hand-maintained copy.</p>
+        </div>
+        <div class="changelog-list" id="changelog-list" aria-live="polite">
+          <p class="changelog-empty">Loading changelog…</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== DOCUMENTATION HUB ============================== -->
+    <section id="docs">
+      <div class="wrap">
+        <div class="sec-head reveal">
+          <p class="sec-kicker">Documentation Hub</p>
+          <h2>Every repository guide — one place.</h2>
+          <p>Sections are read from the Markdown files at build time. Filter the list, then open the raw guide on GitHub and copy it with one click.</p>
+        </div>
+        <div class="docs-hub reveal">
+          <div class="docs-side">
+            <label class="docs-filter">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input type="search" id="docs-filter-input" placeholder="Filter docs..." aria-label="Filter documentation guides" autocomplete="off" />
+            </label>
+            <div class="docs-list" id="docs-list"></div>
+          </div>
+          <div class="docs-view" id="docs-view">
+            <p class="docs-placeholder">Pick a guide on the left to see its sections.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== SECURITY & QUALITY ============================== -->
+    <section id="security">
+      <div class="wrap">
+        <div class="sec-head reveal">
+          <p class="sec-kicker">Security &amp; quality</p>
+          <h2>Checked in the open, on every push.</h2>
+          <p>CodeQL, OSV-Scanner, Trivy, Gitleaks and the full Rust CI gate run in GitHub Actions. Results and workflows are public.</p>
+        </div>
+        <div class="quality-grid reveal">
+          <a class="quality-card" href="https://github.com/PrivMITLab/MediaX/actions/workflows/ci.yml" target="_blank" rel="noopener">
+            <b>CI &amp; tests</b><span>Clippy, rustfmt, unit tests and Linux app compile on every push and PR.</span>
+            <img src="https://github.com/PrivMITLab/MediaX/actions/workflows/ci.yml/badge.svg" alt="CI status" loading="lazy" onerror="this.remove()" />
+          </a>
+          <a class="quality-card" href="https://github.com/PrivMITLab/MediaX/actions/workflows/codeql.yml" target="_blank" rel="noopener">
+            <b>CodeQL</b><span>Actions and JavaScript/TypeScript analysis with zero open alerts.</span>
+            <img src="https://github.com/PrivMITLab/MediaX/actions/workflows/codeql.yml/badge.svg" alt="CodeQL status" loading="lazy" onerror="this.remove()" />
+          </a>
+          <a class="quality-card" href="https://github.com/PrivMITLab/MediaX/actions/workflows/security.yml" target="_blank" rel="noopener">
+            <b>Dependency &amp; secret scanning</b><span>OSV-Scanner, Trivy (CRITICAL/HIGH gate) and Gitleaks.</span>
+            <img src="https://github.com/PrivMITLab/MediaX/actions/workflows/security.yml/badge.svg" alt="Security scan status" loading="lazy" onerror="this.remove()" />
+          </a>
+          <a class="quality-card" href="https://github.com/PrivMITLab/MediaX/security" target="_blank" rel="noopener">
+            <b>Security overview</b><span>Security policy, advisories, Dependabot alerts and private vulnerability reporting.</span>
+            <span class="quality-link">Open Security ↗</span>
+          </a>
+          <a class="quality-card" href="https://github.com/PrivMITLab/MediaX/actions/workflows/screenshots.yml" target="_blank" rel="noopener">
+            <b>Screenshots workflow</b><span>Captures all 16 real Windows screens in CI and publishes them here. Runs weekly or on demand.</span>
+            <img src="https://github.com/PrivMITLab/MediaX/actions/workflows/screenshots.yml/badge.svg" alt="Screenshots workflow status" loading="lazy" onerror="this.remove()" />
+          </a>
+          <a class="quality-card" href="https://github.com/PrivMITLab/MediaX/actions/workflows/release-please.yml" target="_blank" rel="noopener">
+            <b>Release engineering</b><span>Release Please, version SSOT, checksums and versioned artifacts.</span>
+            <img src="https://github.com/PrivMITLab/MediaX/actions/workflows/release-please.yml/badge.svg" alt="Release Please status" loading="lazy" onerror="this.remove()" />
+          </a>
         </div>
       </div>
     </section>
@@ -711,6 +790,9 @@ cargo test  -p mediax-core            # unit tests</code></pre>
             <h4>Product</h4>
             <a href="#features">Features</a>
             <a href="#screens">Screenshots</a>
+            <a href="#changelog">Changelog</a>
+            <a href="#docs">Docs</a>
+            <a href="#security">Security</a>
             <a href="#install">Install</a>
             <a href="#requirements">Requirements</a>
             <a href="#faq">FAQ</a>
@@ -733,7 +815,7 @@ cargo test  -p mediax-core            # unit tests</code></pre>
         </div>
       </div>
       <div class="foot-base">
-        <span>© <span id="year">2026</span> PrivMITLab · MediaX <span data-app-version>v0.1.0-alpha.8</span></span>
+        <span>© <span id="year">2026</span> PrivMITLab · MediaX <span data-app-version>v0.1.0</span></span>
         <span>Not affiliated with YouTube or any supported site. Use responsibly.</span>
       </div>
     </div>
@@ -751,6 +833,8 @@ cargo test  -p mediax-core            # unit tests</code></pre>
   </div>
 
   <script src="version.js"></script>
+  <script src="changelog-data.js"></script>
+  <script src="docs-data.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -13,7 +13,7 @@ powered by **yt-dlp** and **FFmpeg**.
 [![CI](https://github.com/PrivMITLab/MediaX/actions/workflows/ci.yml/badge.svg)](https://github.com/PrivMITLab/MediaX/actions/workflows/ci.yml)
 [![Desktop builds](https://github.com/PrivMITLab/MediaX/actions/workflows/build.yml/badge.svg)](https://github.com/PrivMITLab/MediaX/actions/workflows/build.yml)
 [![Android APK](https://github.com/PrivMITLab/MediaX/actions/workflows/android.yml/badge.svg)](https://github.com/PrivMITLab/MediaX/actions/workflows/android.yml)
-[![Release](https://img.shields.io/badge/release-v0.1.0-alpha.8-7C3AED.svg?style=flat-square)](../../releases/latest)
+[![Release](https://img.shields.io/badge/release-v0.1.0-7C3AED.svg?style=flat-square)](../../releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-06B6D4.svg?style=flat-square)](#-install)
 [![Local-first](https://img.shields.io/badge/telemetry-0-22C55E.svg?style=flat-square)](#-privacy)
@@ -143,7 +143,7 @@ for the X11/Wayland runtime libraries.
 
 Download `MediaX-<version>-macOS-arm64.tar.gz`. The build is unsigned: right-click the app → **Open**, or allow it in
 **System Settings → Privacy & Security → Open Anyway**. If Gatekeeper still complains, run
-`xattr -dr com.apple.quarantine MediaX`. Intel Macs are not supported by this pre-release.
+`xattr -dr com.apple.quarantine MediaX`. Intel Macs are not supported.
 
 ### Android 11+
 

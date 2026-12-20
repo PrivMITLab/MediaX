@@ -1,6 +1,6 @@
 # macOS Guide
 
-MediaX provides a portable Apple Silicon (`aarch64-apple-darwin`) archive `MediaX-<version>-macOS-arm64.tar.gz` built on `macos-latest` GitHub Actions runners. Requires **macOS 13+** on Apple Silicon (ARM64); Intel Macs are not supported by this pre-release.
+MediaX provides a portable Apple Silicon (`aarch64-apple-darwin`) archive `MediaX-<version>-macOS-arm64.tar.gz` built on `macos-latest` GitHub Actions runners. Requires **macOS 13+** on Apple Silicon (ARM64); Intel Macs are not supported.
 
 ## Quick Start
 
