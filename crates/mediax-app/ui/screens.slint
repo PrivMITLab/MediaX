@@ -402,9 +402,12 @@ export component PageNewDownload inherits Rectangle {
 // ---------------------------------------------------------------------------
 export component PageFormats inherits Rectangle {
     in property <bool> has-metadata;
+    in property <bool> busy;
+    in-out property <string> url-text;
     in property <[FormatRowData]> video-formats;
     in property <[FormatRowData]> audio-formats;
     in property <[SubtitleRowData]> subtitles;
+    callback fetch-metadata(string);
     callback use-video-format(string);
     callback use-audio-format(string);
     callback toggle-sub(int);
@@ -425,9 +428,28 @@ export component PageFormats inherits Rectangle {
             subtitle: "Every format the source offers — nothing unavailable is shown";
         }
 
+        Card {
+            height: 68px;
+            HorizontalLayout {
+                padding: 14px;
+                spacing: 8px;
+                LineEdit {
+                    horizontal-stretch: 1;
+                    placeholder-text: "Paste a video URL (YouTube, Instagram, Facebook, etc.) to inspect all formats...";
+                    text <=> root.url-text;
+                    accepted(t) => { root.fetch-metadata(t); }
+                }
+                Button {
+                    text: root.busy ? "Fetching..." : "Fetch formats";
+                    enabled: !root.busy && root.url-text != "";
+                    clicked => { root.fetch-metadata(root.url-text); }
+                }
+            }
+        }
+
         if !root.has-metadata : Card {
-            height: 70px;
-            HorizontalLayout { padding: 16px; Text { text: "Fetch a URL first (New Download page) to list its formats."; color: Theme.text-dim; vertical-alignment: center; } }
+            height: 64px;
+            HorizontalLayout { padding: 16px; Text { text: "Paste a URL above and click Fetch formats to list every available video, audio & subtitle stream."; color: Theme.text-dim; vertical-alignment: center; wrap: word-wrap; } }
         }
 
         if root.has-metadata : VerticalLayout {
@@ -802,26 +824,50 @@ export component PagePlaylist inherits Rectangle {
 // ---------------------------------------------------------------------------
 export component PageAudio inherits Rectangle {
     in property <bool> has-metadata;
+    in property <bool> busy;
+    in-out property <string> url-text;
     in property <[FormatRowData]> audio-formats;
     in-out property <int> codec-index;
     in-out property <int> bitrate;
     in property <string> source-note;
+    callback fetch-metadata(string);
     callback start-audio(int, int);
     callback set-codec-index(int);
     callback set-bitrate(int);
 
     background: transparent;
 
-    VerticalLayout {
-        spacing: 16px;
+    ScrollView {
+        VerticalLayout {
+            spacing: 16px;
+            padding-right: 10px;
         PageHeader {
             title: "Audio Studio";
             subtitle: "Extract or convert audio with metadata and thumbnail embedding";
         }
 
+        Card {
+            height: 68px;
+            HorizontalLayout {
+                padding: 14px;
+                spacing: 8px;
+                LineEdit {
+                    horizontal-stretch: 1;
+                    placeholder-text: "Paste a video/audio URL to fetch available audio streams...";
+                    text <=> root.url-text;
+                    accepted(t) => { root.fetch-metadata(t); }
+                }
+                Button {
+                    text: root.busy ? "Fetching..." : "Fetch audio";
+                    enabled: !root.busy && root.url-text != "";
+                    clicked => { root.fetch-metadata(root.url-text); }
+                }
+            }
+        }
+
         if !root.has-metadata : Card {
-            height: 70px;
-            HorizontalLayout { padding: 16px; Text { text: "Fetch a URL first (New Download page), then extract audio here."; color: Theme.text-dim; vertical-alignment: center; } }
+            height: 64px;
+            HorizontalLayout { padding: 16px; Text { text: "Paste a URL above and click Fetch audio, then pick your codec & bitrate."; color: Theme.text-dim; vertical-alignment: center; wrap: word-wrap; } }
         }
 
         if root.has-metadata : Card {
@@ -874,6 +920,8 @@ export component PageAudio inherits Rectangle {
                 }
             }
         }
+        Rectangle { height: 8px; background: transparent; }
+        }
     }
 }
 
@@ -902,8 +950,10 @@ export component PageConverter inherits Rectangle {
 
     background: transparent;
 
-    VerticalLayout {
-        spacing: 16px;
+    ScrollView {
+        VerticalLayout {
+            spacing: 16px;
+            padding-right: 10px;
         PageHeader {
             title: "FFmpeg Converter";
             subtitle: "Remux, transcode, extract audio — inputs are inspected with FFprobe first";
@@ -916,12 +966,12 @@ export component PageConverter inherits Rectangle {
                 spacing: 10px;
                 HorizontalLayout {
                     spacing: 10px;
-                    Text { text: "Input: " + (root.conv-input == "" ? "(none selected)" : root.conv-input); font-size: 12px; color: Theme.text-dim; width: parent.width - 150px; overflow: elide; vertical-alignment: center; }
+                    Text { text: "Input: " + (root.conv-input == "" ? "(none selected)" : root.conv-input); font-size: 12px; color: Theme.text-dim; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
                     Button { text: "Browse..."; clicked => { root.pick-input(); } }
                 }
                 HorizontalLayout {
                     spacing: 10px;
-                    Text { text: "Output: " + (root.conv-output == "" ? "(auto: alongside input)" : root.conv-output); font-size: 12px; color: Theme.text-dim; width: parent.width - 150px; overflow: elide; vertical-alignment: center; }
+                    Text { text: "Output: " + (root.conv-output == "" ? "(auto: alongside input)" : root.conv-output); font-size: 12px; color: Theme.text-dim; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
                     Button { text: "Output to..."; clicked => { root.pick-output(); } }
                 }
                 Text { text: root.conv-info; font-size: 11px; color: Theme.accent; wrap: word-wrap; }
@@ -1001,6 +1051,8 @@ export component PageConverter inherits Rectangle {
                 Text { text: "Processing: " + root.conv-progress + "%"; font-size: 12px; color: Theme.text-dim; }
                 ProgressBar { value: root.conv-progress; }
             }
+        }
+        Rectangle { height: 8px; background: transparent; }
         }
     }
 }

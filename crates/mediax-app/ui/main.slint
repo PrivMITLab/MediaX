@@ -551,11 +551,14 @@ export component AppWindow inherits Window {
                     }
                     if current-page == 5 : PageFormats {
                         has-metadata: has-metadata;
+                        busy: busy;
+                        url-text <=> new-url-text;
                         video-formats: video-formats;
                         audio-formats: audio-formats;
                         subtitles: subtitles;
                         picked-video-id <=> picked-video-id;
                         picked-audio-id <=> picked-audio-id;
+                        fetch-metadata(url) => { fetch-metadata(url); }
                         use-video-format(id) => { picked-video-id = id; }
                         use-audio-format(id) => { picked-audio-id = id; }
                         toggle-sub(i) => { toggle-sub(i); }
@@ -590,17 +593,18 @@ export component AppWindow inherits Window {
                         download-selected => { download-selected-playlist(); }
                         download-full => { download-full-playlist(); }
                     }
-                    if current-page == 8 : Flickable {
-                        PageAudio {
-                            has-metadata: has-metadata;
-                            audio-formats: audio-formats;
-                            codec-index <=> audio-codec-index;
-                            bitrate <=> audio-bitrate;
-                            source-note: audio-source-note;
-                            start-audio(codec, br) => { start-audio-download(codec, br); }
-                            set-codec-index(v) => { }
-                            set-bitrate(v) => { }
-                        }
+                    if current-page == 8 : PageAudio {
+                        has-metadata: has-metadata;
+                        busy: busy;
+                        url-text <=> new-url-text;
+                        audio-formats: audio-formats;
+                        codec-index <=> audio-codec-index;
+                        bitrate <=> audio-bitrate;
+                        source-note: audio-source-note;
+                        fetch-metadata(url) => { fetch-metadata(url); }
+                        start-audio(codec, br) => { start-audio-download(codec, br); }
+                        set-codec-index(v) => { }
+                        set-bitrate(v) => { }
                     }
                     if current-page == 9 : PageConverter {
                         conv-input: conv-input;
