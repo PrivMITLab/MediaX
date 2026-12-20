@@ -74,6 +74,8 @@ jobs:
           git commit -m "docs(ui): 📚 refresh real Windows UI screenshots [skip ci]"
           # Commit directly to main so refreshed screenshots never wait on a
           # bot-authored PR approval (GITHUB_TOKEN PRs require manual approval).
+          # Rebase first in case main advanced while the app was building.
+          git pull --rebase origin main
           git push origin "HEAD:main"
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
