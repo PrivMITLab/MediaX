@@ -237,28 +237,28 @@ export component PageNewDownload inherits Rectangle {
     background: transparent;
 
     ScrollView {
+        width: 100%;
+        height: 100%;
         VerticalLayout {
-            spacing: 16px;
-            padding-right: 10px;
+            spacing: 12px;
+            padding-right: 14px;
         PageHeader {
             title: "New Download";
             subtitle: "YouTube · Instagram · Facebook · X · TikTok & more — paste a URL, fetch, choose a quality";
         }
 
         Card {
-            height: 92px;
-            VerticalLayout {
-                padding: 14px;
-                spacing: 10px;
+            height: 64px;
+            HorizontalLayout {
+                padding: 13px;
+                spacing: 8px;
                 url-field := LineEdit {
+                    horizontal-stretch: 1;
                     placeholder-text: "https:// (video, playlist or media URL)";
                     accepted(url) => { root.fetch-metadata(url); }
                 }
-                HorizontalLayout {
-                    spacing: 10px;
-                    Button { text: root.busy ? "Fetching..." : "Fetch metadata"; enabled: !root.busy; clicked => { root.fetch-metadata(url-field.text); } }
-                    Button { text: "Paste"; clicked => { url-field.text = root.clipboard-url; } }
-                }
+                Button { text: "Paste"; clicked => { url-field.text = root.clipboard-url; } }
+                Button { text: root.busy ? "Fetching..." : "Fetch metadata"; enabled: !root.busy; clicked => { root.fetch-metadata(url-field.text); } }
             }
         }
 
@@ -360,26 +360,44 @@ export component PageNewDownload inherits Rectangle {
         }
 
         if root.has-metadata && !root.busy : Card {
-            height: 240px;
+            height: 184px;
             VerticalLayout {
                 padding: 14px;
                 spacing: 10px;
                 Text { text: "Download options"; font-size: 15px; font-weight: 700; color: Theme.text; }
                 HorizontalLayout {
                     spacing: 12px;
-                    Text { text: "Quality:"; vertical-alignment: center; color: Theme.text-dim; font-size: 13px; width: 90px; }
+                    Text { text: "Quality:"; vertical-alignment: center; color: Theme.text-dim; font-size: 13px; width: 74px; }
                     ComboBox {
-                        width: 220px;
+                        width: 210px;
                         model: root.resolutions;
                         current-index <=> root.selected-resolution;
                     }
-                    Button { text: "Download best"; clicked => { root.start-download(-1); } }
+                    Rectangle {
+                        width: 156px;
+                        height: 34px;
+                        border-radius: Theme.radius-sm;
+                        background: @linear-gradient(90deg, Theme.accent, Theme.accent-2);
+                        Text {
+                            text: "↓  Download best";
+                            font-size: 12.5px;
+                            font-weight: 700;
+                            color: #ffffff;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.start-download(-1); }
+                        }
+                    }
                     Button { text: "Download selected"; clicked => { root.start-download(root.selected-resolution); } }
                 }
                 HorizontalLayout {
                     spacing: 12px;
-                    Text { text: "Save as:"; vertical-alignment: center; color: Theme.text-dim; font-size: 13px; width: 90px; }
+                    Text { text: "Save as:"; vertical-alignment: center; color: Theme.text-dim; font-size: 13px; width: 74px; }
                     save-as-field := LineEdit {
+                        horizontal-stretch: 1;
                         text <=> root.save-as;
                         placeholder-text: "(optional) custom file name — extension is added automatically";
                     }
@@ -402,9 +420,12 @@ export component PageNewDownload inherits Rectangle {
 // ---------------------------------------------------------------------------
 export component PageFormats inherits Rectangle {
     in property <bool> has-metadata;
+    in property <bool> busy;
+    in-out property <string> url-text;
     in property <[FormatRowData]> video-formats;
     in property <[FormatRowData]> audio-formats;
     in property <[SubtitleRowData]> subtitles;
+    callback fetch-metadata(string);
     callback use-video-format(string);
     callback use-audio-format(string);
     callback toggle-sub(int);
@@ -425,9 +446,28 @@ export component PageFormats inherits Rectangle {
             subtitle: "Every format the source offers — nothing unavailable is shown";
         }
 
+        Card {
+            height: 68px;
+            HorizontalLayout {
+                padding: 14px;
+                spacing: 8px;
+                LineEdit {
+                    horizontal-stretch: 1;
+                    placeholder-text: "Paste a video URL (YouTube, Instagram, Facebook, etc.) to inspect all formats...";
+                    text <=> root.url-text;
+                    accepted(t) => { root.fetch-metadata(t); }
+                }
+                Button {
+                    text: root.busy ? "Fetching..." : "Fetch formats";
+                    enabled: !root.busy && root.url-text != "";
+                    clicked => { root.fetch-metadata(root.url-text); }
+                }
+            }
+        }
+
         if !root.has-metadata : Card {
-            height: 70px;
-            HorizontalLayout { padding: 16px; Text { text: "Fetch a URL first (New Download page) to list its formats."; color: Theme.text-dim; vertical-alignment: center; } }
+            height: 64px;
+            HorizontalLayout { padding: 16px; Text { text: "Paste a URL above and click Fetch formats to list every available video, audio & subtitle stream."; color: Theme.text-dim; vertical-alignment: center; wrap: word-wrap; } }
         }
 
         if root.has-metadata : VerticalLayout {
@@ -575,6 +615,7 @@ export component PageQueue inherits Rectangle {
         }
 
         if root.queue-items.length > 0 : Card {
+            vertical-stretch: 1;
             VerticalLayout {
                 padding: 8px;
                 ListView {
@@ -591,11 +632,11 @@ export component PageQueue inherits Rectangle {
                             spacing: 6px;
                             HorizontalLayout {
                                 spacing: 10px;
-                                Text { text: item.title; font-size: 13px; font-weight: 600; color: Theme.text; width: parent.width - 330px; overflow: elide; vertical-alignment: center; }
+                                Text { text: item.title; font-size: 13px; font-weight: 600; color: Theme.text; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
                                 StateBadge { label: item.state; tint: item.state == "Completed" ? Theme.success : item.state == "Failed" ? Theme.danger : item.state == "Downloading" ? Theme.accent : Theme.warning; }
-                                Text { text: item.size; width: 150px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
-                                Text { text: item.speed; width: 90px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
-                                Text { text: "ETA " + item.eta; width: 90px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; }
+                                Text { text: item.size; width: 150px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; overflow: elide; }
+                                Text { text: item.speed; width: 90px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; overflow: elide; }
+                                Text { text: "ETA " + item.eta; width: 90px; font-size: 12px; color: Theme.text-dim; vertical-alignment: center; overflow: elide; }
                             }
                             ProgressBar { value: item.percent; }
                             HorizontalLayout {
@@ -605,7 +646,7 @@ export component PageQueue inherits Rectangle {
                                     font-size: 11px;
                                     color: Theme.danger;
                                     overflow: elide;
-                                    width: parent.width - 240px;
+                                    horizontal-stretch: 1;
                                     vertical-alignment: center;
                                 }
                                 if item.can-pause : Button { text: "Pause"; clicked => { root.pause-download(item.id); } }
@@ -659,14 +700,19 @@ export component PagePlaylist inherits Rectangle {
             }
 
             Card {
-                height: 92px;
-                VerticalLayout {
+                height: 66px;
+                HorizontalLayout {
                     padding: 14px;
                     spacing: 10px;
-                    pl-url := LineEdit { placeholder-text: "https:// playlist URL"; accepted(url) => { root.fetch-playlist(url); } }
-                    HorizontalLayout {
-                        spacing: 10px;
-                        Button { text: root.busy ? "Fetching..." : "Fetch playlist"; enabled: !root.busy; clicked => { root.fetch-playlist(pl-url.text); } }
+                    pl-url := LineEdit {
+                        horizontal-stretch: 1;
+                        placeholder-text: "Paste YouTube or supported playlist URL...";
+                        accepted(url) => { root.fetch-playlist(url); }
+                    }
+                    Button {
+                        text: root.busy ? "Fetching..." : "Fetch playlist";
+                        enabled: !root.busy;
+                        clicked => { root.fetch-playlist(pl-url.text); }
                     }
                 }
             }
@@ -708,6 +754,28 @@ export component PagePlaylist inherits Rectangle {
                             alignment: start;
                             Button { text: "Select all"; clicked => { root.select-all-entries(true); } }
                             Button { text: "Deselect all"; clicked => { root.select-all-entries(false); } }
+                            if root.pl-total > 0 : Rectangle {
+                                width: 174px;
+                                height: 34px;
+                                border-radius: Theme.radius-sm;
+                                background: @linear-gradient(90deg, Theme.accent, Theme.accent-2);
+                                Text {
+                                    text: "↓  Download selected";
+                                    font-size: 12.5px;
+                                    font-weight: 700;
+                                    color: #ffffff;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.download-selected(); }
+                                }
+                            }
+                            if root.pl-total > 0 : Button {
+                                text: "Download full playlist";
+                                clicked => { root.download-full(); }
+                            }
                         }
                     }
                 }
@@ -802,26 +870,50 @@ export component PagePlaylist inherits Rectangle {
 // ---------------------------------------------------------------------------
 export component PageAudio inherits Rectangle {
     in property <bool> has-metadata;
+    in property <bool> busy;
+    in-out property <string> url-text;
     in property <[FormatRowData]> audio-formats;
     in-out property <int> codec-index;
     in-out property <int> bitrate;
     in property <string> source-note;
+    callback fetch-metadata(string);
     callback start-audio(int, int);
     callback set-codec-index(int);
     callback set-bitrate(int);
 
     background: transparent;
 
-    VerticalLayout {
-        spacing: 16px;
+    ScrollView {
+        VerticalLayout {
+            spacing: 16px;
+            padding-right: 10px;
         PageHeader {
             title: "Audio Studio";
             subtitle: "Extract or convert audio with metadata and thumbnail embedding";
         }
 
+        Card {
+            height: 68px;
+            HorizontalLayout {
+                padding: 14px;
+                spacing: 8px;
+                LineEdit {
+                    horizontal-stretch: 1;
+                    placeholder-text: "Paste a video/audio URL to fetch available audio streams...";
+                    text <=> root.url-text;
+                    accepted(t) => { root.fetch-metadata(t); }
+                }
+                Button {
+                    text: root.busy ? "Fetching..." : "Fetch audio";
+                    enabled: !root.busy && root.url-text != "";
+                    clicked => { root.fetch-metadata(root.url-text); }
+                }
+            }
+        }
+
         if !root.has-metadata : Card {
-            height: 70px;
-            HorizontalLayout { padding: 16px; Text { text: "Fetch a URL first (New Download page), then extract audio here."; color: Theme.text-dim; vertical-alignment: center; } }
+            height: 64px;
+            HorizontalLayout { padding: 16px; Text { text: "Paste a URL above and click Fetch audio, then pick your codec & bitrate."; color: Theme.text-dim; vertical-alignment: center; wrap: word-wrap; } }
         }
 
         if root.has-metadata : Card {
@@ -874,6 +966,8 @@ export component PageAudio inherits Rectangle {
                 }
             }
         }
+        Rectangle { height: 8px; background: transparent; }
+        }
     }
 }
 
@@ -902,8 +996,10 @@ export component PageConverter inherits Rectangle {
 
     background: transparent;
 
-    VerticalLayout {
-        spacing: 16px;
+    ScrollView {
+        VerticalLayout {
+            spacing: 16px;
+            padding-right: 10px;
         PageHeader {
             title: "FFmpeg Converter";
             subtitle: "Remux, transcode, extract audio — inputs are inspected with FFprobe first";
@@ -916,12 +1012,12 @@ export component PageConverter inherits Rectangle {
                 spacing: 10px;
                 HorizontalLayout {
                     spacing: 10px;
-                    Text { text: "Input: " + (root.conv-input == "" ? "(none selected)" : root.conv-input); font-size: 12px; color: Theme.text-dim; width: parent.width - 150px; overflow: elide; vertical-alignment: center; }
+                    Text { text: "Input: " + (root.conv-input == "" ? "(none selected)" : root.conv-input); font-size: 12px; color: Theme.text-dim; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
                     Button { text: "Browse..."; clicked => { root.pick-input(); } }
                 }
                 HorizontalLayout {
                     spacing: 10px;
-                    Text { text: "Output: " + (root.conv-output == "" ? "(auto: alongside input)" : root.conv-output); font-size: 12px; color: Theme.text-dim; width: parent.width - 150px; overflow: elide; vertical-alignment: center; }
+                    Text { text: "Output: " + (root.conv-output == "" ? "(auto: alongside input)" : root.conv-output); font-size: 12px; color: Theme.text-dim; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
                     Button { text: "Output to..."; clicked => { root.pick-output(); } }
                 }
                 Text { text: root.conv-info; font-size: 11px; color: Theme.accent; wrap: word-wrap; }
@@ -1001,6 +1097,8 @@ export component PageConverter inherits Rectangle {
                 Text { text: "Processing: " + root.conv-progress + "%"; font-size: 12px; color: Theme.text-dim; }
                 ProgressBar { value: root.conv-progress; }
             }
+        }
+        Rectangle { height: 8px; background: transparent; }
         }
     }
 }
@@ -1150,7 +1248,7 @@ export component PageHistory inherits Rectangle {
                             }
                             HorizontalLayout {
                                 spacing: 8px;
-                                Rectangle { vertical-stretch: 1; background: transparent; }
+                                Rectangle { horizontal-stretch: 1; background: transparent; }
                                 Button { text: "Open folder"; clicked => { root.open-location(h.id); } }
                                 Button { text: "Copy URL"; clicked => { root.copy-url(h.id); } }
                                 Button { text: "Re-download"; clicked => { root.re-download(h.id); } }
@@ -1827,7 +1925,8 @@ export component PageLiveStreams inherits Rectangle {
             }
 
             Card {
-                height: 148px;
+                height: 152px;
+                clip: true;
                 VerticalLayout {
                     padding: 16px;
                     spacing: 10px;
@@ -1861,6 +1960,7 @@ export component PageLiveStreams inherits Rectangle {
                             color: Theme.text-dim;
                             vertical-alignment: center;
                             wrap: word-wrap;
+                            overflow: elide;
                         }
                     }
                 }

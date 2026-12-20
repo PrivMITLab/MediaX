@@ -2,7 +2,7 @@
 // Desktop: sidebar navigation. (Android builds use the Gradle app with a
 // bottom navigation shell per ANDROID.md.)
 
-import { Button, ProgressIndicator } from "std-widgets.slint";
+import { Button, ProgressIndicator, ScrollView } from "std-widgets.slint";
 import { Theme, FormatRowData, QueueItemData, PlaylistRowData, DepRowData, LibraryRowData, HistoryRowData, SubtitleRowData, ExtractorRowData, NavButton, NavSection } from "theme.slint";
 import {
     PageDashboard, PageNewDownload, PageSocialMedia, PageImageDownloader, PageLiveStreams,
@@ -341,26 +341,33 @@ export component AppWindow inherits Window {
                     }
                 }
                 Rectangle { height: 2px; background: transparent; }
-                NavSection { label: "MAIN"; collapsed: sidebar.collapsed; }
-                NavButton { icon: @image-url("icons/home.svg"); label: "Dashboard"; active: current-page == 0; collapsed: sidebar.collapsed; clicked => { current-page = 0; } }
-                NavButton { icon: @image-url("icons/download.svg"); label: "New Download"; active: current-page == 1; collapsed: sidebar.collapsed; clicked => { current-page = 1; } }
-                NavButton { icon: @image-url("icons/globe.svg"); label: "Social Media"; active: current-page == 2; collapsed: sidebar.collapsed; clicked => { current-page = 2; } }
-                NavButton { icon: @image-url("icons/image.svg"); label: "Image Downloader"; active: current-page == 3; collapsed: sidebar.collapsed; clicked => { current-page = 3; } }
-                NavButton { icon: @image-url("icons/radio.svg"); label: "Live Streams"; active: current-page == 4; collapsed: sidebar.collapsed; clicked => { current-page = 4; } }
-                NavSection { label: "MEDIA TOOLS"; collapsed: sidebar.collapsed; }
-                NavButton { icon: @image-url("icons/grid.svg"); label: "Format Explorer"; active: current-page == 5; collapsed: sidebar.collapsed; clicked => { current-page = 5; } }
-                NavButton { icon: @image-url("icons/list.svg"); label: "Download Queue"; active: current-page == 6; collapsed: sidebar.collapsed; badge: stat-active; clicked => { current-page = 6; } }
-                NavButton { icon: @image-url("icons/playlist.svg"); label: "Playlists"; active: current-page == 7; collapsed: sidebar.collapsed; clicked => { current-page = 7; } }
-                NavButton { icon: @image-url("icons/music.svg"); label: "Audio Studio"; active: current-page == 8; collapsed: sidebar.collapsed; clicked => { current-page = 8; } }
-                NavButton { icon: @image-url("icons/sliders.svg"); label: "FFmpeg Converter"; active: current-page == 9; collapsed: sidebar.collapsed; clicked => { current-page = 9; } }
-                NavSection { label: "LIBRARY"; collapsed: sidebar.collapsed; }
-                NavButton { icon: @image-url("icons/folder.svg"); label: "Media Library"; active: current-page == 10; collapsed: sidebar.collapsed; clicked => { current-page = 10; } }
-                NavButton { icon: @image-url("icons/history.svg"); label: "History"; active: current-page == 11; collapsed: sidebar.collapsed; clicked => { current-page = 11; } }
-                NavSection { label: "SYSTEM"; collapsed: sidebar.collapsed; }
-                NavButton { icon: @image-url("icons/settings.svg"); label: "Settings"; active: current-page == 12; collapsed: sidebar.collapsed; clicked => { current-page = 12; } }
-                NavButton { icon: @image-url("icons/zap.svg"); label: "Advanced"; active: current-page == 13; collapsed: sidebar.collapsed; clicked => { current-page = 13; } }
-                NavButton { icon: @image-url("icons/info.svg"); label: "Diagnostics"; active: current-page == 14; collapsed: sidebar.collapsed; clicked => { current-page = 14; } }
-                Rectangle { vertical-stretch: 1; background: transparent; }
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        padding-right: sidebar.collapsed ? 0px : 4px;
+                        spacing: 3px;
+                        NavSection { label: "MAIN"; collapsed: sidebar.collapsed; }
+                        NavButton { icon: @image-url("icons/home.svg"); label: "Dashboard"; active: current-page == 0; collapsed: sidebar.collapsed; clicked => { current-page = 0; } }
+                        NavButton { icon: @image-url("icons/download.svg"); label: "New Download"; active: current-page == 1; collapsed: sidebar.collapsed; clicked => { current-page = 1; } }
+                        NavButton { icon: @image-url("icons/globe.svg"); label: "Social Media"; active: current-page == 2; collapsed: sidebar.collapsed; clicked => { current-page = 2; } }
+                        NavButton { icon: @image-url("icons/image.svg"); label: "Image Downloader"; active: current-page == 3; collapsed: sidebar.collapsed; clicked => { current-page = 3; } }
+                        NavButton { icon: @image-url("icons/radio.svg"); label: "Live Streams"; active: current-page == 4; collapsed: sidebar.collapsed; clicked => { current-page = 4; } }
+                        NavSection { label: "MEDIA TOOLS"; collapsed: sidebar.collapsed; }
+                        NavButton { icon: @image-url("icons/grid.svg"); label: "Format Explorer"; active: current-page == 5; collapsed: sidebar.collapsed; clicked => { current-page = 5; } }
+                        NavButton { icon: @image-url("icons/list.svg"); label: "Download Queue"; active: current-page == 6; collapsed: sidebar.collapsed; badge: stat-active; clicked => { current-page = 6; } }
+                        NavButton { icon: @image-url("icons/playlist.svg"); label: "Playlists"; active: current-page == 7; collapsed: sidebar.collapsed; clicked => { current-page = 7; } }
+                        NavButton { icon: @image-url("icons/music.svg"); label: "Audio Studio"; active: current-page == 8; collapsed: sidebar.collapsed; clicked => { current-page = 8; } }
+                        NavButton { icon: @image-url("icons/sliders.svg"); label: "FFmpeg Converter"; active: current-page == 9; collapsed: sidebar.collapsed; clicked => { current-page = 9; } }
+                        NavSection { label: "LIBRARY"; collapsed: sidebar.collapsed; }
+                        NavButton { icon: @image-url("icons/folder.svg"); label: "Media Library"; active: current-page == 10; collapsed: sidebar.collapsed; clicked => { current-page = 10; } }
+                        NavButton { icon: @image-url("icons/history.svg"); label: "History"; active: current-page == 11; collapsed: sidebar.collapsed; clicked => { current-page = 11; } }
+                        NavSection { label: "SYSTEM"; collapsed: sidebar.collapsed; }
+                        NavButton { icon: @image-url("icons/settings.svg"); label: "Settings"; active: current-page == 12; collapsed: sidebar.collapsed; clicked => { current-page = 12; } }
+                        NavButton { icon: @image-url("icons/zap.svg"); label: "Advanced"; active: current-page == 13; collapsed: sidebar.collapsed; clicked => { current-page = 13; } }
+                        NavButton { icon: @image-url("icons/info.svg"); label: "Diagnostics"; active: current-page == 14; collapsed: sidebar.collapsed; clicked => { current-page = 14; } }
+                    }
+                }
+                Rectangle { height: 4px; background: transparent; }
                 // Clickable version & channel card at sidebar bottom (opens Diagnostics/Updates).
                 if !sidebar.collapsed : Rectangle {
                     height: 44px;
@@ -441,6 +448,7 @@ export component AppWindow inherits Window {
 
         // ---------------- content ----------------
         Rectangle {
+            horizontal-stretch: 1;
             VerticalLayout {
                 padding: 18px;
                 padding-right: 22px;
@@ -544,11 +552,14 @@ export component AppWindow inherits Window {
                     }
                     if current-page == 5 : PageFormats {
                         has-metadata: has-metadata;
+                        busy: busy;
+                        url-text <=> new-url-text;
                         video-formats: video-formats;
                         audio-formats: audio-formats;
                         subtitles: subtitles;
                         picked-video-id <=> picked-video-id;
                         picked-audio-id <=> picked-audio-id;
+                        fetch-metadata(url) => { fetch-metadata(url); }
                         use-video-format(id) => { picked-video-id = id; }
                         use-audio-format(id) => { picked-audio-id = id; }
                         toggle-sub(i) => { toggle-sub(i); }
@@ -583,17 +594,18 @@ export component AppWindow inherits Window {
                         download-selected => { download-selected-playlist(); }
                         download-full => { download-full-playlist(); }
                     }
-                    if current-page == 8 : Flickable {
-                        PageAudio {
-                            has-metadata: has-metadata;
-                            audio-formats: audio-formats;
-                            codec-index <=> audio-codec-index;
-                            bitrate <=> audio-bitrate;
-                            source-note: audio-source-note;
-                            start-audio(codec, br) => { start-audio-download(codec, br); }
-                            set-codec-index(v) => { }
-                            set-bitrate(v) => { }
-                        }
+                    if current-page == 8 : PageAudio {
+                        has-metadata: has-metadata;
+                        busy: busy;
+                        url-text <=> new-url-text;
+                        audio-formats: audio-formats;
+                        codec-index <=> audio-codec-index;
+                        bitrate <=> audio-bitrate;
+                        source-note: audio-source-note;
+                        fetch-metadata(url) => { fetch-metadata(url); }
+                        start-audio(codec, br) => { start-audio-download(codec, br); }
+                        set-codec-index(v) => { }
+                        set-bitrate(v) => { }
                     }
                     if current-page == 9 : PageConverter {
                         conv-input: conv-input;
@@ -793,27 +805,32 @@ export component AppWindow inherits Window {
     }
 
     // ---------------- toast overlay ----------------
-    Rectangle {
+    if toast-visible : Rectangle {
         x: parent.width - self.width - 24px;
-        y: parent.height - self.height - 24px;
-        width: toast-text.preferred-width + 40px;
-        height: toast-text.preferred-height + 28px;
+        y: parent.height - self.height - 42px;
+        width: min(max(toast-text.preferred-width + 40px, 220px), 460px);
+        height: min(toast-text.preferred-height + 24px, 110px);
         border-radius: 10px;
         background: Theme.surface;
         border-width: 1px;
         border-color: Theme.accent;
-        opacity: toast-visible ? 1.0 : 0.0;
-        animate opacity { duration: 200ms; }
+        clip: true;
 
         toast-text := Text {
             x: 20px;
+            y: 12px;
+            width: parent.width - 40px;
+            height: parent.height - 24px;
             vertical-alignment: center;
             text: toast-message;
             font-size: 12px;
             color: Theme.text;
+            wrap: word-wrap;
+            overflow: elide;
         }
 
         TouchArea {
+            mouse-cursor: pointer;
             clicked => { toast-visible = false; }
         }
     }
