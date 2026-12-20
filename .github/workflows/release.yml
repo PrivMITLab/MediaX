@@ -1,0 +1,95 @@
+name: Publish release
+
+# The ONLY way a MediaX tag/release is created. Release Please keeps preparing
+# changelog/version PRs, but never publishes. A maintainer runs this workflow
+# manually when they are ready to publish the version pinned in VERSION.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Optional confirmation of VERSION (leave blank to use VERSION file)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: publish-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Tag and publish VERSION
+    if: github.repository == 'PrivMITLab/MediaX'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version
+        id: resolve
+        env:
+          REQUESTED: ${{ inputs.version || '' }}
+        run: |
+          set -euo pipefail
+          FILE_VERSION="$(tr -d '[:space:]' < VERSION)"
+          if [ -n "$REQUESTED" ] && [ "$REQUESTED" != "$FILE_VERSION" ]; then
+            echo "::error::Requested version '$REQUESTED' does not match VERSION '$FILE_VERSION'. Merge/adjust the Release Please PR first."
+            exit 1
+          fi
+          echo "Publishing v$FILE_VERSION"
+          echo "version=$FILE_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Verify version SSOT
+        run: python3 scripts/version.py check
+
+      - name: Refuse to overwrite an existing tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --tags origin "refs/tags/v${VERSION}" >/dev/null 2>&1; then
+            echo "::error::Tag v$VERSION already exists. Bump VERSION before publishing again."
+            exit 1
+          fi
+
+      - name: Create and push tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "v$VERSION" -m "MediaX v$VERSION"
+          git push origin "v$VERSION"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          PRE=""
+          if [[ "$VERSION" == *-* ]]; then PRE="--prerelease"; fi
+          gh release create "v$VERSION" \
+            --title "MediaX v$VERSION" \
+            --generate-notes $PRE
+
+      # GITHUB_TOKEN-created tags do not trigger push workflows. Dispatch the
+      # asset builds and the release-driven screenshot capture explicitly.
+      - name: Build assets, screenshots and checks for the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          TAG="v$VERSION"
+          gh workflow run build.yml --ref "$TAG"
+          gh workflow run android.yml --ref "$TAG"
+          gh workflow run screenshots.yml --ref "$TAG"
+          gh workflow run version-check.yml --ref "$TAG"
