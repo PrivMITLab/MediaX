@@ -8,6 +8,7 @@ on:
 permissions:
   contents: read
   security-events: read
+  dependabot: read
 
 jobs:
   report:

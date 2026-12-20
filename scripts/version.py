@@ -145,6 +145,57 @@ def check_cargo_lock(version: str, sync: bool) -> list[str]:
     return problems
 
 
+def check_docs_downloads(version: str, sync: bool) -> list[str]:
+    """Ensure every data-dl-asset link has a versioned href baked into HTML.
+
+    Doing this at version-sync time keeps download links working with JS
+    disabled and avoids deriving URLs from DOM text in JavaScript.
+    """
+    path = ROOT / "docs" / "index.html"
+    if not path.exists():
+        return ["docs/index.html is missing"] if not sync else []
+    text = path.read_text(encoding="utf-8")
+    pattern = re.compile(
+        r'(data-dl-asset="(?P<suffix>[^"]+)"[^>]*?href=")'
+        r'https://github\.com/PrivMITLab/MediaX/releases'
+        r'(?:/download/v[0-9A-Za-z.\-]+/MediaX-[0-9A-Za-z.\-]+-[^"]+)?(")'
+    )
+    problems: list[str] = []
+    expected_prefix = "https://github.com/PrivMITLab/MediaX/releases/download/v"
+
+    def repl(m: re.Match[str]) -> str:
+        suffix = m.group("suffix")
+        return (
+            m.group(1)
+            + expected_prefix
+            + version
+            + "/MediaX-"
+            + version
+            + "-"
+            + suffix
+            + m.group(3)
+        )
+
+    matches = list(pattern.finditer(text))
+    if not matches:
+        return [] if sync else ["docs/index.html: no data-dl-asset download links found"]
+    mismatched = []
+    for m in matches:
+        suffix = m.group("suffix")
+        want = expected_prefix + version + "/MediaX-" + version + "-" + suffix
+        if m.group(0).find(want) == -1:
+            mismatched.append(suffix)
+    if not mismatched:
+        return []
+    if sync:
+        path.write_text(pattern.sub(repl, text), encoding="utf-8", newline="\n")
+        return []
+    return [
+        f"docs/index.html: download link for {suffix} is not version {version}"
+        for suffix in mismatched
+    ]
+
+
 def check_android_wiring() -> list[str]:
     path = ROOT / "android/app/build.gradle.kts"
     if not path.exists():
@@ -198,6 +249,7 @@ def check(sync: bool = False) -> int:
             changed.append(rel)
 
     problems.extend(check_cargo_lock(version, sync))
+    problems.extend(check_docs_downloads(version, sync))
     problems.extend(check_android_wiring())  # advisory structure check, both modes
 
     if sync:

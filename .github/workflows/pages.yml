@@ -7,6 +7,8 @@ on:
       - "docs/**"
       - "VERSION"
       - "scripts/version.py"
+      - "scripts/generate_site_data.py"
+      - "CHANGELOG.md"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -29,6 +31,9 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Generate changelog & docs data
+        run: python3 scripts/generate_site_data.py
 
       - name: Verify version SSOT
         run: python3 scripts/version.py check

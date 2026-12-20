@@ -6,6 +6,9 @@ name: Screenshots
 # website automatically stay up to date.
 on:
   workflow_dispatch:
+  schedule:
+    # Refresh all 16 screenshots every Monday so the gallery stays current.
+    - cron: "0 4 * * 1"
 
 permissions:
   contents: write
