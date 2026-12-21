@@ -14,7 +14,7 @@ MediaX uses **Release Please** to prepare version/changelog PRs, but publishing 
 6. Maintainer reviews the proposed version and merges the release PR once checks are green. **This still does not publish anything.**
 7. When ready, maintainer runs **Actions → Publish release → Run workflow** (`.github/workflows/release.yml`). It verifies `VERSION`, refuses an existing tag, creates and pushes `v` + `VERSION`, and creates the GitHub Release (prerelease when the tag contains `-`).
 8. That workflow dispatches `build.yml`, `android.yml`, `screenshots.yml` and `version-check.yml` on the tag, because GitHub suppresses tag-triggered workflows for tags created with `GITHUB_TOKEN`.
-9. `build.yml` builds Windows/Linux/macOS artifacts and publishes `SHA256SUMS.txt` and `PACKAGE_SIZE_REPORT.md`; `android.yml` attaches both APKs; `screenshots.yml` captures the 16 real screens from the release tag.
+9. `build.yml` builds Windows/Linux/macOS artifacts and publishes `SHA256SUMS.txt` and `PACKAGE_SIZE_REPORT.md`; `android.yml` attaches both APKs; `screenshots.yml` captures the 16 real screens from the release tag, publishes them to the `screenshots` branch and redeploys Pages from them.
 10. The showcase site redeploys from `main` with the new version, changelog and docs data.
 
 > **No automatic publication:** Release Please runs with `skip-github-release: true`.

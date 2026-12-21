@@ -32,6 +32,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Screenshots are captured in CI on every release and published to the
+      # `screenshots` branch, so protected main never needs a bot commit.
+      - name: Use CI-captured screenshots
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code origin refs/heads/screenshots >/dev/null 2>&1; then
+            git fetch origin screenshots
+            git checkout origin/screenshots -- docs/screenshots
+            echo "Using screenshots captured by CI from the screenshots branch."
+          else
+            echo "No CI screenshot branch yet; using repository screenshots."
+          fi
+
       - name: Generate changelog & docs data
         run: python3 scripts/generate_site_data.py
 

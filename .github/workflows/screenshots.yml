@@ -20,8 +20,6 @@ concurrency:
 permissions:
   contents: write
   actions: write
-  pull-requests: write
-  checks: read
 
 jobs:
   capture:
@@ -67,11 +65,9 @@ jobs:
           path: C:\Users\runneradmin\AppData\Roaming\MediaX\logs\*
           if-no-files-found: ignore
 
-      - name: Publish refreshed screenshots via PR
+      - name: Publish captured screenshots to the screenshots branch
         id: publish
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ -z "$(ls -A docs/screenshots/*.png 2>/dev/null || true)" ]; then
@@ -80,10 +76,10 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          BRANCH="docs/screenshots-auto"
-          # A release run checks out the release tag, which may be behind main.
-          # Keep the captured PNGs, then recreate the PR branch from latest main
-          # so the PR is immediately mergeable.
+          BRANCH="screenshots"
+          # Release runs check out the tag; rebuild the branch from main and
+          # overlay the freshly captured PNGs. No PR/merge is needed, so the
+          # protected main branch is never touched by the bot.
           SHOT_TMP="$(mktemp -d)"
           cp docs/screenshots/*.png "$SHOT_TMP/"
           git fetch origin main
@@ -91,24 +87,17 @@ jobs:
           cp "$SHOT_TMP"/*.png docs/screenshots/
           git add docs/screenshots/*.png
           if git diff --cached --quiet; then
-            echo "Screenshots unchanged; skipping."
+            echo "Screenshots unchanged; branch already current."
             exit 0
           fi
-          git commit -m "docs(ui): 📚 refresh real Windows UI screenshots"
-          # main is protected: publish through an automated PR instead of a
-          # direct push, so branch protection and required checks still apply.
+          git commit -m "docs(ui): 📚 capture release screenshots [skip ci]"
           git push --force origin "HEAD:$BRANCH"
-          PR="$(gh pr list --head "$BRANCH" --base main --json number --jq '.[0].number // empty')"
-          if [ -z "$PR" ]; then
-            PR_URL="$(gh pr create --base main --head "$BRANCH" \
-              --title "docs(ui): 📚 refresh real Windows UI screenshots" \
-              --body "Automated capture from the MediaX release tag. Refreshes all 16 real Windows UI screenshots." | tail -n 1)"
-            PR="${PR_URL##*/}"
-          fi
-          echo "Screenshot PR: #$PR"
-          echo "pr=$PR" >> "$GITHUB_OUTPUT"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
 
-      # main is protected and GITHUB_TOKEN-authored PRs cannot be auto-merged
-      # without admin rights, so the PR is left for the maintainer to merge.
-      # Its merge pushes docs/screenshots/*.png to main and pages.yml redeploys
-      # the showcase automatically through its docs/** path filter.
+      # Redeploy the showcase with the captured screenshots. pages.yml reads
+      # PNGs from the screenshots branch, so main never needs a bot commit.
+      - name: Redeploy showcase with captured screenshots
+        if: steps.publish.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --ref main
