@@ -106,21 +106,9 @@ jobs:
             PR="${PR_URL##*/}"
           fi
           echo "Screenshot PR: #$PR"
-          # GITHUB_TOKEN pushes do not trigger workflows, so run the required
-          # checks explicitly against the PR branch head.
-          gh workflow run ci.yml --ref "$BRANCH"
-          gh workflow run version-check.yml --ref "$BRANCH"
-          gh workflow run security.yml --ref "$BRANCH"
-          gh workflow run codeql.yml --ref "$BRANCH"
-          # Dispatched check runs take a while to appear on the PR. Poll until
-          # gh can see them, then watch to completion (older gh has no timeout).
-          for i in $(seq 1 60); do
-            if gh pr checks "$PR" 2>/dev/null | grep -qE 'pending|pass|fail'; then break; fi
-            sleep 10
-          done
-          gh pr checks "$PR" --watch --fail-fast
-          gh pr merge "$PR" --squash --delete-branch
-          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "pr=$PR" >> "$GITHUB_OUTPUT"
 
-      # Merging the PR pushes docs/screenshots/*.png to main, which triggers
-      # pages.yml automatically through its docs/** path filter.
+      # main is protected and GITHUB_TOKEN-authored PRs cannot be auto-merged
+      # without admin rights, so the PR is left for the maintainer to merge.
+      # Its merge pushes docs/screenshots/*.png to main and pages.yml redeploys
+      # the showcase automatically through its docs/** path filter.
