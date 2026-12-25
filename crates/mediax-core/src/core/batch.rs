@@ -55,9 +55,6 @@ ftp://example.com/file
         assert_eq!(r.valid.len(), 3);
         assert_eq!(r.duplicates, 1);
         assert_eq!(r.invalid.len(), 2);
-        assert_eq!(
-            r.valid[2],
-            "https://youtube.com/playlist?list=PL123&si=xyz"
-        );
+        assert_eq!(r.valid[2], "https://youtube.com/playlist?list=PL123&si=xyz");
     }
 }

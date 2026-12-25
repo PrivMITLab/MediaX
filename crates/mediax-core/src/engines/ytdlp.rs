@@ -223,10 +223,9 @@ impl YtDlp {
         if req.embed_metadata {
             a.push("--embed-metadata".into());
         }
-        if let Some(section) = format_clip_section(
-            req.clip_start.as_deref(),
-            req.clip_end.as_deref(),
-        ) {
+        if let Some(section) =
+            format_clip_section(req.clip_start.as_deref(), req.clip_end.as_deref())
+        {
             a.push("--download-sections".into());
             a.push(section);
             a.push("--force-keyframes-at-cuts".into());
