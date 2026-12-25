@@ -746,23 +746,30 @@ export component PageQueue inherits Rectangle {
             subtitle: "Priority scheduling, live progress, pause / resume / retry";
         }
 
-        HorizontalLayout {
+        VerticalLayout {
             spacing: 8px;
-            alignment: start;
-            Button { text: "All"; clicked => { root.queue-filter = ""; root.apply-filter("", root.queue-search); } }
-            Button { text: "Active"; clicked => { root.queue-filter = "Downloading"; root.apply-filter("Downloading", root.queue-search); } }
-            Button { text: "Queued"; clicked => { root.queue-filter = "Queued"; root.apply-filter("Queued", root.queue-search); } }
-            Button { text: "Completed"; clicked => { root.queue-filter = "Completed"; root.apply-filter("Completed", root.queue-search); } }
-            Button { text: "Failed"; clicked => { root.queue-filter = "Failed"; root.apply-filter("Failed", root.queue-search); } }
-            q-search := LineEdit {
-                width: 210px;
-                text <=> root.queue-search;
-                placeholder-text: "Search downloads...";
-                edited(s) => { root.apply-filter(root.queue-filter, s); }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Button { text: "All"; clicked => { root.queue-filter = ""; root.apply-filter("", root.queue-search); } }
+                Button { text: "Active"; clicked => { root.queue-filter = "Downloading"; root.apply-filter("Downloading", root.queue-search); } }
+                Button { text: "Queued"; clicked => { root.queue-filter = "Queued"; root.apply-filter("Queued", root.queue-search); } }
+                Button { text: "Completed"; clicked => { root.queue-filter = "Completed"; root.apply-filter("Completed", root.queue-search); } }
+                Button { text: "Failed"; clicked => { root.queue-filter = "Failed"; root.apply-filter("Failed", root.queue-search); } }
+                q-search := LineEdit {
+                    horizontal-stretch: 1;
+                    text <=> root.queue-search;
+                    placeholder-text: "Search downloads...";
+                    edited(s) => { root.apply-filter(root.queue-filter, s); }
+                }
             }
-            Button { text: "Clear finished"; clicked => { root.clear-finished(); } }
-            Button { text: "Retry all failed"; clicked => { root.retry-all-failed(); } }
-            Button { text: "View logs"; clicked => { root.open-logs(); } }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Button { text: "Clear finished"; clicked => { root.clear-finished(); } }
+                Button { text: "Retry all failed"; clicked => { root.retry-all-failed(); } }
+                Button { text: "View logs"; clicked => { root.open-logs(); } }
+            }
         }
 
         if root.queue-items.length == 0 : Card {
