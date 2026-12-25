@@ -4113,11 +4113,9 @@ fn enqueue_playlist_entries(ctx: &Arc<Ctx>, indices: &[usize]) {
             req.extra_args.push("--merge-output-format".to_string());
             req.extra_args.push(ext.to_string());
         }
-        let id = ctx.queue.lock().unwrap().push(req, Priority::Normal);
+        let _ = ctx.queue.lock().unwrap().push(req, Priority::Normal);
         queued += 1;
-        let _ = id;
     }
-    pump_queue(ctx);
     ui_set(ctx.ui.clone(), move |ui| {
         let c = ui_ctx(ui);
         sync_queue_model(ui, &c);

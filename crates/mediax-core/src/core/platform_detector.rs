@@ -118,8 +118,27 @@ pub fn looks_like_direct_image(url: &str) -> bool {
 pub fn looks_like_direct_file(url: &str) -> bool {
     let base = url.split(['?', '#']).next().unwrap_or(url).to_lowercase();
     [
-        ".zip", ".7z", ".rar", ".tar.gz", ".tgz", ".tar.xz", ".gz", ".bz2", ".exe", ".msi", ".apk",
-        ".dmg", ".deb", ".rpm", ".appimage", ".iso", ".pdf", ".doc", ".docx", ".xlsx", ".pptx",
+        ".zip",
+        ".7z",
+        ".rar",
+        ".tar.gz",
+        ".tgz",
+        ".tar.xz",
+        ".gz",
+        ".bz2",
+        ".exe",
+        ".msi",
+        ".apk",
+        ".dmg",
+        ".deb",
+        ".rpm",
+        ".appimage",
+        ".iso",
+        ".pdf",
+        ".doc",
+        ".docx",
+        ".xlsx",
+        ".pptx",
     ]
     .iter()
     .any(|ext| base.ends_with(ext))
