@@ -159,6 +159,9 @@ struct Ctx {
     ytdlp: Arc<Mutex<Option<YtDlp>>>,
     ffmpeg: Arc<Mutex<Option<Ffmpeg>>>,
     metadata: Arc<Mutex<Option<VideoInfo>>>,
+    meta_cache: Arc<Mutex<HashMap<String, VideoInfo>>>,
+    meta_abort: Arc<Mutex<Option<tokio::task::AbortHandle>>>,
+    meta_timer_abort: Arc<Mutex<Option<tokio::task::AbortHandle>>>,
     playlist: Arc<Mutex<Option<PlaylistInfo>>>,
     playlist_entries: Arc<Mutex<Vec<mediax_core::models::PlaylistEntry>>>,
     playlist_thumbs: Arc<Mutex<HashMap<usize, ThumbRgba>>>,
@@ -788,6 +791,9 @@ fn main() {
         ytdlp: Arc::new(Mutex::new(None)),
         ffmpeg: Arc::new(Mutex::new(None)),
         metadata: Arc::new(Mutex::new(None)),
+        meta_cache: Arc::new(Mutex::new(HashMap::new())),
+        meta_abort: Arc::new(Mutex::new(None)),
+        meta_timer_abort: Arc::new(Mutex::new(None)),
         playlist: Arc::new(Mutex::new(None)),
         playlist_entries: Arc::new(Mutex::new(Vec::new())),
         playlist_thumbs: Arc::new(Mutex::new(HashMap::new())),
@@ -1218,57 +1224,199 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
     {
         let ctx = ctx.clone();
         let w = weak_ui.clone();
-        ui.on_fetch_metadata(move |url|{
+        ui.on_cancel_fetch(move || {
+            if let Some(h) = ctx.meta_abort.lock().unwrap().take() {
+                h.abort();
+            }
+            if let Some(h) = ctx.meta_timer_abort.lock().unwrap().take() {
+                h.abort();
+            }
+            if let Some(ui) = w.upgrade() {
+                ui.set_busy(false);
+                ui.set_fetch_elapsed("".into());
+                toast(&ui, "Metadata fetch cancelled.");
+            }
+        });
+    }
+
+    {
+        let ctx = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_open_thumb_in_image(move || {
             let ui = w.upgrade().expect("ui handle dropped");
-            let url = url.to_string();
+            let thumb_url = ctx
+                .metadata
+                .lock()
+                .unwrap()
+                .as_ref()
+                .and_then(|m| m.thumbnail.clone())
+                .unwrap_or_default();
+            if thumb_url.is_empty() {
+                toast(&ui, "No thumbnail URL available for this link.");
+                return;
+            }
+            ui.set_image_url(thumb_url.into());
+            ui.set_current_page(3);
+            toast(&ui, "Opened thumbnail URL in Image Downloader.");
+        });
+    }
+
+    {
+        let ctx = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_quick_audio_download(move || {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let Some(info) = ctx.metadata.lock().unwrap().clone() else {
+                return;
+            };
+            let url = info.webpage_url.clone().unwrap_or_else(|| info.id.clone());
+            let mut req = base_request(&ctx, &url, &info.title);
+            req.kind = DownloadKind::Audio;
+            req.format_selector = "bestaudio/best".into();
+            req.audio_codec = Some(AudioCodec::Mp3);
+            req.audio_bitrate = Some(192);
+            let save_as = ui.get_save_as().to_string();
+            if !save_as.is_empty() {
+                let dl_dir = ctx.settings.lock().unwrap().download_dir.clone();
+                req.output_template = format!("{}/{}.%(ext)s", dl_dir, sanitize_filename(&save_as));
+            }
+            req.embed_thumbnail = ui.get_embed_thumb();
+            req.embed_metadata = ui.get_embed_meta();
+            push_request(&ctx, req, Priority::Normal, "Queued quick MP3 audio download");
+        });
+    }
+
+    {
+        let ctx = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_fetch_metadata(move |url| {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let url = url.trim().to_string();
             if let Err(e) = validate_url(&url) {
                 toast(&ui, &e.to_string());
                 return;
             }
+            // Cancel any previous in-flight fetch cleanly.
+            if let Some(h) = ctx.meta_abort.lock().unwrap().take() {
+                h.abort();
+            }
+            if let Some(h) = ctx.meta_timer_abort.lock().unwrap().take() {
+                h.abort();
+            }
+
+            // Instant cache hit: show metadata immediately without spawning yt-dlp.
+            if let Some(cached) = ctx.meta_cache.lock().unwrap().get(&url).cloned() {
+                let cached_thumb = cached.thumbnail.clone();
+                let url_key = url.clone();
+                *ctx.metadata.lock().unwrap() = Some(cached);
+                ui.set_busy(false);
+                ui.set_fetch_elapsed("".into());
+                sync_formats(&ui, &ctx);
+                toast(&ui, "Loaded from cache instantly.");
+                let ctx_t = ctx.clone();
+                ctx.rt.spawn(async move {
+                    let thumb_path = fast_fetch_thumbnail(&ctx_t, &url_key, cached_thumb.as_deref()).await;
+                    let thumb_px = thumb_path.as_deref().and_then(load_thumbnail_rgba);
+                    ui_set(ctx_t.ui.clone(), move |ui| {
+                        if let Some((px, w, h)) = thumb_px {
+                            let buf = slint::SharedPixelBuffer::clone_from_slice(&px, w, h);
+                            ui.set_thumbnail(slint::Image::from_rgba8(buf));
+                            ui.set_has_thumb(true);
+                        }
+                    });
+                });
+                return;
+            }
+
             ui.set_busy(true);
             ui.set_has_metadata(false);
-            let ctx = ctx.clone();
+            ui.set_has_thumb(false);
+            ui.set_fetch_elapsed("0s".into());
+
+            // Lightweight elapsed-seconds ticker while yt-dlp runs.
+            let ui_timer = ctx.ui.clone();
+            let timer_handle = ctx.rt.spawn(async move {
+                let mut secs = 0u64;
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                    secs += 1;
+                    let label = format!("{}s", secs);
+                    ui_set(ui_timer.clone(), move |ui| {
+                        if ui.get_busy() {
+                            ui.set_fetch_elapsed(label.into());
+                        }
+                    });
+                }
+            });
+            *ctx.meta_timer_abort.lock().unwrap() = Some(timer_handle.abort_handle());
+
+            let ctx_job = ctx.clone();
             let rt = ctx.rt.clone();
-rt.spawn(async move {
-                let Some(engine) = ctx.ytdlp.lock().unwrap().clone() else {
-                    ui_set(ctx.ui.clone(), |ui| {
+            let fetch_handle = rt.spawn(async move {
+                let Some(engine) = ctx_job.ytdlp.lock().unwrap().clone() else {
+                    if let Some(h) = ctx_job.meta_timer_abort.lock().unwrap().take() {
+                        h.abort();
+                    }
+                    ui_set(ctx_job.ui.clone(), |ui| {
                         ui.set_busy(false);
+                        ui.set_fetch_elapsed("".into());
                         toast(ui, "yt-dlp is not installed. Open Diagnostics to install it.");
                     });
                     return;
                 };
-                match engine.metadata(&url, 120).await {
+                match engine.metadata(&url, 90).await {
                     Ok(info) => {
-                        let thumb_base = ctx.thumb_dir.join(hash_name(&url));
-                        let thumb = engine.thumbnail(&url, &thumb_base).await.ok().flatten();
-                        *ctx.metadata.lock().unwrap() = Some(info);
-                        // Decode any format (jpg/png/webp) through the image
-                        // crate; the Slint image is built on the UI thread
-                        // because Image handles are not Send. yt-dlp often
-                        // saves YouTube covers as .webp which the native
-                        // image loader cannot display.
-                        let thumb_px = thumb.as_deref().and_then(load_thumbnail_rgba);
+                        if let Some(h) = ctx_job.meta_timer_abort.lock().unwrap().take() {
+                            h.abort();
+                        }
+                        let thumb_url = info.thumbnail.clone();
+                        // Cache in memory for instant repeat lookups.
+                        {
+                            let mut cache = ctx_job.meta_cache.lock().unwrap();
+                            if cache.len() >= 40 {
+                                cache.clear();
+                            }
+                            cache.insert(url.clone(), info.clone());
+                        }
+                        *ctx_job.metadata.lock().unwrap() = Some(info);
+
+                        // Phase 1: show metadata + formats + download buttons IMMEDIATELY.
+                        let is_pl = looks_like_playlist(&url);
+                        ui_set(ctx_job.ui.clone(), move |ui| {
+                            let ctx = ui_ctx(ui);
+                            sync_formats(ui, &ctx);
+                            ui.set_busy(false);
+                            ui.set_fetch_elapsed("".into());
+                            if is_pl {
+                                toast(ui, "This looks like a playlist — use the Playlists page for batch selection.");
+                            }
+                        });
+
+                        // Phase 2: fetch thumbnail fast via direct HTTP (~150ms) in background.
+                        let thumb_path = fast_fetch_thumbnail(&ctx_job, &url, thumb_url.as_deref()).await;
+                        let thumb_px = thumb_path.as_deref().and_then(load_thumbnail_rgba);
                         let has_thumb = thumb_px.is_some();
-                        ui_set(ctx.ui.clone(), move |ui| {
+                        ui_set(ctx_job.ui.clone(), move |ui| {
                             if let Some((px, w, h)) = thumb_px {
                                 let buf = slint::SharedPixelBuffer::clone_from_slice(&px, w, h);
                                 ui.set_thumbnail(slint::Image::from_rgba8(buf));
                             }
                             ui.set_has_thumb(has_thumb);
-                            let ctx = ui_ctx(ui);
-                            sync_formats(ui, &ctx);
-                            ui.set_busy(false);
-                            if looks_like_playlist(&url) {
-                                toast(ui, "This looks like a playlist — use the Playlists page for batch selection.");
-                            }
                         });
                     }
-                    Err(e) => ui_set(ctx.ui.clone(), move |ui| {
-                        ui.set_busy(false);
-                        toast(ui, &format!("Metadata failed: {}", e));
-                    }),
+                    Err(e) => {
+                        if let Some(h) = ctx_job.meta_timer_abort.lock().unwrap().take() {
+                            h.abort();
+                        }
+                        ui_set(ctx_job.ui.clone(), move |ui| {
+                            ui.set_busy(false);
+                            ui.set_fetch_elapsed("".into());
+                            toast(ui, &format!("Metadata failed: {}", e));
+                        });
+                    }
                 }
             });
+            *ctx.meta_abort.lock().unwrap() = Some(fetch_handle.abort_handle());
         });
     }
 
@@ -1341,6 +1489,9 @@ rt.spawn(async move {
                 let dl_dir = ctx.settings.lock().unwrap().download_dir.clone();
                 req.output_template = format!("{}/{}.%(ext)s", dl_dir, sanitize_filename(&save_as));
             }
+            req.embed_subtitles = ui.get_embed_subs();
+            req.embed_thumbnail = ui.get_embed_thumb();
+            req.embed_metadata = ui.get_embed_meta();
             push_request(
                 &ctx,
                 req,
@@ -1380,6 +1531,9 @@ rt.spawn(async move {
                 let dl_dir = ctx.settings.lock().unwrap().download_dir.clone();
                 req.output_template = format!("{}/{}.%(ext)s", dl_dir, sanitize_filename(&save_as));
             }
+            req.embed_subtitles = ui.get_embed_subs();
+            req.embed_thumbnail = ui.get_embed_thumb();
+            req.embed_metadata = ui.get_embed_meta();
             push_request(
                 &ctx,
                 req,
@@ -3394,6 +3548,31 @@ fn validate_custom_arg(arg: &str) -> bool {
     } else {
         !arg.chars().any(|c| c.is_control())
     }
+}
+
+async fn fast_fetch_thumbnail(
+    ctx: &Arc<Ctx>,
+    page_url: &str,
+    direct_thumb_url: Option<&str>,
+) -> Option<PathBuf> {
+    let _ = std::fs::create_dir_all(&ctx.thumb_dir);
+    let thumb_base = ctx.thumb_dir.join(hash_name(page_url));
+    if let Some(turl) = direct_thumb_url {
+        let turl = turl.trim();
+        if !turl.is_empty() {
+            let dest = ctx
+                .thumb_dir
+                .join(format!("{}.img", hash_name(page_url)));
+            if dest.is_file() {
+                return Some(dest);
+            }
+            if dep_update::download_file(turl, &dest).await.is_ok() && dest.is_file() {
+                return Some(dest);
+            }
+        }
+    }
+    let engine = ctx.ytdlp.lock().unwrap().clone()?;
+    engine.thumbnail(page_url, &thumb_base).await.ok().flatten()
 }
 
 fn hash_name(url: &str) -> String {
