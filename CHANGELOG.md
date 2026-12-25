@@ -8,6 +8,20 @@ including prerelease identifiers (`-alpha.N`, `-beta.N`, `-rc.N`).
 
 See [VERSIONING.md](docs/guides/VERSIONING.md) and [RELEASE_PROCESS.md](docs/guides/RELEASE_PROCESS.md) for the release lifecycle.
 
+## [0.3.0](https://github.com/PrivMITLab/MediaX/compare/v0.2.0...v0.3.0) (2026-12-25)
+
+
+### Features
+
+* **ui:** ✨ add queue filter pills, search, duplicate detector & reduced-motion ([#49](https://github.com/PrivMITLab/MediaX/issues/49)) ([f3f2701](https://github.com/PrivMITLab/MediaX/commit/f3f27014e69a94529324bbba65bb07c13e709581))
+
+
+### Bug Fixes
+
+* **ci:** 🐛 enable official Release Please tag, release & build dispatch ([#52](https://github.com/PrivMITLab/MediaX/issues/52)) ([e37e762](https://github.com/PrivMITLab/MediaX/commit/e37e7628740f1b249eaa37f81df415b759272299))
+* **ui:** 🐛 decode thumbnails by magic bytes & stop clipping metadata card buttons ([#50](https://github.com/PrivMITLab/MediaX/issues/50)) ([8179eca](https://github.com/PrivMITLab/MediaX/commit/8179ecab156ba6f5889adf78cd4248aabab45fd9))
+* **ui:** 🐛 split Queue filter & action toolbar into two responsive rows ([#51](https://github.com/PrivMITLab/MediaX/issues/51)) ([eae7d17](https://github.com/PrivMITLab/MediaX/commit/eae7d17dc2784aed68e654bcbda44d2eb45a31c0))
+
 ## [0.2.0](https://github.com/PrivMITLab/MediaX/compare/v0.1.0...v0.2.0) (2026-12-25)
 
 
