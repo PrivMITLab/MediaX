@@ -2,8 +2,9 @@
 
 use crate::error::Result;
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Compute the lowercase hex SHA-256 digest of a file using a 64 KB buffer.
 pub fn compute_sha256(path: &Path) -> Result<String> {
@@ -36,6 +37,37 @@ pub fn verify_sha256(path: &Path, expected_hex: &str) -> Result<bool> {
     Ok(actual == expected)
 }
 
+/// Group identical files by exact content using a fast size pre-filter
+/// followed by streaming SHA-256 hashing. Never deletes any file.
+pub fn find_duplicates(paths: &[PathBuf]) -> Vec<Vec<PathBuf>> {
+    let mut by_size: HashMap<u64, Vec<&PathBuf>> = HashMap::new();
+    for p in paths {
+        if let Ok(meta) = std::fs::metadata(p) {
+            if meta.is_file() {
+                by_size.entry(meta.len()).or_default().push(p);
+            }
+        }
+    }
+    let mut groups = Vec::new();
+    for candidates in by_size.into_values() {
+        if candidates.len() < 2 {
+            continue;
+        }
+        let mut by_hash: HashMap<String, Vec<PathBuf>> = HashMap::new();
+        for p in candidates {
+            if let Ok(h) = compute_sha256(p) {
+                by_hash.entry(h).or_default().push(p.clone());
+            }
+        }
+        for group in by_hash.into_values() {
+            if group.len() >= 2 {
+                groups.push(group);
+            }
+        }
+    }
+    groups
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -62,5 +94,21 @@ mod tests {
         )
         .unwrap());
         assert!(!verify_sha256(&file, "not-a-hash").unwrap());
+    }
+
+    #[test]
+    fn finds_duplicate_groups_by_content() {
+        let dir = TempDir::new().unwrap();
+        let a = dir.path().join("a.bin");
+        let b = dir.path().join("b.bin");
+        let c = dir.path().join("c.bin");
+        let d = dir.path().join("d.bin");
+        std::fs::write(&a, b"same-content").unwrap();
+        std::fs::write(&b, b"same-content").unwrap();
+        std::fs::write(&c, b"diff-content").unwrap(); // same length, different bytes
+        std::fs::write(&d, b"tiny").unwrap();
+        let groups = find_duplicates(&[a.clone(), b.clone(), c, d]);
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].len(), 2);
     }
 }

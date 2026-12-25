@@ -5,6 +5,7 @@
 // ---------------------------------------------------------------------------
 export global Theme {
     in-out property <bool> dark: true;
+    in-out property <bool> reduced-motion: false;
 
     out property <color> bg: dark ? #0d0f1b : #f4f6fb;
     out property <color> surface: dark ? #151829 : #ffffff;
@@ -389,7 +390,7 @@ export component SkeletonBlock inherits Rectangle {
     clip: true;
     background: Theme.dark ? #1c2036 : #e2e6f0;
 
-    private property <float> phase: Math.mod(animation-tick() / 1200ms, 1.0);
+    private property <float> phase: Theme.reduced-motion ? 0.5 : Math.mod(animation-tick() / 1200ms, 1.0);
 
     Rectangle {
         x: (parent.width + self.width) * root.phase - self.width;
@@ -411,7 +412,7 @@ export component ShimmerBar inherits Rectangle {
     clip: true;
     background: Theme.surface-2;
 
-    private property <float> phase: Math.mod(animation-tick() / 1100ms, 1.0);
+    private property <float> phase: Theme.reduced-motion ? 0.5 : Math.mod(animation-tick() / 1100ms, 1.0);
 
     Rectangle {
         x: (parent.width + self.width) * root.phase - self.width;
