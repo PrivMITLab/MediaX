@@ -4,7 +4,7 @@
 import { Button, LineEdit, CheckBox, ComboBox, SpinBox, Switch, ScrollView, ListView } from "std-widgets.slint";
 import {
     Theme, PageHeader, Card, ProgressBar, NavButton, StatCard, StateBadge, LinkChip,
-    SkeletonBlock, ShimmerBar, AccentButton,
+    SkeletonBlock, ShimmerBar, AccentButton, FilterPill,
     FormatRowData, QueueItemData, HistoryRowData, PlaylistRowData,
     DepRowData, LibraryRowData, SubtitleRowData, ExtractorRowData, LogRowData,
 } from "theme.slint";
@@ -727,6 +727,11 @@ export component PageQueue inherits Rectangle {
     in property <[QueueItemData]> queue-items;
     in-out property <string> queue-filter;
     in-out property <string> queue-search;
+    in property <int> count-all;
+    in property <int> count-active;
+    in property <int> count-queued;
+    in property <int> count-completed;
+    in property <int> count-failed;
     callback cancel-download(int);
     callback pause-download(int);
     callback resume-download(int);
@@ -751,11 +756,11 @@ export component PageQueue inherits Rectangle {
             HorizontalLayout {
                 spacing: 8px;
                 alignment: start;
-                Button { text: "All"; clicked => { root.queue-filter = ""; root.apply-filter("", root.queue-search); } }
-                Button { text: "Active"; clicked => { root.queue-filter = "Downloading"; root.apply-filter("Downloading", root.queue-search); } }
-                Button { text: "Queued"; clicked => { root.queue-filter = "Queued"; root.apply-filter("Queued", root.queue-search); } }
-                Button { text: "Completed"; clicked => { root.queue-filter = "Completed"; root.apply-filter("Completed", root.queue-search); } }
-                Button { text: "Failed"; clicked => { root.queue-filter = "Failed"; root.apply-filter("Failed", root.queue-search); } }
+                FilterPill { label: "All"; count: root.count-all; active: root.queue-filter == ""; clicked => { root.queue-filter = ""; root.apply-filter("", root.queue-search); } }
+                FilterPill { label: "Active"; count: root.count-active; active: root.queue-filter == "Downloading"; clicked => { root.queue-filter = "Downloading"; root.apply-filter("Downloading", root.queue-search); } }
+                FilterPill { label: "Queued"; count: root.count-queued; active: root.queue-filter == "Queued"; clicked => { root.queue-filter = "Queued"; root.apply-filter("Queued", root.queue-search); } }
+                FilterPill { label: "Completed"; count: root.count-completed; active: root.queue-filter == "Completed"; clicked => { root.queue-filter = "Completed"; root.apply-filter("Completed", root.queue-search); } }
+                FilterPill { label: "Failed"; count: root.count-failed; active: root.queue-filter == "Failed"; clicked => { root.queue-filter = "Failed"; root.apply-filter("Failed", root.queue-search); } }
                 q-search := LineEdit {
                     horizontal-stretch: 1;
                     text <=> root.queue-search;
@@ -1244,11 +1249,44 @@ export component PageConverter inherits Rectangle {
         }
 
         Card {
-            height: 260px;
+            height: 304px;
             VerticalLayout {
                 padding: 14px;
                 spacing: 10px;
                 Text { text: "Processing options"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Text { text: "Make smaller:"; color: Theme.text-dim; vertical-alignment: center; font-size: 12px; width: 110px; }
+                    Button {
+                        text: "Compact 720p";
+                        clicked => {
+                            root.remux-only = 1;
+                            root.vcodec-index = 0;
+                            root.quality-index = 0;
+                            root.acodec-index = 0;
+                            root.audio-bitrate = 128;
+                        }
+                    }
+                    Button {
+                        text: "Small H.265";
+                        clicked => {
+                            root.remux-only = 1;
+                            root.vcodec-index = 1;
+                            root.quality-index = 0;
+                            root.acodec-index = 0;
+                            root.audio-bitrate = 96;
+                        }
+                    }
+                    Button {
+                        text: "Audio MP3 128k";
+                        clicked => {
+                            root.remux-only = 1;
+                            root.acodec-index = 1;
+                            root.audio-bitrate = 128;
+                        }
+                    }
+                }
                 HorizontalLayout {
                     spacing: 12px;
                     Text { text: "Mode:"; width: 110px; color: Theme.text-dim; vertical-alignment: center; font-size: 13px; }

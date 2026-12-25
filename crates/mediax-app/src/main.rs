@@ -163,6 +163,8 @@ struct Ctx {
     meta_cache: Arc<Mutex<HashMap<String, VideoInfo>>>,
     meta_abort: Arc<Mutex<Option<tokio::task::AbortHandle>>>,
     meta_timer_abort: Arc<Mutex<Option<tokio::task::AbortHandle>>>,
+    speed_history: Arc<Mutex<std::collections::VecDeque<f64>>>,
+    peak_speed: Arc<Mutex<f64>>,
     playlist: Arc<Mutex<Option<PlaylistInfo>>>,
     playlist_entries: Arc<Mutex<Vec<mediax_core::models::PlaylistEntry>>>,
     playlist_thumbs: Arc<Mutex<HashMap<usize, ThumbRgba>>>,
@@ -227,23 +229,43 @@ fn sanitize_filename(name: &str) -> String {
 fn sync_queue_model(ui: &AppWindow, ctx: &Ctx) {
     let filter = ui.get_queue_filter().trim().to_string();
     let search = ui.get_queue_search().trim().to_lowercase();
-    let items: Vec<QueueItemData> = ctx
-        .queue
-        .lock()
-        .unwrap()
-        .items()
-        .filter(|it| filter.is_empty() || it.state.label().eq_ignore_ascii_case(&filter))
-        .filter(|it| {
-            if search.is_empty() {
-                return true;
-            }
-            let title = display_title_of(&it.request).to_lowercase();
-            let url = it.request.url.to_lowercase();
-            title.contains(&search) || url.contains(&search)
-        })
-        .map(|it| {
+    let (all_count, active_count, queued_count, completed_count, failed_count, total_bps, items) = {
+        let q = ctx.queue.lock().unwrap();
+        let mut all_c = 0i32;
+        let mut active_c = 0i32;
+        let mut queued_c = 0i32;
+        let mut done_c = 0i32;
+        let mut fail_c = 0i32;
+        let mut bps = 0.0f64;
+        let mut list = Vec::new();
+        for it in q.items() {
             let state = it.state;
-            QueueItemData {
+            all_c += 1;
+            match state {
+                DownloadState::Downloading | DownloadState::Extracting | DownloadState::Processing => {
+                    active_c += 1;
+                    if let Some(s) = it.progress.speed {
+                        if s > 0.0 {
+                            bps += s;
+                        }
+                    }
+                }
+                DownloadState::Queued | DownloadState::Paused => queued_c += 1,
+                DownloadState::Completed => done_c += 1,
+                DownloadState::Failed => fail_c += 1,
+                DownloadState::Cancelled => {}
+            }
+            if !filter.is_empty() && !state.label().eq_ignore_ascii_case(&filter) {
+                continue;
+            }
+            if !search.is_empty() {
+                let title = display_title_of(&it.request).to_lowercase();
+                let url = it.request.url.to_lowercase();
+                if !title.contains(&search) && !url.contains(&search) {
+                    continue;
+                }
+            }
+            list.push(QueueItemData {
                 id: it.id as i32,
                 title: display_title_of(&it.request).into(),
                 state: state.label().into(),
@@ -259,10 +281,45 @@ fn sync_queue_model(ui: &AppWindow, ctx: &Ctx) {
                 can_resume: state == DownloadState::Paused,
                 can_cancel: !state.is_terminal() && state != DownloadState::Paused,
                 can_retry: state == DownloadState::Failed,
-            }
-        })
-        .collect();
+            });
+        }
+        (all_c, active_c, queued_c, done_c, fail_c, bps, list)
+    };
+    ui.set_queue_count_all(all_count);
+    ui.set_queue_count_active(active_count);
+    ui.set_queue_count_queued(queued_count);
+    ui.set_queue_count_completed(completed_count);
+    ui.set_queue_count_failed(failed_count);
     ui.set_queue_items(ModelRc::new(VecModel::from(items)));
+
+    // Update live speed sparkline & peak readout (zero allocations when idle).
+    let peak = {
+        let mut p = ctx.peak_speed.lock().unwrap();
+        if total_bps > *p {
+            *p = total_bps;
+        }
+        *p
+    };
+    let samples: Vec<f32> = {
+        let mut hist = ctx.speed_history.lock().unwrap();
+        if hist.len() >= 20 {
+            hist.pop_front();
+        }
+        hist.push_back(total_bps);
+        let denom = peak.max(1.0);
+        hist.iter().map(|v| (*v / denom) as f32).collect()
+    };
+    ui.set_total_speed_label(if total_bps > 0.0 {
+        format!("{}/s", mediax_core::models::video::human_size(total_bps as u64)).into()
+    } else {
+        "0 B/s".into()
+    });
+    ui.set_peak_speed_label(if peak > 0.0 {
+        format!("{}/s", mediax_core::models::video::human_size(peak as u64)).into()
+    } else {
+        "—".into()
+    });
+    ui.set_speed_samples(ModelRc::new(VecModel::from(samples)));
     refresh_stats(ui, ctx);
 }
 
@@ -896,6 +953,8 @@ fn main() {
         meta_cache: Arc::new(Mutex::new(HashMap::new())),
         meta_abort: Arc::new(Mutex::new(None)),
         meta_timer_abort: Arc::new(Mutex::new(None)),
+        speed_history: Arc::new(Mutex::new(std::collections::VecDeque::from([0.0; 20]))),
+        peak_speed: Arc::new(Mutex::new(0.0)),
         playlist: Arc::new(Mutex::new(None)),
         playlist_entries: Arc::new(Mutex::new(Vec::new())),
         playlist_thumbs: Arc::new(Mutex::new(HashMap::new())),

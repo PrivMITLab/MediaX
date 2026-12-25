@@ -3,7 +3,7 @@
 // bottom navigation shell per ANDROID.md.)
 
 import { Button, ProgressIndicator, ScrollView } from "std-widgets.slint";
-import { Theme, FormatRowData, QueueItemData, PlaylistRowData, DepRowData, LibraryRowData, HistoryRowData, SubtitleRowData, ExtractorRowData, LogRowData, NavButton, NavSection } from "theme.slint";
+import { Theme, FormatRowData, QueueItemData, PlaylistRowData, DepRowData, LibraryRowData, HistoryRowData, SubtitleRowData, ExtractorRowData, LogRowData, NavButton, NavSection, SpeedSparkline } from "theme.slint";
 import {
     PageDashboard, PageNewDownload, PageSocialMedia, PageImageDownloader, PageLiveStreams,
     PageFormats, PageQueue, PagePlaylist, PageAudio, PageConverter, PageLibrary, PageHistory,
@@ -78,6 +78,16 @@ export component AppWindow inherits Window {
     in-out property <[QueueItemData]> queue-items;
     in-out property <string> queue-filter;
     in-out property <string> queue-search;
+    in-out property <int> queue-count-all;
+    in-out property <int> queue-count-active;
+    in-out property <int> queue-count-queued;
+    in-out property <int> queue-count-completed;
+    in-out property <int> queue-count-failed;
+    // ----- live telemetry (sidebar sparkline + status bar) -----------------
+    in-out property <string> total-speed-label: "0 B/s";
+    in-out property <string> peak-speed-label: "—";
+    in-out property <[float]> speed-samples;
+    in-out property <string> disk-free-label: "";
 
     // ----- playlist --------------------------------------------------------
     in-out property <string> pl-title;
@@ -412,6 +422,51 @@ export component AppWindow inherits Window {
                     }
                 }
                 Rectangle { height: 4px; background: transparent; }
+                if !sidebar.collapsed : Rectangle {
+                    height: 88px;
+                    border-radius: 10px;
+                    background: Theme.dark ? #111425 : Theme.surface-2;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 4px;
+                        HorizontalLayout {
+                            Text {
+                                text: "TOTAL SPEED";
+                                font-size: 9px;
+                                font-weight: 700;
+                                letter-spacing: 0.8px;
+                                color: Theme.text-dim;
+                                horizontal-stretch: 1;
+                            }
+                            Text {
+                                text: rate-limit == "" ? "Limit Off" : "Limit " + rate-limit;
+                                font-size: 9px;
+                                color: Theme.text-dim;
+                            }
+                        }
+                        HorizontalLayout {
+                            Text {
+                                text: total-speed-label;
+                                font-size: 16px;
+                                font-weight: 800;
+                                color: Theme.text;
+                                horizontal-stretch: 1;
+                            }
+                            Text {
+                                text: "Peak " + peak-speed-label;
+                                font-size: 9.5px;
+                                color: Theme.text-dim;
+                                vertical-alignment: bottom;
+                            }
+                        }
+                        SpeedSparkline {
+                            samples: speed-samples;
+                        }
+                    }
+                }
+                if !sidebar.collapsed : Rectangle { height: 2px; background: transparent; }
                 // Clickable version & channel card at sidebar bottom (opens Diagnostics/Updates).
                 if !sidebar.collapsed : Rectangle {
                     height: 44px;
@@ -627,6 +682,11 @@ export component AppWindow inherits Window {
                         queue-items: queue-items;
                         queue-filter <=> queue-filter;
                         queue-search <=> queue-search;
+                        count-all: queue-count-all;
+                        count-active: queue-count-active;
+                        count-queued: queue-count-queued;
+                        count-completed: queue-count-completed;
+                        count-failed: queue-count-failed;
                         apply-filter(f, q) => { queue-filter-changed(f, q); }
                         cancel-download(id) => { queue-cancel(id); }
                         pause-download(id) => { queue-pause(id); }
@@ -812,7 +872,17 @@ export component AppWindow inherits Window {
                     background: stat-active == "0" || stat-active == "" ? Theme.success : Theme.accent;
                 }
                 Text {
-                    text: stat-active == "0" || stat-active == "" ? "Ready to download" : stat-active + " active download(s)";
+                    text: stat-active == "0" || stat-active == ""
+                        ? (queue-count-queued > 0
+                            ? "0 active · " + queue-count-queued + " queued"
+                            : "Ready to download")
+                        : stat-active + " active · " + queue-count-queued + " queued";
+                    font-size: 11px;
+                    color: Theme.text-dim;
+                    vertical-alignment: center;
+                }
+                if disk-free-label != "" : Text {
+                    text: "·  " + disk-free-label;
                     font-size: 11px;
                     color: Theme.text-dim;
                     vertical-alignment: center;
