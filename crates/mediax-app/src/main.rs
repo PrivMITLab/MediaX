@@ -1182,6 +1182,106 @@ fn start_queue_runner(ctx: &Arc<Ctx>) {
     });
 }
 
+fn direct_file_category(url: &str) -> MediaCategory {
+    let base = url.split(['?', '#']).next().unwrap_or(url).to_lowercase();
+    if [
+        ".zip", ".7z", ".rar", ".tar.gz", ".tgz", ".tar.xz", ".gz", ".bz2",
+    ]
+    .iter()
+    .any(|ext| base.ends_with(ext))
+    {
+        MediaCategory::Compressed
+    } else if [".pdf", ".doc", ".docx", ".xlsx", ".pptx"]
+        .iter()
+        .any(|ext| base.ends_with(ext))
+    {
+        MediaCategory::Documents
+    } else {
+        MediaCategory::Programs
+    }
+}
+
+async fn run_direct_file_download(
+    request: &DownloadRequest,
+    tx: tokio::sync::mpsc::Sender<mediax_core::models::ProgressEvent>,
+    cancel: Arc<tokio::sync::Notify>,
+) -> mediax_core::error::Result<DownloadOutcome> {
+    if let Err(e) = mediax_core::core::image_downloader::validate_image_url(&request.url) {
+        return Ok(DownloadOutcome::Failed {
+            message: format!("Blocked / invalid URL: {}", e),
+        });
+    }
+    let dest = PathBuf::from(&request.output_template);
+    if let Some(parent) = dest.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = tx
+        .send(mediax_core::models::ProgressEvent {
+            state: DownloadState::Downloading,
+            filename: dest.to_string_lossy().to_string(),
+            message: Some("Direct HTTP download (resumable)...".into()),
+            ..Default::default()
+        })
+        .await;
+
+    let mut cmd = tokio::process::Command::new("curl");
+    cmd.args([
+        "-fSL",
+        "-C",
+        "-",
+        "--retry",
+        "3",
+        "--connect-timeout",
+        "15",
+        "-o",
+    ]);
+    cmd.arg(&dest);
+    cmd.arg(&request.url);
+    cmd.stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true);
+    mediax_core::platform::hide_console_tokio(&mut cmd);
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => {
+            return Ok(DownloadOutcome::Failed {
+                message: format!("Failed to start curl: {}", e),
+            });
+        }
+    };
+    tokio::select! {
+        _ = cancel.notified() => {
+            let _ = child.kill().await;
+            let _ = child.wait().await;
+            Ok(DownloadOutcome::Failed { message: "cancelled".into() })
+        }
+        status = child.wait() => {
+            match status {
+                Ok(s) if s.success() => {
+                    let sz = std::fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
+                    let path = dest.to_string_lossy().to_string();
+                    let _ = tx.send(mediax_core::models::ProgressEvent {
+                        state: DownloadState::Completed,
+                        percent: 100.0,
+                        downloaded_bytes: sz,
+                        total_bytes: if sz > 0 { Some(sz) } else { None },
+                        filename: path.clone(),
+                        ..Default::default()
+                    }).await;
+                    Ok(DownloadOutcome::Completed { output_path: Some(path) })
+                }
+                Ok(s) => Ok(DownloadOutcome::Failed {
+                    message: format!("Direct download failed (curl exit {})", s.code().unwrap_or(-1)),
+                }),
+                Err(e) => Ok(DownloadOutcome::Failed {
+                    message: format!("Direct download error: {}", e),
+                }),
+            }
+        }
+    }
+}
+
 fn spawn_worker(ctx: &Arc<Ctx>, id: u64) {
     let (request, engine) = {
         let q = ctx.queue.lock().unwrap();
@@ -1191,7 +1291,8 @@ fn spawn_worker(ctx: &Arc<Ctx>, id: u64) {
         )
     };
     let Some(request) = request else { return };
-    let Some(engine) = engine else {
+    let is_direct = mediax_core::core::platform_detector::looks_like_direct_file(&request.url);
+    if !is_direct && engine.is_none() {
         ctx.queue
             .lock()
             .unwrap()
@@ -1201,12 +1302,16 @@ fn spawn_worker(ctx: &Arc<Ctx>, id: u64) {
             sync_queue_model(ui, &ctx);
         });
         return;
-    };
+    }
 
-    ctx.queue
-        .lock()
-        .unwrap()
-        .set_state(id, DownloadState::Extracting);
+    ctx.queue.lock().unwrap().set_state(
+        id,
+        if is_direct {
+            DownloadState::Downloading
+        } else {
+            DownloadState::Extracting
+        },
+    );
     ui_set(ctx.ui.clone(), move |ui| {
         let ctx = ui_ctx(ui);
         sync_queue_model(ui, &ctx);
@@ -1219,11 +1324,15 @@ fn spawn_worker(ctx: &Arc<Ctx>, id: u64) {
         let cancel: Arc<tokio::sync::Notify> = Arc::new(tokio::sync::Notify::new());
         ctx.cancels.lock().unwrap().insert(id, cancel.clone());
 
-        let engine_ref = engine.clone();
         let req_ref = request.clone();
         let task = {
             let rt = ctx.rt.clone();
-            rt.spawn(async move { run_download(&engine_ref, &req_ref, tx, cancel).await })
+            if is_direct {
+                rt.spawn(async move { run_direct_file_download(&req_ref, tx, cancel).await })
+            } else {
+                let engine_ref = engine.expect("checked above");
+                rt.spawn(async move { run_download(&engine_ref, &req_ref, tx, cancel).await })
+            }
         };
 
         while let Some(ev) = rx.recv().await {
@@ -1478,6 +1587,24 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             let url = url.trim().to_string();
             if let Err(e) = validate_url(&url) {
                 toast(&ui, &e.to_string());
+                return;
+            }
+            // Route direct file URLs (GitHub .zip/.exe/.apk/.pdf/.tar.gz etc.)
+            // straight to the safe resumable HTTP downloader instead of yt-dlp.
+            if mediax_core::core::platform_detector::looks_like_direct_file(&url) {
+                let filename = mediax_core::core::platform_detector::filename_from_url(&url);
+                let cat = direct_file_category(&url);
+                let dir = organized_dir_for(&ctx, &url, None, None, None, cat);
+                let dest = dir.join(&filename);
+                let mut req = base_request(&ctx, &url, &filename);
+                req.output_template = dest.to_string_lossy().to_string();
+                push_request(
+                    &ctx,
+                    req,
+                    Priority::Normal,
+                    &format!("Queued direct download: {}", filename),
+                );
+                ui.set_current_page(6);
                 return;
             }
             // Cancel any previous in-flight fetch cleanly.
@@ -1887,6 +2014,24 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 toast(&ui, &e.to_string());
                 return;
             }
+            // Route direct file URLs (GitHub .zip/.exe/.apk/.pdf/.tar.gz etc.)
+            // straight to the safe resumable HTTP downloader instead of yt-dlp.
+            if mediax_core::core::platform_detector::looks_like_direct_file(&url) {
+                let filename = mediax_core::core::platform_detector::filename_from_url(&url);
+                let cat = direct_file_category(&url);
+                let dir = organized_dir_for(&ctx, &url, None, None, None, cat);
+                let dest = dir.join(&filename);
+                let mut req = base_request(&ctx, &url, &filename);
+                req.output_template = dest.to_string_lossy().to_string();
+                push_request(
+                    &ctx,
+                    req,
+                    Priority::Normal,
+                    &format!("Queued direct download: {}", filename),
+                );
+                ui.set_current_page(6);
+                return;
+            }
             ui.set_pl_busy(true);
             let ctx = ctx.clone();
             let rt = ctx.rt.clone();
@@ -2132,19 +2277,20 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
     {
         let ctx2 = ctx.clone();
         ui.on_download_selected_playlist(move || {
-            let arg = ctx2.playlist_plan.lock().unwrap().playlist_items_arg();
-            let Some(arg) = arg else {
+            let selected = ctx2.playlist_plan.lock().unwrap().selected_indices();
+            if selected.is_empty() {
                 ui_set(ctx2.ui.clone(), |ui| {
                     toast(ui, "Select at least one playlist entry first.")
                 });
                 return;
-            };
-            download_playlist(&ctx2, Some(arg), "Queued selected playlist items");
+            }
+            enqueue_playlist_entries(&ctx2, &selected);
         });
         let ctx2 = ctx.clone();
         ui.on_download_full_playlist(move || {
             let total = ctx2.playlist_entries.lock().unwrap().len();
-            download_playlist(&ctx2, Some(format!("1-{}", total)), "Queued full playlist");
+            let all: Vec<usize> = (0..total).collect();
+            enqueue_playlist_entries(&ctx2, &all);
         });
     }
 
@@ -3876,6 +4022,111 @@ fn find_history(ctx: &Arc<Ctx>, id: i64) -> Option<mediax_core::storage::databas
         .find(|r| r.id == id)
 }
 
+fn enqueue_playlist_entries(ctx: &Arc<Ctx>, indices: &[usize]) {
+    let Some(pl) = ctx.playlist.lock().unwrap().clone() else {
+        return;
+    };
+    let entries = ctx.playlist_entries.lock().unwrap().clone();
+    if entries.is_empty() || indices.is_empty() {
+        return;
+    }
+    let (mode_idx, qual_idx, vext_idx, aext_idx) = match ctx.ui.upgrade() {
+        Some(ui) => (
+            ui.get_pl_mode_index(),
+            ui.get_pl_quality_index(),
+            ui.get_pl_video_ext_index(),
+            ui.get_pl_audio_ext_index(),
+        ),
+        None => (0, 0, 0, 0),
+    };
+    let pl_url = pl.webpage_url.clone().unwrap_or_default();
+    let mut queued = 0usize;
+    for &idx in indices {
+        let Some(entry) = entries.get(idx) else {
+            continue;
+        };
+        let entry_url = entry
+            .webpage_url
+            .clone()
+            .or_else(|| entry.url.clone())
+            .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
+            .unwrap_or_else(|| {
+                let id = entry.id.trim();
+                if id.len() == 11 {
+                    format!("https://www.youtube.com/watch?v={}", id)
+                } else {
+                    String::new()
+                }
+            });
+        if entry_url.is_empty() {
+            continue;
+        }
+        let title = if entry.title.trim().is_empty() {
+            format!("{} — item {}", pl.title, idx + 1)
+        } else {
+            format!("{}. {}", idx + 1, entry.title.trim())
+        };
+        let mut req = base_request(ctx, &entry_url, &title);
+        req.output_template = organized_template_for(
+            ctx,
+            if pl_url.is_empty() {
+                &entry_url
+            } else {
+                &pl_url
+            },
+            None,
+            pl.uploader.as_deref(),
+            Some(&pl.title),
+            if mode_idx == 1 {
+                MediaCategory::Audio
+            } else {
+                MediaCategory::Playlists
+            },
+            None,
+        );
+        req.embed_metadata = true;
+        req.embed_thumbnail = true;
+        if mode_idx == 1 {
+            req.kind = DownloadKind::Audio;
+            req.format_selector = "bestaudio/best".to_string();
+            req.audio_codec = Some(match aext_idx {
+                1 => AudioCodec::M4a,
+                2 => AudioCodec::Flac,
+                3 => AudioCodec::Original,
+                _ => AudioCodec::Mp3,
+            });
+        } else {
+            req.kind = DownloadKind::Video;
+            let max_height = match qual_idx {
+                1 => Some(1080),
+                2 => Some(720),
+                3 => Some(480),
+                4 => Some(360),
+                _ => None,
+            };
+            req.format_selector = fs::best_video_audio(max_height);
+            let ext = match vext_idx {
+                1 => "mkv",
+                2 => "webm",
+                _ => "mp4",
+            };
+            req.extra_args.push("--merge-output-format".to_string());
+            req.extra_args.push(ext.to_string());
+        }
+        let id = ctx.queue.lock().unwrap().push(req, Priority::Normal);
+        queued += 1;
+        let _ = id;
+    }
+    pump_queue(ctx);
+    ui_set(ctx.ui.clone(), move |ui| {
+        let c = ui_ctx(ui);
+        sync_queue_model(ui, &c);
+        ui.set_current_page(6);
+        toast(ui, &format!("Queued {} video(s) in line.", queued));
+    });
+}
+
+#[allow(dead_code)]
 fn download_playlist(ctx: &Arc<Ctx>, items_arg: Option<String>, msg: &str) {
     let Some(pl) = ctx.playlist.lock().unwrap().clone() else {
         return;
