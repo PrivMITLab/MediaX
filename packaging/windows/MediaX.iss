@@ -2,7 +2,7 @@
 ; Compiled by CI (build.yml) with Inno Setup 6.
 
 #define MyAppName "MediaX"
-#define MyAppVersion "0.3.0"
+#define MyAppVersion "0.4.0"
 #define MyAppPublisher "PrivMITLab"
 #define MyAppURL "https://github.com/PrivMITLab/MediaX"
 #define MyAppExeName "MediaX.exe"

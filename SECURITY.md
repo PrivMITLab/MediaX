@@ -7,7 +7,7 @@ Only the latest release receives security fixes. The version is read from the re
 
 | Version | Supported |
 | --- | --- |
-| 0.3.0 | Yes |
+| 0.4.0 | Yes |
 
 ## Subprocess safety
 
