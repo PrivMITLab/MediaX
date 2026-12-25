@@ -646,7 +646,7 @@ fn organized_dir_for(
 ) -> PathBuf {
     let s = ctx.settings.lock().unwrap().clone();
     let base = if s.download_dir.is_empty() {
-        mediax_core::platform::default_download_dir().unwrap_or_else(|| PathBuf::from("."))
+        mediax_core::platform::default_download_dir().unwrap_or_else(|_| PathBuf::from("."))
     } else {
         PathBuf::from(&s.download_dir)
     };
@@ -1376,7 +1376,7 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             req.output_template = organized_template_for(
                 &ctx,
                 &url,
-                info.extractor.as_deref(),
+                info.extractor_key.as_deref(),
                 info.uploader.as_deref(),
                 None,
                 MediaCategory::Audio,
@@ -1553,7 +1553,7 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             req.output_template = organized_template_for(
                 &ctx,
                 &url,
-                info.extractor.as_deref(),
+                info.extractor_key.as_deref(),
                 info.uploader.as_deref(),
                 None,
                 MediaCategory::Video,
@@ -1600,7 +1600,7 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             req.output_template = organized_template_for(
                 &ctx,
                 &url,
-                info.extractor.as_deref(),
+                info.extractor_key.as_deref(),
                 info.uploader.as_deref(),
                 None,
                 MediaCategory::Video,
@@ -1647,7 +1647,7 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             req.output_template = organized_template_for(
                 &ctx,
                 &url,
-                info.extractor.as_deref(),
+                info.extractor_key.as_deref(),
                 info.uploader.as_deref(),
                 None,
                 MediaCategory::Audio,
@@ -1713,7 +1713,7 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             let dir = organized_dir_for(
                 &ctx,
                 &_url,
-                info.extractor.as_deref(),
+                info.extractor_key.as_deref(),
                 info.uploader.as_deref(),
                 None,
                 MediaCategory::Subtitles,
@@ -1950,7 +1950,7 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
                         info.title.clone(),
                         info.thumbnail.clone(),
                         info.webpage_url.clone().unwrap_or_else(|| info.id.clone()),
-                        info.extractor.clone(),
+                        info.extractor_key.clone(),
                         info.uploader.clone(),
                     ),
                     None => (String::new(), None, String::new(), None, None),
@@ -3371,14 +3371,7 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 2 => "ts",
                 _ => "mp4",
             };
-            let dir = organized_dir_for(
-                &ctx,
-                &url,
-                None,
-                None,
-                None,
-                MediaCategory::Live,
-            );
+            let dir = organized_dir_for(&ctx, &url, None, None, None, MediaCategory::Live);
             let out_tmpl = dir
                 .join("%(title)s [live].%(ext)s")
                 .to_string_lossy()
