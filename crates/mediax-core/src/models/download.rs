@@ -93,6 +93,18 @@ pub struct DownloadRequest {
     pub playlist_items: Option<String>,
     /// Display title used by the queue UI.
     pub display_title: String,
+    /// Optional clip start timestamp (`HH:MM:SS` or seconds).
+    #[serde(default)]
+    pub clip_start: Option<String>,
+    /// Optional clip end timestamp (`HH:MM:SS` or seconds).
+    #[serde(default)]
+    pub clip_end: Option<String>,
+    /// Remove sponsor segments using yt-dlp SponsorBlock integration.
+    #[serde(default)]
+    pub sponsorblock_remove: bool,
+    /// Split output into separate files by embedded chapters.
+    #[serde(default)]
+    pub split_chapters: bool,
 }
 
 impl Default for DownloadRequest {
@@ -118,6 +130,10 @@ impl Default for DownloadRequest {
             socket_timeout: None,
             extra_args: Vec::new(),
             display_title: String::new(),
+            clip_start: None,
+            clip_end: None,
+            sponsorblock_remove: false,
+            split_chapters: false,
         }
     }
 }

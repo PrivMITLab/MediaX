@@ -1573,7 +1573,56 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             req.embed_subtitles = ui.get_embed_subs();
             req.embed_thumbnail = ui.get_embed_thumb();
             req.embed_metadata = ui.get_embed_meta();
+            let cs = ui.get_clip_start().trim().to_string();
+            let ce = ui.get_clip_end().trim().to_string();
+            req.clip_start = if cs.is_empty() { None } else { Some(cs) };
+            req.clip_end = if ce.is_empty() { None } else { Some(ce) };
+            req.sponsorblock_remove = ui.get_sponsorblock();
+            req.split_chapters = ui.get_split_chapters();
             push_request(&ctx, req, Priority::Normal, "Queued video download");
+        });
+    }
+
+    {
+        let ctx = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_queue_batch_urls(move |raw| {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let normalized = raw.replace([',', ' '], "\n");
+            let parsed = mediax_core::core::batch::parse_batch_urls(&normalized);
+            if parsed.valid.is_empty() {
+                toast(&ui, "No valid http(s) URLs found in batch input.");
+                return;
+            }
+            let count = parsed.valid.len();
+            for url in parsed.valid {
+                let mut req = base_request(&ctx, &url, &url);
+                req.kind = DownloadKind::Video;
+                req.format_selector = fs::best_video_audio(None);
+                req.output_template = organized_template_for(
+                    &ctx,
+                    &url,
+                    None,
+                    None,
+                    None,
+                    MediaCategory::Video,
+                    None,
+                );
+                req.embed_thumbnail = ui.get_embed_thumb();
+                req.embed_metadata = ui.get_embed_meta();
+                req.sponsorblock_remove = ui.get_sponsorblock();
+                push_request(&ctx, req, Priority::Normal, "Queued from batch import");
+            }
+            ui.set_batch_text("".into());
+            toast(
+                &ui,
+                &format!(
+                    "Queued {} URLs ({} dupes, {} invalid skipped).",
+                    count,
+                    parsed.duplicates,
+                    parsed.invalid.len()
+                ),
+            );
         });
     }
 
@@ -2426,6 +2475,42 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             let ui = w.upgrade().expect("ui handle dropped");
             let ctx = ui_ctx(&ui);
             sync_library_model(&ui, &ctx);
+        });
+        let ctx2 = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_hash_library_file(move |i| {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let path = ui
+                .get_library_files()
+                .row_data(i as usize)
+                .map(|r| r.path.to_string());
+            let Some(p) = path else {
+                return;
+            };
+            toast(&ui, "Computing SHA-256...");
+            let ui_w = ctx2.ui.clone();
+            let rt = ctx2.rt.clone();
+            rt.spawn(async move {
+                let p_buf = PathBuf::from(&p);
+                let res = tokio::task::spawn_blocking(move || {
+                    mediax_core::core::checksum::compute_sha256(&p_buf)
+                })
+                .await;
+                match res {
+                    Ok(Ok(hash)) => ui_set(ui_w, move |ui| {
+                        if let Ok(mut cb) = arboard::Clipboard::new() {
+                            let _ = cb.set_text(hash.clone());
+                        }
+                        toast(
+                            ui,
+                            &format!("SHA-256 copied: {}...", &hash[..16.min(hash.len())]),
+                        );
+                    }),
+                    _ => ui_set(ui_w, |ui| {
+                        toast(ui, "Failed to compute SHA-256.");
+                    }),
+                }
+            });
         });
         let w = weak_ui.clone();
         ui.on_open_library_file(move |i| {

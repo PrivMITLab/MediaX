@@ -223,6 +223,21 @@ impl YtDlp {
         if req.embed_metadata {
             a.push("--embed-metadata".into());
         }
+        if let Some(section) = format_clip_section(
+            req.clip_start.as_deref(),
+            req.clip_end.as_deref(),
+        ) {
+            a.push("--download-sections".into());
+            a.push(section);
+            a.push("--force-keyframes-at-cuts".into());
+        }
+        if req.sponsorblock_remove {
+            a.push("--sponsorblock-remove".into());
+            a.push("sponsor".into());
+        }
+        if req.split_chapters {
+            a.push("--split-chapters".into());
+        }
         if let Some(rl) = &req.rate_limit {
             if !rl.is_empty() {
                 a.push("-r".into());
@@ -287,6 +302,29 @@ impl YtDlp {
             }
         }
         Ok(found)
+    }
+}
+
+/// Validate a clip timestamp (`HH:MM:SS`, `MM:SS`, or seconds).
+pub fn is_valid_timestamp(s: &str) -> bool {
+    let t = s.trim();
+    if t.is_empty() || t.len() > 12 {
+        return false;
+    }
+    t.chars().all(|c| c.is_ascii_digit() || c == ':') && t.chars().any(|c| c.is_ascii_digit())
+}
+
+/// Build a safe yt-dlp `--download-sections` value (`*start-end`).
+pub fn format_clip_section(start: Option<&str>, end: Option<&str>) -> Option<String> {
+    let s = start.map(str::trim).filter(|x| !x.is_empty());
+    let e = end.map(str::trim).filter(|x| !x.is_empty());
+    match (s, e) {
+        (Some(st), Some(en)) if is_valid_timestamp(st) && is_valid_timestamp(en) => {
+            Some(format!("*{}-{}", st, en))
+        }
+        (Some(st), None) if is_valid_timestamp(st) => Some(format!("*{}-inf", st)),
+        (None, Some(en)) if is_valid_timestamp(en) => Some(format!("*0-{}", en)),
+        _ => None,
     }
 }
 
@@ -392,6 +430,43 @@ mod tests {
         let expected = "best[acodec!=none][vcodec!=none][height<=720][ext=mp4]/best[acodec!=none][vcodec!=none][height<=720]/best[acodec!=none][vcodec!=none]/best";
         assert!(args.contains(&expected.to_string()));
         assert_eq!(*args.last().unwrap(), "https://example.com/v");
+    }
+
+    #[test]
+    fn clip_sponsorblock_and_chapters_args() {
+        let req = DownloadRequest {
+            url: "https://example.com/v".into(),
+            format_selector: "best".into(),
+            clip_start: Some("00:01:00".into()),
+            clip_end: Some("00:02:30".into()),
+            sponsorblock_remove: true,
+            split_chapters: true,
+            ..Default::default()
+        };
+        let args = YtDlp::build_download_args(&req);
+        let i = args
+            .iter()
+            .position(|a| a == "--download-sections")
+            .unwrap();
+        assert_eq!(args[i + 1], "*00:01:00-00:02:30");
+        assert!(args.contains(&"--force-keyframes-at-cuts".to_string()));
+        assert!(args.contains(&"--sponsorblock-remove".to_string()));
+        assert!(args.contains(&"sponsor".to_string()));
+        assert!(args.contains(&"--split-chapters".to_string()));
+    }
+
+    #[test]
+    fn rejects_unsafe_clip_timestamps() {
+        assert_eq!(format_clip_section(Some("00:10;rm"), Some("00:20")), None);
+        assert_eq!(format_clip_section(Some(""), Some("")), None);
+        assert_eq!(
+            format_clip_section(Some("00:10"), None),
+            Some("*00:10-inf".to_string())
+        );
+        assert_eq!(
+            format_clip_section(None, Some("01:00")),
+            Some("*0-01:00".to_string())
+        );
     }
 
     #[test]

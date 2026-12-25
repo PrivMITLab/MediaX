@@ -51,6 +51,11 @@ export component AppWindow inherits Window {
     in-out property <bool> embed-subs;
     in-out property <bool> embed-thumb;
     in-out property <bool> embed-meta;
+    in-out property <string> clip-start;
+    in-out property <string> clip-end;
+    in-out property <bool> sponsorblock;
+    in-out property <bool> split-chapters;
+    in-out property <string> batch-text;
     // Optional rename for the next download ("Save as" field).
     in-out property <string> save-as;
     // Best-format recommendation + merge container info chips.
@@ -214,6 +219,7 @@ export component AppWindow inherits Window {
     callback cancel-fetch();
     callback start-auto-download(int);
     callback quick-audio-download();
+    callback queue-batch-urls(string);
     callback start-manual-merge();
     callback start-audio-download(int, int);
     callback watch-video();
@@ -245,6 +251,7 @@ export component AppWindow inherits Window {
     callback cancel-conversion();
     callback refresh-library();
     callback open-library-file(int);
+    callback hash-library-file(int);
     callback play-local-file();
     callback refresh-history(string, string);
     callback open-history-location(int);
@@ -528,6 +535,11 @@ export component AppWindow inherits Window {
                         embed-subs <=> embed-subs;
                         embed-thumb <=> embed-thumb;
                         embed-meta <=> embed-meta;
+                        clip-start <=> clip-start;
+                        clip-end <=> clip-end;
+                        sponsorblock <=> sponsorblock;
+                        split-chapters <=> split-chapters;
+                        batch-text <=> batch-text;
                         best-video-info: best-video-info;
                         best-audio-info: best-audio-info;
                         merge-info: merge-info;
@@ -539,6 +551,7 @@ export component AppWindow inherits Window {
                         cancel-fetch() => { cancel-fetch(); }
                         start-download(idx) => { start-auto-download(idx); }
                         quick-audio-download() => { quick-audio-download(); }
+                        queue-batch-urls(t) => { queue-batch-urls(t); }
                         watch-video() => { watch-video(); }
                         open-in-browser() => { open-in-browser(); }
                         save-thumbnail() => { save-video-thumbnail(); }
@@ -678,6 +691,7 @@ export component AppWindow inherits Window {
                         choose-dir => { choose-download-dir(); }
                         play-local => { play-local-file(); }
                         open-file(i) => { open-library-file(i); }
+                        hash-file(i) => { hash-library-file(i); }
                     }
                     if current-page == 11 : PageHistory {
                         rows: history-rows;

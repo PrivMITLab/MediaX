@@ -1,5 +1,7 @@
 //! Download orchestration, queue, progress and format selection logic.
 
+pub mod batch;
+pub mod checksum;
 pub mod downloader;
 pub mod format_selector;
 pub mod history;
