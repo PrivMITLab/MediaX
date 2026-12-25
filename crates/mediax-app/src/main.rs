@@ -242,7 +242,9 @@ fn sync_queue_model(ui: &AppWindow, ctx: &Ctx) {
             let state = it.state;
             all_c += 1;
             match state {
-                DownloadState::Downloading | DownloadState::Extracting | DownloadState::Processing => {
+                DownloadState::Downloading
+                | DownloadState::Extracting
+                | DownloadState::Processing => {
                     active_c += 1;
                     if let Some(s) = it.progress.speed {
                         if s > 0.0 {
@@ -310,7 +312,11 @@ fn sync_queue_model(ui: &AppWindow, ctx: &Ctx) {
         hist.iter().map(|v| (*v / denom) as f32).collect()
     };
     ui.set_total_speed_label(if total_bps > 0.0 {
-        format!("{}/s", mediax_core::models::video::human_size(total_bps as u64)).into()
+        format!(
+            "{}/s",
+            mediax_core::models::video::human_size(total_bps as u64)
+        )
+        .into()
     } else {
         "0 B/s".into()
     });
