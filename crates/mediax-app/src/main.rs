@@ -3896,7 +3896,7 @@ async fn fast_fetch_thumbnail(
     if let Some(turl) = direct_thumb_url {
         let turl = turl.trim();
         if !turl.is_empty() {
-            let dest = ctx.thumb_dir.join(format!("{}.img", hash_name(page_url)));
+            let dest = ctx.thumb_dir.join(format!("{}.jpg", hash_name(page_url)));
             if dest.is_file() {
                 return Some(dest);
             }
@@ -3921,7 +3921,12 @@ fn hash_name(url: &str) -> String {
 /// image is built on the UI thread. Returns None when the file cannot be
 /// read or decoded, which the UI shows as a "No preview available" tile.
 fn load_thumbnail_rgba(path: &Path) -> Option<(Vec<u8>, u32, u32)> {
-    let img = image::ImageReader::open(path).ok()?.decode().ok()?;
+    let img = image::ImageReader::open(path)
+        .ok()?
+        .with_guessed_format()
+        .ok()?
+        .decode()
+        .ok()?;
     let img = if img.width() > 480 {
         img.resize(480, 10_000, image::imageops::FilterType::Triangle)
     } else {
