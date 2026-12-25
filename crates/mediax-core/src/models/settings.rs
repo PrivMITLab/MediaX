@@ -52,6 +52,9 @@ pub struct AppSettings {
     /// Optional `YYYY-MM/` subfolder by download month.
     #[serde(default)]
     pub organize_by_date: bool,
+    /// Disable shimmer/transition animations for low-resource or accessibility mode.
+    #[serde(default)]
+    pub reduced_motion: bool,
 }
 
 impl Default for AppSettings {
@@ -76,6 +79,7 @@ impl Default for AppSettings {
             organize_by_playlist: true,
             organize_by_channel: false,
             organize_by_date: false,
+            reduced_motion: false,
         }
     }
 }

@@ -707,6 +707,8 @@ export component PageFormats inherits Rectangle {
 // ---------------------------------------------------------------------------
 export component PageQueue inherits Rectangle {
     in property <[QueueItemData]> queue-items;
+    in-out property <string> queue-filter;
+    in-out property <string> queue-search;
     callback cancel-download(int);
     callback pause-download(int);
     callback resume-download(int);
@@ -715,6 +717,7 @@ export component PageQueue inherits Rectangle {
     callback retry-all-failed;
     callback open-logs;
     callback open-output(int);
+    callback apply-filter(string, string);
 
     background: transparent;
 
@@ -726,8 +729,19 @@ export component PageQueue inherits Rectangle {
         }
 
         HorizontalLayout {
-            spacing: 10px;
+            spacing: 8px;
             alignment: start;
+            Button { text: "All"; clicked => { root.queue-filter = ""; root.apply-filter("", root.queue-search); } }
+            Button { text: "Active"; clicked => { root.queue-filter = "Downloading"; root.apply-filter("Downloading", root.queue-search); } }
+            Button { text: "Queued"; clicked => { root.queue-filter = "Queued"; root.apply-filter("Queued", root.queue-search); } }
+            Button { text: "Completed"; clicked => { root.queue-filter = "Completed"; root.apply-filter("Completed", root.queue-search); } }
+            Button { text: "Failed"; clicked => { root.queue-filter = "Failed"; root.apply-filter("Failed", root.queue-search); } }
+            q-search := LineEdit {
+                width: 210px;
+                text <=> root.queue-search;
+                placeholder-text: "Search downloads...";
+                edited(s) => { root.apply-filter(root.queue-filter, s); }
+            }
             Button { text: "Clear finished"; clicked => { root.clear-finished(); } }
             Button { text: "Retry all failed"; clicked => { root.retry-all-failed(); } }
             Button { text: "View logs"; clicked => { root.open-logs(); } }
@@ -1294,6 +1308,7 @@ export component PageLibrary inherits Rectangle {
     callback play-local;
     callback open-file(int);
     callback hash-file(int);
+    callback check-duplicates;
 
     background: transparent;
 
@@ -1310,6 +1325,7 @@ export component PageLibrary inherits Rectangle {
             alignment: start;
             Button { text: "Refresh"; clicked => { root.refresh(); } }
             Button { text: "Change folder"; clicked => { root.choose-dir(); } }
+            Button { text: "Check duplicates"; clicked => { root.check-duplicates(); } }
             Button { text: "▶ Play local file"; clicked => { root.play-local(); } }
         }
 
@@ -1469,6 +1485,7 @@ export component PageSettings inherits Rectangle {
     in-out property <bool> organize-by-playlist;
     in-out property <bool> organize-by-channel;
     in-out property <bool> organize-by-date;
+    in-out property <bool> reduced-motion;
     in property <string> folder-preview;
 
     callback save-settings;
@@ -1596,12 +1613,13 @@ export component PageSettings inherits Rectangle {
             }
 
             Card {
-                height: 130px;
+                height: 162px;
                 VerticalLayout {
                     padding: 14px;
                     spacing: 10px;
                     Text { text: "Appearance & notifications"; font-size: 15px; font-weight: 700; color: Theme.text; }
                     Switch { text: "Dark theme"; checked <=> root.dark-theme; toggled => { root.toggle-theme(self.checked); } }
+                    Switch { text: "Reduced-motion mode (lighter animations for older PCs)"; checked <=> root.reduced-motion; }
                     Switch { text: "Show notifications when downloads finish"; checked <=> root.notifications; }
                 }
             }

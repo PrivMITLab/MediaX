@@ -76,6 +76,8 @@ export component AppWindow inherits Window {
 
     // ----- queue -----------------------------------------------------------
     in-out property <[QueueItemData]> queue-items;
+    in-out property <string> queue-filter;
+    in-out property <string> queue-search;
 
     // ----- playlist --------------------------------------------------------
     in-out property <string> pl-title;
@@ -244,6 +246,7 @@ export component AppWindow inherits Window {
     callback queue-retry(int);
     callback queue-clear-finished();
     callback queue-retry-all-failed();
+    callback queue-filter-changed(string, string);
     callback queue-open-output(int);
     callback pick-conv-input();
     callback pick-conv-output();
@@ -252,6 +255,7 @@ export component AppWindow inherits Window {
     callback refresh-library();
     callback open-library-file(int);
     callback hash-library-file(int);
+    callback check-library-duplicates();
     callback play-local-file();
     callback refresh-history(string, string);
     callback open-history-location(int);
@@ -621,6 +625,9 @@ export component AppWindow inherits Window {
                     }
                     if current-page == 6 : PageQueue {
                         queue-items: queue-items;
+                        queue-filter <=> queue-filter;
+                        queue-search <=> queue-search;
+                        apply-filter(f, q) => { queue-filter-changed(f, q); }
                         cancel-download(id) => { queue-cancel(id); }
                         pause-download(id) => { queue-pause(id); }
                         resume-download(id) => { queue-resume(id); }
@@ -692,6 +699,7 @@ export component AppWindow inherits Window {
                         play-local => { play-local-file(); }
                         open-file(i) => { open-library-file(i); }
                         hash-file(i) => { hash-library-file(i); }
+                        check-duplicates => { check-library-duplicates(); }
                     }
                     if current-page == 11 : PageHistory {
                         rows: history-rows;
@@ -725,6 +733,7 @@ export component AppWindow inherits Window {
                         organize-by-playlist <=> organize-by-playlist;
                         organize-by-channel <=> organize-by-channel;
                         organize-by-date <=> organize-by-date;
+                        reduced-motion <=> Theme.reduced-motion;
                         folder-preview: folder-preview;
                         save-settings => { save-settings(); }
                         choose-dir => { choose-download-dir(); }

@@ -225,11 +225,22 @@ fn sanitize_filename(name: &str) -> String {
 }
 
 fn sync_queue_model(ui: &AppWindow, ctx: &Ctx) {
+    let filter = ui.get_queue_filter().trim().to_string();
+    let search = ui.get_queue_search().trim().to_lowercase();
     let items: Vec<QueueItemData> = ctx
         .queue
         .lock()
         .unwrap()
         .items()
+        .filter(|it| filter.is_empty() || it.state.label().eq_ignore_ascii_case(&filter))
+        .filter(|it| {
+            if search.is_empty() {
+                return true;
+            }
+            let title = display_title_of(&it.request).to_lowercase();
+            let url = it.request.url.to_lowercase();
+            title.contains(&search) || url.contains(&search)
+        })
         .map(|it| {
             let state = it.state;
             QueueItemData {
@@ -965,6 +976,7 @@ fn apply_settings_to_ui(ui: &AppWindow, s: &AppSettings) {
     ui.set_organize_by_playlist(s.organize_by_playlist);
     ui.set_organize_by_channel(s.organize_by_channel);
     ui.set_organize_by_date(s.organize_by_date);
+    ui.global::<Theme>().set_reduced_motion(s.reduced_motion);
     sync_folder_preview_from_ui(ui);
     ui.set_socket_timeout(30);
 }
@@ -2119,6 +2131,15 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             });
         });
         let ctx2 = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_queue_filter_changed(move |f, q| {
+            if let Some(ui) = w.upgrade() {
+                ui.set_queue_filter(f);
+                ui.set_queue_search(q);
+                sync_queue_model(&ui, &ctx2);
+            }
+        });
+        let ctx2 = ctx.clone();
         ui.on_queue_clear_finished(move || {
             ctx2.queue.lock().unwrap().clear_finished();
             let ctx = ctx2.clone();
@@ -2512,6 +2533,52 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 }
             });
         });
+        let ctx2 = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_check_library_duplicates(move || {
+            let ui = w.upgrade().expect("ui handle dropped");
+            let mut paths = Vec::new();
+            let model = ui.get_library_files();
+            for idx in 0..model.row_count() {
+                if let Some(row) = model.row_data(idx) {
+                    paths.push(PathBuf::from(row.path.to_string()));
+                }
+            }
+            if paths.len() < 2 {
+                toast(&ui, "No duplicate files found.");
+                return;
+            }
+            toast(&ui, "Scanning library for duplicates (SHA-256)...");
+            let ui_w = ctx2.ui.clone();
+            let rt = ctx2.rt.clone();
+            rt.spawn(async move {
+                let res = tokio::task::spawn_blocking(move || {
+                    mediax_core::core::checksum::find_duplicates(&paths)
+                })
+                .await;
+                match res {
+                    Ok(groups) if groups.is_empty() => ui_set(ui_w, |ui| {
+                        toast(ui, "No duplicate files found.");
+                    }),
+                    Ok(groups) => {
+                        let extra: usize = groups.iter().map(|g| g.len().saturating_sub(1)).sum();
+                        let gcount = groups.len();
+                        ui_set(ui_w, move |ui| {
+                            toast(
+                                ui,
+                                &format!(
+                                    "Found {} duplicate group(s) ({} extra file(s); nothing deleted).",
+                                    gcount, extra
+                                ),
+                            );
+                        });
+                    }
+                    Err(_) => ui_set(ui_w, |ui| {
+                        toast(ui, "Duplicate scan failed.");
+                    }),
+                }
+            });
+        });
         let w = weak_ui.clone();
         ui.on_open_library_file(move |i| {
             let ui = w.upgrade().expect("ui handle dropped");
@@ -2644,6 +2711,7 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             s.organize_by_playlist = ui.get_organize_by_playlist();
             s.organize_by_channel = ui.get_organize_by_channel();
             s.organize_by_date = ui.get_organize_by_date();
+            s.reduced_motion = ui.global::<Theme>().get_reduced_motion();
             sync_folder_preview_from_ui(&ui);
             if !s.schedule_time.is_empty()
                 && scheduler::scheduled_time_to_unix_ms(&s.schedule_time, 0).is_err()
