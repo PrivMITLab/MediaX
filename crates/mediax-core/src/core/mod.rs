@@ -6,6 +6,7 @@ pub mod history;
 pub mod image_downloader;
 pub mod live_stream;
 pub mod metadata;
+pub mod organizer;
 pub mod platform_detector;
 pub mod playlist;
 pub mod process_manager;

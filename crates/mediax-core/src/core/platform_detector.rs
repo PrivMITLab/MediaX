@@ -6,12 +6,14 @@ pub enum Platform {
     YouTube,
     Instagram,
     Facebook,
+    Pinterest,
     TikTok,
     TwitterX,
     Reddit,
     Vimeo,
     Dailymotion,
     Twitch,
+    SoundCloud,
     DirectImage,
     Other,
 }
@@ -22,14 +24,34 @@ impl Platform {
             Platform::YouTube => "YouTube",
             Platform::Instagram => "Instagram",
             Platform::Facebook => "Facebook",
+            Platform::Pinterest => "Pinterest",
             Platform::TikTok => "TikTok",
             Platform::TwitterX => "X / Twitter",
             Platform::Reddit => "Reddit",
             Platform::Vimeo => "Vimeo",
             Platform::Dailymotion => "Dailymotion",
             Platform::Twitch => "Twitch",
+            Platform::SoundCloud => "SoundCloud",
             Platform::DirectImage => "Direct Image",
             Platform::Other => "Other / Generic",
+        }
+    }
+
+    pub fn folder_name(self) -> &'static str {
+        match self {
+            Platform::YouTube => "YouTube",
+            Platform::Instagram => "Instagram",
+            Platform::Facebook => "Facebook",
+            Platform::Pinterest => "Pinterest",
+            Platform::TikTok => "TikTok",
+            Platform::TwitterX => "X",
+            Platform::Reddit => "Reddit",
+            Platform::Vimeo => "Vimeo",
+            Platform::Dailymotion => "Dailymotion",
+            Platform::Twitch => "Twitch",
+            Platform::SoundCloud => "SoundCloud",
+            Platform::DirectImage => "Direct",
+            Platform::Other => "Other",
         }
     }
 
@@ -38,12 +60,14 @@ impl Platform {
             Platform::YouTube => "Supported (videos, Shorts, playlists, live)",
             Platform::Instagram => "Public Reels & video posts; photo-only/private limited",
             Platform::Facebook => "Public videos, Reels & Watch; private restricted",
+            Platform::Pinterest => "Public video pins & thumbnails via yt-dlp",
             Platform::TikTok => "Supported (public videos)",
             Platform::TwitterX => "Supported (public video posts)",
             Platform::Reddit => "Supported (public videos)",
             Platform::Vimeo => "Supported (public videos)",
             Platform::Dailymotion => "Supported (public videos)",
             Platform::Twitch => "Supported (VODs & live streams)",
+            Platform::SoundCloud => "Supported (public tracks & sets)",
             Platform::DirectImage => "Use Image Downloader (magic-byte verified)",
             Platform::Other => "Checked by installed yt-dlp extractors",
         }
@@ -101,6 +125,8 @@ pub fn detect_platform(url: &str) -> Platform {
         Platform::Instagram
     } else if u.contains("facebook.com") || u.contains("fb.watch") {
         Platform::Facebook
+    } else if u.contains("pinterest.") || u.contains("pin.it") {
+        Platform::Pinterest
     } else if u.contains("tiktok.com") {
         Platform::TikTok
     } else if u.contains("twitter.com") || u.contains("x.com") {
@@ -113,9 +139,76 @@ pub fn detect_platform(url: &str) -> Platform {
         Platform::Dailymotion
     } else if u.contains("twitch.tv") {
         Platform::Twitch
+    } else if u.contains("soundcloud.com") {
+        Platform::SoundCloud
     } else {
         Platform::Other
     }
+}
+
+/// Normalize a yt-dlp extractor key or URL into a clean, safe folder name.
+/// Works automatically across all 1,000+ yt-dlp supported sites.
+pub fn platform_folder_name(url: &str, extractor: Option<&str>) -> String {
+    if let Some(ext) = extractor {
+        let base = ext
+            .trim()
+            .split(':')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_lowercase();
+        if !base.is_empty() && base != "generic" {
+            let mapped = match base.as_str() {
+                "youtube" | "youtubetab" | "youtubeplaylist" | "youtubeshorts" | "youtubelive" => {
+                    "YouTube"
+                }
+                "instagram" | "instagramstory" | "instagramuser" => "Instagram",
+                "facebook" | "facebookreel" => "Facebook",
+                "pinterest" | "pinterestcollection" => "Pinterest",
+                "tiktok" | "tiktokuser" => "TikTok",
+                "twitter" | "x" => "X",
+                "reddit" | "redditr" => "Reddit",
+                "vimeo" => "Vimeo",
+                "dailymotion" => "Dailymotion",
+                "twitch" => "Twitch",
+                "soundcloud" => "SoundCloud",
+                "bilibili" => "Bilibili",
+                _ => {
+                    let mut chars = base.chars();
+                    let titled = match chars.next() {
+                        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                        None => "Other".to_string(),
+                    };
+                    return crate::storage::filesystem::sanitize_filename(&titled);
+                }
+            };
+            return mapped.to_string();
+        }
+    }
+
+    let p = detect_platform(url);
+    if p != Platform::Other {
+        return p.folder_name().to_string();
+    }
+
+    // Fallback to clean host name for unknown URLs (e.g. `example.com` -> `example`).
+    if let Some(rest) = url
+        .trim()
+        .strip_prefix("https://")
+        .or_else(|| url.trim().strip_prefix("http://"))
+    {
+        let host = rest.split('/').next().unwrap_or("");
+        let host = host.strip_prefix("www.").unwrap_or(host);
+        let name = host.split('.').next().unwrap_or("").trim();
+        if !name.is_empty() {
+            let mut chars = name.chars();
+            if let Some(first) = chars.next() {
+                let titled = first.to_uppercase().collect::<String>() + chars.as_str();
+                return crate::storage::filesystem::sanitize_filename(&titled);
+            }
+        }
+    }
+    "Other".to_string()
 }
 
 /// Classify expected content type from a URL.

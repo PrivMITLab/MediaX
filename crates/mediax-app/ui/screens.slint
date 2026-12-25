@@ -1430,10 +1430,17 @@ export component PageSettings inherits Rectangle {
     in-out property <string> subtitle-langs;
     in-out property <bool> prefer-srt;
     in-out property <bool> cleanup-temp;
+    in-out property <bool> organize-by-platform;
+    in-out property <bool> organize-by-type;
+    in-out property <bool> organize-by-playlist;
+    in-out property <bool> organize-by-channel;
+    in-out property <bool> organize-by-date;
+    in property <string> folder-preview;
 
     callback save-settings;
     callback choose-dir;
     callback toggle-theme(bool);
+    callback preview-folders;
 
     background: transparent;
 
@@ -1508,6 +1515,48 @@ export component PageSettings inherits Rectangle {
                         spacing: 24px;
                         Switch { text: "Convert subtitles to SRT"; checked <=> root.prefer-srt; }
                         Switch { text: "Clean temp files at startup"; checked <=> root.cleanup-temp; }
+                    }
+                }
+            }
+
+            Card {
+                height: 296px;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    Text { text: "Smart Folder Organization"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                    Text {
+                        text: "Automatically group future downloads by site (all yt-dlp supported sites) and media type. Existing files are never moved.";
+                        font-size: 11.5px;
+                        color: Theme.text-dim;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: 24px;
+                        Switch { text: "Organize by site (YouTube, Instagram, Pinterest, ...)"; checked <=> root.organize-by-platform; toggled => { root.preview-folders(); } }
+                        Switch { text: "Organize by media type (Video, Audio, Images, ...)"; checked <=> root.organize-by-type; toggled => { root.preview-folders(); } }
+                    }
+                    HorizontalLayout {
+                        spacing: 24px;
+                        Switch { text: "Subfolder per playlist"; checked <=> root.organize-by-playlist; toggled => { root.preview-folders(); } }
+                        Switch { text: "Subfolder per channel / uploader"; checked <=> root.organize-by-channel; toggled => { root.preview-folders(); } }
+                        Switch { text: "Subfolder by month (YYYY-MM)"; checked <=> root.organize-by-date; toggled => { root.preview-folders(); } }
+                    }
+                    Rectangle {
+                        border-radius: Theme.radius-sm;
+                        background: Theme.surface-2;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        VerticalLayout {
+                            padding: 10px;
+                            spacing: 2px;
+                            Text {
+                                text: root.folder-preview;
+                                font-size: 11.5px;
+                                color: Theme.accent;
+                                wrap: word-wrap;
+                            }
+                        }
                     }
                 }
             }

@@ -15,6 +15,7 @@
 use mediax_core::core::downloader::{run_download, DownloadOutcome};
 use mediax_core::core::format_selector as fs;
 use mediax_core::core::metadata::{looks_like_playlist, validate_url};
+use mediax_core::core::organizer::{self, FolderContext, MediaCategory};
 use mediax_core::core::playlist::{dedupe_entries, PlaylistPlan};
 use mediax_core::core::queue::{DownloadQueue, Priority};
 use mediax_core::core::scheduler;
@@ -307,6 +308,54 @@ fn sync_history_model(ui: &AppWindow, ctx: &Ctx) {
     ui.set_history_rows(ModelRc::new(VecModel::from(rows)));
 }
 
+fn scan_library_recursive(
+    root: &Path,
+    dir: &Path,
+    depth: usize,
+    exts: &[&str],
+    rows: &mut Vec<LibraryRowData>,
+) {
+    if depth > 5 {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for e in entries.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            scan_library_recursive(root, &p, depth + 1, exts, rows);
+            continue;
+        }
+        if !p.is_file() {
+            continue;
+        }
+        let ext = p
+            .extension()
+            .map(|x| x.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        if !exts.contains(&ext.as_str()) {
+            continue;
+        }
+        let size = e.metadata().map(|m| m.len()).unwrap_or(0);
+        let rel_name = p
+            .strip_prefix(root)
+            .ok()
+            .map(|r| r.to_string_lossy().to_string())
+            .unwrap_or_else(|| {
+                p.file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default()
+            });
+        rows.push(LibraryRowData {
+            path: p.to_string_lossy().to_string().into(),
+            name: rel_name.into(),
+            size: mediax_core::models::video::human_size(size).into(),
+            ext: ext.into(),
+        });
+    }
+}
+
 fn sync_library_model(ui: &AppWindow, ctx: &Ctx) {
     let dir = {
         let s = ctx.settings.lock().unwrap();
@@ -323,32 +372,8 @@ fn sync_library_model(ui: &AppWindow, ctx: &Ctx) {
         "mp4", "mkv", "webm", "mp3", "m4a", "aac", "wav", "flac", "opus", "ogg", "mov", "avi",
     ];
     let mut rows: Vec<LibraryRowData> = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(&dir) {
-        for e in entries.flatten() {
-            let p = e.path();
-            if !p.is_file() {
-                continue;
-            }
-            let ext = p
-                .extension()
-                .map(|x| x.to_string_lossy().to_lowercase())
-                .unwrap_or_default();
-            if !EXTS.contains(&ext.as_str()) {
-                continue;
-            }
-            let size = e.metadata().map(|m| m.len()).unwrap_or(0);
-            rows.push(LibraryRowData {
-                path: p.to_string_lossy().to_string().into(),
-                name: p
-                    .file_name()
-                    .map(|n| n.to_string_lossy().to_string())
-                    .unwrap_or_default()
-                    .into(),
-                size: mediax_core::models::video::human_size(size).into(),
-                ext: ext.into(),
-            });
-        }
-    }
+    let root = Path::new(&dir);
+    scan_library_recursive(root, root, 0, &EXTS, &mut rows);
     rows.sort_by_key(|r| r.name.to_string());
     ui.set_library_files(ModelRc::new(VecModel::from(rows)));
 }
@@ -611,6 +636,72 @@ fn sync_formats(ui: &AppWindow, ctx: &Ctx) {
 // Request construction
 // ---------------------------------------------------------------------------
 
+fn organized_dir_for(
+    ctx: &Ctx,
+    url: &str,
+    extractor: Option<&str>,
+    channel: Option<&str>,
+    playlist_title: Option<&str>,
+    category: MediaCategory,
+) -> PathBuf {
+    let s = ctx.settings.lock().unwrap().clone();
+    let base = if s.download_dir.is_empty() {
+        mediax_core::platform::default_download_dir().unwrap_or_else(|| PathBuf::from("."))
+    } else {
+        PathBuf::from(&s.download_dir)
+    };
+    let dir = organizer::resolve_output_dir(
+        &base,
+        &s,
+        &FolderContext {
+            url,
+            extractor,
+            channel,
+            playlist_title,
+            category: Some(category),
+        },
+    );
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+fn organized_template_for(
+    ctx: &Ctx,
+    url: &str,
+    extractor: Option<&str>,
+    channel: Option<&str>,
+    playlist_title: Option<&str>,
+    category: MediaCategory,
+    custom_name: Option<&str>,
+) -> String {
+    let s = ctx.settings.lock().unwrap().clone();
+    let dir = organized_dir_for(ctx, url, extractor, channel, playlist_title, category);
+    if let Some(name) = custom_name.map(str::trim).filter(|x| !x.is_empty()) {
+        return dir
+            .join(format!("{}.%(ext)s", sanitize_filename(name)))
+            .to_string_lossy()
+            .to_string();
+    }
+    if Path::new(&s.output_template).is_absolute() {
+        s.output_template
+    } else {
+        dir.join(&s.output_template).to_string_lossy().to_string()
+    }
+}
+
+fn sync_folder_preview_from_ui(ui: &AppWindow) {
+    let tmp = AppSettings {
+        download_dir: ui.get_download_dir().to_string(),
+        organize_by_platform: ui.get_organize_by_platform(),
+        organize_by_type: ui.get_organize_by_type(),
+        organize_by_playlist: ui.get_organize_by_playlist(),
+        organize_by_channel: ui.get_organize_by_channel(),
+        organize_by_date: ui.get_organize_by_date(),
+        ..Default::default()
+    };
+    ui.set_folder_preview(organizer::preview_tree(&tmp.download_dir, &tmp).into());
+}
+
 fn base_request(ctx: &Ctx, url: &str, title: &str) -> DownloadRequest {
     let s = ctx.settings.lock().unwrap().clone();
     let mut req = DownloadRequest {
@@ -869,6 +960,12 @@ fn apply_settings_to_ui(ui: &AppWindow, s: &AppSettings) {
     ui.set_subtitle_langs(s.subtitle_languages.clone().into());
     ui.set_prefer_srt(s.prefer_srt);
     ui.set_cleanup_temp(s.cleanup_temp);
+    ui.set_organize_by_platform(s.organize_by_platform);
+    ui.set_organize_by_type(s.organize_by_type);
+    ui.set_organize_by_playlist(s.organize_by_playlist);
+    ui.set_organize_by_channel(s.organize_by_channel);
+    ui.set_organize_by_date(s.organize_by_date);
+    sync_folder_preview_from_ui(ui);
     ui.set_socket_timeout(30);
 }
 
@@ -1276,10 +1373,15 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             req.audio_codec = Some(AudioCodec::Mp3);
             req.audio_bitrate = Some(192);
             let save_as = ui.get_save_as().to_string();
-            if !save_as.is_empty() {
-                let dl_dir = ctx.settings.lock().unwrap().download_dir.clone();
-                req.output_template = format!("{}/{}.%(ext)s", dl_dir, sanitize_filename(&save_as));
-            }
+            req.output_template = organized_template_for(
+                &ctx,
+                &url,
+                info.extractor.as_deref(),
+                info.uploader.as_deref(),
+                None,
+                MediaCategory::Audio,
+                Some(&save_as),
+            );
             req.embed_thumbnail = ui.get_embed_thumb();
             req.embed_metadata = ui.get_embed_meta();
             push_request(
@@ -1446,12 +1548,17 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             let mut req = base_request(&ctx, &url, &info.title);
             req.kind = DownloadKind::Video;
             req.format_selector = selector;
-            // Optional user rename: fixed output name + auto extension.
+            // Optional user rename + smart folder organization.
             let save_as = ui.get_save_as().to_string();
-            if !save_as.is_empty() {
-                req.output_template =
-                    format!("{}/{}.%(ext)s", s.download_dir, sanitize_filename(&save_as));
-            }
+            req.output_template = organized_template_for(
+                &ctx,
+                &url,
+                info.extractor.as_deref(),
+                info.uploader.as_deref(),
+                None,
+                MediaCategory::Video,
+                Some(&save_as),
+            );
             req.subtitle_languages = s
                 .subtitle_languages
                 .split(',')
@@ -1490,10 +1597,15 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             req.kind = DownloadKind::Video;
             req.format_selector = fs::manual_merge(&v, if a.is_empty() { None } else { Some(&a) });
             let save_as = ui.get_save_as().to_string();
-            if !save_as.is_empty() {
-                let dl_dir = ctx.settings.lock().unwrap().download_dir.clone();
-                req.output_template = format!("{}/{}.%(ext)s", dl_dir, sanitize_filename(&save_as));
-            }
+            req.output_template = organized_template_for(
+                &ctx,
+                &url,
+                info.extractor.as_deref(),
+                info.uploader.as_deref(),
+                None,
+                MediaCategory::Video,
+                Some(&save_as),
+            );
             req.embed_subtitles = ui.get_embed_subs();
             req.embed_thumbnail = ui.get_embed_thumb();
             req.embed_metadata = ui.get_embed_meta();
@@ -1532,10 +1644,15 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             req.embed_metadata = true;
             req.embed_thumbnail = codec != AudioCodec::Wav;
             let save_as = ui.get_save_as().to_string();
-            if !save_as.is_empty() {
-                let dl_dir = ctx.settings.lock().unwrap().download_dir.clone();
-                req.output_template = format!("{}/{}.%(ext)s", dl_dir, sanitize_filename(&save_as));
-            }
+            req.output_template = organized_template_for(
+                &ctx,
+                &url,
+                info.extractor.as_deref(),
+                info.uploader.as_deref(),
+                None,
+                MediaCategory::Audio,
+                Some(&save_as),
+            );
             req.embed_subtitles = ui.get_embed_subs();
             req.embed_thumbnail = ui.get_embed_thumb();
             req.embed_metadata = ui.get_embed_meta();
@@ -1593,6 +1710,15 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             let _url = info.webpage_url.clone().unwrap_or_else(|| info.id.clone());
             let s = ctx.settings.lock().unwrap().clone();
             let ctx2 = ctx.clone();
+            let dir = organized_dir_for(
+                &ctx,
+                &_url,
+                info.extractor.as_deref(),
+                info.uploader.as_deref(),
+                None,
+                MediaCategory::Subtitles,
+            );
+            let out_tmpl = dir.join(&s.output_template).to_string_lossy().to_string();
             let rt = ctx.rt.clone();
             rt.spawn(async move {
                 let ctx = ctx2.clone();
@@ -1610,7 +1736,7 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
                         "vtt".into()
                     },
                     "-o".into(),
-                    format!("{}/{}", s.download_dir, s.output_template),
+                    out_tmpl,
                 ];
                 match engine.run_text(&args).await {
                     Ok(_) => ui_set(ctx.ui.clone(), |ui| {
@@ -1772,21 +1898,33 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
         });
         let ctx2 = ctx.clone();
         ui.on_save_playlist_cover(move || {
-            let (title, thumb_url) = {
+            let (title, thumb_url, pl_url, pl_channel) = {
                 let pl = ctx2.playlist.lock().unwrap();
                 let entries = ctx2.playlist_entries.lock().unwrap();
                 let title = pl
                     .as_ref()
                     .map(|p| p.title.clone())
                     .unwrap_or_else(|| "playlist-cover".into());
+                let pl_url = pl
+                    .as_ref()
+                    .and_then(|p| p.webpage_url.clone())
+                    .unwrap_or_default();
+                let pl_channel = pl.as_ref().and_then(|p| p.uploader.clone());
                 let turl = entries.iter().find_map(entry_thumb_url);
-                (title, turl)
+                (title, turl, pl_url, pl_channel)
             };
             let Some(turl) = thumb_url else {
                 ui_set(ctx2.ui.clone(), |ui| toast(ui, "No cover thumbnail found."));
                 return;
             };
-            let dir = ctx2.image_dir.lock().unwrap().clone();
+            let dir = organized_dir_for(
+                &ctx2,
+                &pl_url,
+                None,
+                pl_channel.as_deref(),
+                Some(&title),
+                MediaCategory::Thumbnails,
+            );
             let rt = ctx2.rt.clone();
             let ui_w = ctx2.ui.clone();
             rt.spawn(async move {
@@ -1805,11 +1943,17 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
         });
         let ctx2 = ctx.clone();
         ui.on_save_video_thumbnail(move || {
-            let (title, thumb_url) = {
+            let (title, thumb_url, v_url, v_ext, v_ch) = {
                 let meta = ctx2.metadata.lock().unwrap();
                 match meta.as_ref() {
-                    Some(info) => (info.title.clone(), info.thumbnail.clone()),
-                    None => (String::new(), None),
+                    Some(info) => (
+                        info.title.clone(),
+                        info.thumbnail.clone(),
+                        info.webpage_url.clone().unwrap_or_else(|| info.id.clone()),
+                        info.extractor.clone(),
+                        info.uploader.clone(),
+                    ),
+                    None => (String::new(), None, String::new(), None, None),
                 }
             };
             let Some(turl) = thumb_url.filter(|s| !s.trim().is_empty()) else {
@@ -1818,7 +1962,14 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 });
                 return;
             };
-            let dir = ctx2.image_dir.lock().unwrap().clone();
+            let dir = organized_dir_for(
+                &ctx2,
+                &v_url,
+                v_ext.as_deref(),
+                v_ch.as_deref(),
+                None,
+                MediaCategory::Thumbnails,
+            );
             let rt = ctx2.rt.clone();
             let ui_w = ctx2.ui.clone();
             rt.spawn(async move {
@@ -2403,6 +2554,12 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             s.subtitle_languages = ui.get_subtitle_langs().to_string();
             s.prefer_srt = ui.get_prefer_srt();
             s.cleanup_temp = ui.get_cleanup_temp();
+            s.organize_by_platform = ui.get_organize_by_platform();
+            s.organize_by_type = ui.get_organize_by_type();
+            s.organize_by_playlist = ui.get_organize_by_playlist();
+            s.organize_by_channel = ui.get_organize_by_channel();
+            s.organize_by_date = ui.get_organize_by_date();
+            sync_folder_preview_from_ui(&ui);
             if !s.schedule_time.is_empty()
                 && scheduler::scheduled_time_to_unix_ms(&s.schedule_time, 0).is_err()
             {
@@ -2419,6 +2576,14 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             sync_queue_model(&ui, &ctx);
             toast(&ui, "Settings saved.");
         });
+        {
+            let w = weak_ui.clone();
+            ui.on_preview_folders(move || {
+                if let Some(ui) = w.upgrade() {
+                    sync_folder_preview_from_ui(&ui);
+                }
+            });
+        }
         let ctx2 = ctx.clone();
         let w = weak_ui.clone();
         ui.on_choose_download_dir(move || {
@@ -2904,7 +3069,7 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             });
             let rt = ctx.rt.clone();
             rt.spawn(async move {
-                let dir = ctx.image_dir.lock().unwrap().clone();
+                let dir = organized_dir_for(&ctx, &url, None, None, None, MediaCategory::Images);
                 if let Err(e) = std::fs::create_dir_all(&dir) {
                     ui_set(ctx.ui.clone(), move |ui| {
                         ui.set_image_busy(false);
@@ -3206,8 +3371,15 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 2 => "ts",
                 _ => "mp4",
             };
-            let dl_dir = ctx.settings.lock().unwrap().download_dir.clone();
-            let out_tmpl = PathBuf::from(&dl_dir)
+            let dir = organized_dir_for(
+                &ctx,
+                &url,
+                None,
+                None,
+                None,
+                MediaCategory::Live,
+            );
+            let out_tmpl = dir
                 .join("%(title)s [live].%(ext)s")
                 .to_string_lossy()
                 .to_string();
@@ -3513,6 +3685,19 @@ fn download_playlist(ctx: &Arc<Ctx>, items_arg: Option<String>, msg: &str) {
         None => (0, 0, 0, 0),
     };
     let mut req = base_request(ctx, &url, &pl.title);
+    req.output_template = organized_template_for(
+        ctx,
+        &url,
+        None,
+        pl.uploader.as_deref(),
+        Some(&pl.title),
+        if mode_idx == 1 {
+            MediaCategory::Audio
+        } else {
+            MediaCategory::Playlists
+        },
+        None,
+    );
     req.embed_metadata = true;
     req.embed_thumbnail = true;
     if mode_idx == 1 {
