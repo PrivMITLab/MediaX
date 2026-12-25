@@ -381,3 +381,76 @@ export component StateBadge inherits Rectangle {
         width: self.preferred-width;
     }
 }
+
+// Smooth 60fps shimmer skeleton placeholder block for loading states.
+export component SkeletonBlock inherits Rectangle {
+    in property <length> corner: 8px;
+    border-radius: root.corner;
+    clip: true;
+    background: Theme.dark ? #1c2036 : #e2e6f0;
+
+    private property <float> phase: Math.mod(animation-tick() / 1200ms, 1.0);
+
+    Rectangle {
+        x: (parent.width + self.width) * root.phase - self.width;
+        y: 0;
+        width: Math.max(80px, parent.width * 0.42);
+        height: parent.height;
+        background: @linear-gradient(90deg,
+            transparent,
+            Theme.dark ? #ffffff18 : #ffffff88,
+            Theme.accent.with-alpha(Theme.dark ? 0.14 : 0.08),
+            transparent);
+    }
+}
+
+// Indeterminate animated shimmer progress bar.
+export component ShimmerBar inherits Rectangle {
+    height: 4px;
+    border-radius: 2px;
+    clip: true;
+    background: Theme.surface-2;
+
+    private property <float> phase: Math.mod(animation-tick() / 1100ms, 1.0);
+
+    Rectangle {
+        x: (parent.width + self.width) * root.phase - self.width;
+        y: 0;
+        width: parent.width * 0.36;
+        height: parent.height;
+        border-radius: 2px;
+        background: @linear-gradient(90deg, transparent, Theme.accent, Theme.accent-2, transparent);
+    }
+}
+
+// Polished gradient primary button with smooth hover/press feedback.
+export component AccentButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 36px;
+    min-width: txt.preferred-width + 28px;
+    border-radius: Theme.radius-sm;
+    opacity: root.enabled ? (ta.pressed ? 0.88 : 1.0) : 0.5;
+    background: ta.has-hover && root.enabled
+        ? @linear-gradient(90deg, #847aff, #5d90ff)
+        : @linear-gradient(90deg, Theme.accent, Theme.accent-2);
+    animate opacity { duration: 120ms; }
+    animate background { duration: 160ms; }
+
+    txt := Text {
+        text: root.label;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #ffffff;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}

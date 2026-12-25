@@ -414,10 +414,10 @@ h1 .grad {
   width: 100%;
   height: auto;
   border-radius: 11px;
-  aspect-ratio: 1180 / 760;
-  object-fit: cover;
-  object-position: top center;
-  background: #0c0c18;
+  aspect-ratio: 1180 / 752;
+  object-fit: contain;
+  object-position: center;
+  background: #0d0f1b;
 }
 .shot-ph {
   display: grid;
@@ -640,9 +640,10 @@ section {
   border-radius: 11px;
   width: 100%;
   height: auto;
-  aspect-ratio: 1180 / 760;
-  object-fit: cover;
-  object-position: top left;
+  aspect-ratio: 1180 / 752;
+  object-fit: contain;
+  object-position: center;
+  background: #0d0f1b;
   border: 1px solid var(--border);
 }
 .shot-card figcaption {
@@ -678,7 +679,7 @@ section {
   grid-column: span 2;
 }
 .shot-card.shot-feature img {
-  aspect-ratio: 1180 / 760;
+  aspect-ratio: 1180 / 752;
 }
 .shot-btn {
   display: block;
@@ -1174,7 +1175,7 @@ footer {
 }
 .shot-card .shot-ph {
   width: 100%;
-  aspect-ratio: 1180 / 760;
+  aspect-ratio: 1180 / 752;
   border-radius: 10px;
   display: grid;
   place-items: center;

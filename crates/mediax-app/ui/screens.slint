@@ -4,6 +4,7 @@
 import { Button, LineEdit, CheckBox, ComboBox, SpinBox, Switch, ScrollView, ListView } from "std-widgets.slint";
 import {
     Theme, PageHeader, Card, ProgressBar, NavButton, StatCard, StateBadge, LinkChip,
+    SkeletonBlock, ShimmerBar, AccentButton,
     FormatRowData, QueueItemData, HistoryRowData, PlaylistRowData,
     DepRowData, LibraryRowData, SubtitleRowData, ExtractorRowData, LogRowData,
 } from "theme.slint";
@@ -242,6 +243,7 @@ export component PageNewDownload inherits Rectangle {
     in property <string> merge-info;
     in property <bool> has-dup;
     in property <string> dup-info;
+    in property <string> fetch-elapsed;
     in-out property <int> selected-resolution;
     in-out property <bool> embed-subs;
     in-out property <bool> embed-thumb;
@@ -250,10 +252,13 @@ export component PageNewDownload inherits Rectangle {
     in-out property <string> url-text <=> url-field.text;
 
     callback fetch-metadata(string);
+    callback cancel-fetch();
     callback start-download(int);
+    callback quick-audio-download();
     callback watch-video();
     callback open-in-browser();
     callback save-thumbnail();
+    callback open-thumb-in-image();
     callback toggle-embed-subs(bool);
     callback toggle-embed-thumb(bool);
     callback toggle-embed-meta(bool);
@@ -278,19 +283,81 @@ export component PageNewDownload inherits Rectangle {
                 spacing: 8px;
                 url-field := LineEdit {
                     horizontal-stretch: 1;
-                    placeholder-text: "https:// (video, playlist or media URL)";
+                    placeholder-text: "https:// (YouTube, Pinterest, Instagram, Facebook, TikTok, direct image/video)";
                     accepted(url) => { root.fetch-metadata(url); }
                 }
+                if url-field.text != "" && !root.busy : Button { text: "Clear"; clicked => { url-field.text = ""; } }
                 Button { text: "Paste"; clicked => { url-field.text = root.clipboard-url; } }
-                Button { text: root.busy ? "Fetching..." : "Fetch metadata"; enabled: !root.busy; clicked => { root.fetch-metadata(url-field.text); } }
+                AccentButton {
+                    label: root.busy ? "Fetching..." : "Fetch metadata";
+                    enabled: !root.busy;
+                    clicked => { root.fetch-metadata(url-field.text); }
+                }
             }
         }
 
-        if root.busy : Card {
-            height: 60px;
-            HorizontalLayout {
-                padding: 16px;
-                Text { text: "Extracting metadata with yt-dlp..."; color: Theme.text-dim; vertical-alignment: center; }
+        if root.busy : VerticalLayout {
+            spacing: 12px;
+            Card {
+                height: 178px;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 12px;
+                    ShimmerBar {}
+                    HorizontalLayout {
+                        spacing: 14px;
+                        SkeletonBlock { width: 230px; height: 124px; corner: Theme.radius-sm; }
+                        VerticalLayout {
+                            spacing: 10px;
+                            alignment: center;
+                            SkeletonBlock { width: 420px; height: 22px; corner: 6px; }
+                            SkeletonBlock { width: 210px; height: 14px; corner: 6px; }
+                            HorizontalLayout {
+                                spacing: 10px;
+                                SkeletonBlock { width: 80px; height: 12px; corner: 6px; }
+                                SkeletonBlock { width: 140px; height: 12px; corner: 6px; }
+                            }
+                            SkeletonBlock { width: 340px; height: 12px; corner: 6px; }
+                            HorizontalLayout {
+                                alignment: start;
+                                spacing: 10px;
+                                Text {
+                                    text: root.fetch-elapsed != ""
+                                        ? "Extracting metadata · " + root.fetch-elapsed + " elapsed..."
+                                        : "Extracting metadata with yt-dlp...";
+                                    color: Theme.text-dim;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                }
+                                Button { text: "Cancel"; clicked => { root.cancel-fetch(); } }
+                            }
+                        }
+                    }
+                }
+            }
+            Card {
+                height: 82px;
+                HorizontalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    alignment: start;
+                    SkeletonBlock { width: 250px; height: 38px; corner: Theme.radius-sm; }
+                    SkeletonBlock { width: 210px; height: 38px; corner: Theme.radius-sm; }
+                }
+            }
+            Card {
+                height: 132px;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 12px;
+                    SkeletonBlock { width: 160px; height: 16px; corner: 6px; }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        SkeletonBlock { width: 210px; height: 36px; corner: Theme.radius-sm; }
+                        SkeletonBlock { width: 156px; height: 36px; corner: Theme.radius-sm; }
+                        SkeletonBlock { width: 156px; height: 36px; corner: Theme.radius-sm; }
+                    }
+                }
             }
         }
 
@@ -334,12 +401,13 @@ export component PageNewDownload inherits Rectangle {
                     Text { text: root.meta-description; font-size: 11px; color: Theme.text-dim; wrap: word-wrap; overflow: elide; }
                     HorizontalLayout {
                         alignment: start;
-                        spacing: 10px;
+                        spacing: 8px;
                         // Watch the video (and live streams) inside MediaX,
-                        // or hand the URL to the system browser.
+                        // or hand the URL to the system browser / Image Downloader.
                         Button { text: "Watch / Preview"; clicked => { root.watch-video(); } }
                         Button { text: "Open in browser"; clicked => { root.open-in-browser(); } }
                         Button { text: "Save thumbnail"; clicked => { root.save-thumbnail(); } }
+                        Button { text: "Image Downloader →"; clicked => { root.open-thumb-in-image(); } }
                     }
                 }
             }
@@ -398,25 +466,12 @@ export component PageNewDownload inherits Rectangle {
                         model: root.resolutions;
                         current-index <=> root.selected-resolution;
                     }
-                    Rectangle {
-                        width: 156px;
-                        height: 34px;
-                        border-radius: Theme.radius-sm;
-                        background: @linear-gradient(90deg, Theme.accent, Theme.accent-2);
-                        Text {
-                            text: "↓  Download best";
-                            font-size: 12.5px;
-                            font-weight: 700;
-                            color: #ffffff;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-                        TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.start-download(-1); }
-                        }
+                    AccentButton {
+                        label: "↓  Download best";
+                        clicked => { root.start-download(-1); }
                     }
                     Button { text: "Download selected"; clicked => { root.start-download(root.selected-resolution); } }
+                    Button { text: "Audio MP3"; clicked => { root.quick-audio-download(); } }
                 }
                 HorizontalLayout {
                     spacing: 12px;
@@ -434,7 +489,7 @@ export component PageNewDownload inherits Rectangle {
                     CheckBox { text: "Embed metadata"; checked <=> root.embed-meta; toggled => { root.toggle-embed-meta(self.checked); } }
                 }
                 Text {
-                    text: "Embed thumbnail = cover art inside the file · Embed metadata = title, channel, date & description tags inside the file.";
+                    text: "Embed thumbnail = cover art inside the file (no separate image file left behind) · Embed metadata = title, channel, date & tags.";
                     font-size: 10.5px;
                     color: Theme.text-dim;
                     wrap: word-wrap;
@@ -756,6 +811,26 @@ export component PagePlaylist inherits Rectangle {
                         text: root.busy ? "Fetching..." : "Fetch playlist";
                         enabled: !root.busy;
                         clicked => { root.fetch-playlist(pl-url.text); }
+                    }
+                }
+            }
+
+            if root.busy && !root.has-playlist : Card {
+                height: 128px;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 12px;
+                    ShimmerBar {}
+                    HorizontalLayout {
+                        spacing: 14px;
+                        SkeletonBlock { width: 160px; height: 82px; corner: Theme.radius-sm; }
+                        VerticalLayout {
+                            spacing: 10px;
+                            alignment: center;
+                            SkeletonBlock { width: 320px; height: 20px; corner: 6px; }
+                            SkeletonBlock { width: 180px; height: 14px; corner: 6px; }
+                            Text { text: "Fetching playlist entries..."; color: Theme.text-dim; font-size: 12px; }
+                        }
                     }
                 }
             }

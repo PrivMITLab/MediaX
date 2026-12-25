@@ -60,6 +60,7 @@ export component AppWindow inherits Window {
     // Duplicate-download warning (history already has this URL).
     in-out property <bool> has-dup;
     in-out property <string> dup-info;
+    in-out property <string> fetch-elapsed;
 
     // ----- format explorer -------------------------------------------------
     in-out property <[FormatRowData]> video-formats;
@@ -204,12 +205,15 @@ export component AppWindow inherits Window {
 
     // ----- callbacks (implemented in Rust) ---------------------------------
     callback fetch-metadata(string);
+    callback cancel-fetch();
     callback start-auto-download(int);
+    callback quick-audio-download();
     callback start-manual-merge();
     callback start-audio-download(int, int);
     callback watch-video();
     callback open-in-browser();
     callback save-video-thumbnail();
+    callback open-thumb-in-image();
     callback toggle-embed-subs(bool);
     callback toggle-embed-thumb(bool);
     callback toggle-embed-meta(bool);
@@ -522,12 +526,16 @@ export component AppWindow inherits Window {
                         merge-info: merge-info;
                         has-dup: has-dup;
                         dup-info: dup-info;
+                        fetch-elapsed: fetch-elapsed;
                         save-as <=> save-as;
                         fetch-metadata(url) => { fetch-metadata(url); }
+                        cancel-fetch() => { cancel-fetch(); }
                         start-download(idx) => { start-auto-download(idx); }
+                        quick-audio-download() => { quick-audio-download(); }
                         watch-video() => { watch-video(); }
                         open-in-browser() => { open-in-browser(); }
                         save-thumbnail() => { save-video-thumbnail(); }
+                        open-thumb-in-image() => { open-thumb-in-image(); }
                         toggle-embed-subs(v) => { toggle-embed-subs(v); }
                         toggle-embed-thumb(v) => { toggle-embed-thumb(v); }
                         toggle-embed-meta(v) => { toggle-embed-meta(v); }

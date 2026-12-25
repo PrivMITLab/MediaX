@@ -54,3 +54,7 @@ reason = "zvariant is unmaintained; transitive dependency of zbus 5 via ashpd/rf
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0372"
 reason = "zvariant_derive is unmaintained; transitive dependency of zvariant/zbus 5 (no patched release)."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0717"
+reason = "tao 0.30.8 XOpenDisplay NULL-pointer unsoundness only affects Linux/BSD X11 pathways. Both wry and tao are target-gated to Windows in MediaX, so this code is never compiled into shipped Linux builds. Fix blocked on wry/tao 0.37.3+ migration."

@@ -131,11 +131,18 @@ impl YtDlp {
     pub fn metadata_args(url: &str, flat: bool) -> Vec<String> {
         let mut args: Vec<String> = vec![
             "--dump-single-json".into(),
+            "--skip-download".into(),
             "--no-warnings".into(),
             "--no-check-certificates".into(),
+            "--socket-timeout".into(),
+            "15".into(),
         ];
         if flat {
             args.push("--flat-playlist".into());
+        } else {
+            // Avoid accidentally resolving a full playlist when the user
+            // pastes a watch URL that happens to include `&list=...`.
+            args.push("--no-playlist".into());
         }
         args.push(url.to_string());
         args
@@ -205,8 +212,13 @@ impl YtDlp {
         }
 
         if req.embed_thumbnail {
-            a.push("--write-thumbnail".into());
+            // Never pass --write-thumbnail alongside --embed-thumbnail:
+            // --write-thumbnail forces yt-dlp to keep a separate image file
+            // next to the video. Converting to jpg ensures MP4/M4A/MP3
+            // cover-art embedding succeeds and cleans up the temp file.
             a.push("--embed-thumbnail".into());
+            a.push("--convert-thumbnails".into());
+            a.push("jpg".into());
         }
         if req.embed_metadata {
             a.push("--embed-metadata".into());
@@ -287,7 +299,25 @@ mod tests {
         let args = YtDlp::metadata_args("https://example.com/watch?v=1", false);
         assert_eq!(args[0], "--dump-single-json");
         assert_eq!(*args.last().unwrap(), "https://example.com/watch?v=1");
+        assert!(args.contains(&"--no-playlist".to_string()));
+        assert!(args.contains(&"--skip-download".to_string()));
+        assert!(args.contains(&"--socket-timeout".to_string()));
         assert!(!args.iter().any(|a| a == "--flat-playlist"));
+    }
+
+    #[test]
+    fn embed_thumbnail_does_not_keep_separate_file() {
+        let req = DownloadRequest {
+            url: "https://example.com/v".into(),
+            format_selector: "best".into(),
+            embed_thumbnail: true,
+            ..Default::default()
+        };
+        let args = YtDlp::build_download_args(&req);
+        assert!(args.contains(&"--embed-thumbnail".to_string()));
+        assert!(args.contains(&"--convert-thumbnails".to_string()));
+        assert!(args.contains(&"jpg".to_string()));
+        assert!(!args.contains(&"--write-thumbnail".to_string()));
     }
 
     #[test]
