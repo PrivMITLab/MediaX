@@ -455,3 +455,73 @@ export component AccentButton inherits Rectangle {
         clicked => { root.clicked(); }
     }
 }
+
+// Prism-style queue filter pill with live count badge.
+export component FilterPill inherits Rectangle {
+    in property <string> label;
+    in property <int> count;
+    in property <bool> active;
+    callback clicked();
+
+    height: 30px;
+    min-width: row.preferred-width + 20px;
+    border-radius: 15px;
+    background: root.active
+        ? Theme.accent.with-alpha(0.24)
+        : (fp-ta.has-hover ? Theme.surface-2 : Theme.surface);
+    border-width: 1px;
+    border-color: root.active ? Theme.accent : Theme.border;
+    animate background { duration: Theme.reduced-motion ? 0ms : 140ms; }
+    animate border-color { duration: Theme.reduced-motion ? 0ms : 140ms; }
+
+    row := HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 11px;
+        spacing: 6px;
+        alignment: center;
+        Text {
+            text: root.label;
+            font-size: 12px;
+            font-weight: root.active ? 700 : 500;
+            color: root.active ? Theme.text : Theme.text-dim;
+            vertical-alignment: center;
+        }
+        Text {
+            text: "" + root.count;
+            font-size: 11px;
+            font-weight: 700;
+            color: root.active ? Theme.accent : Theme.text-dim;
+            vertical-alignment: center;
+        }
+    }
+
+    fp-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Lightweight vector sparkline for live total download speed (0% CPU when idle).
+export component SpeedSparkline inherits Rectangle {
+    in property <[float]> samples;
+    height: 28px;
+    background: transparent;
+
+    HorizontalLayout {
+        spacing: 2px;
+        alignment: stretch;
+        for v in root.samples : Rectangle {
+            horizontal-stretch: 1;
+            background: transparent;
+            Rectangle {
+                x: 0;
+                width: parent.width;
+                height: Math.max(2px, parent.height * Math.min(1.0, Math.max(0.0, v)));
+                y: parent.height - self.height;
+                border-radius: 1px;
+                background: v > 0.01 ? Theme.accent : Theme.border;
+                animate height { duration: Theme.reduced-motion ? 0ms : 180ms; easing: ease-out; }
+            }
+        }
+    }
+}
