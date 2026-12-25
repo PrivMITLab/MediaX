@@ -1,4 +1,4 @@
-﻿# Changelog
+# Changelog
 
 All notable changes to MediaX are documented in this file.
 
@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 including prerelease identifiers (`-alpha.N`, `-beta.N`, `-rc.N`).
 
 See [VERSIONING.md](docs/guides/VERSIONING.md) and [RELEASE_PROCESS.md](docs/guides/RELEASE_PROCESS.md) for the release lifecycle.
+
+## [0.2.0](https://github.com/PrivMITLab/MediaX/compare/v0.1.0...v0.2.0) (2026-12-25)
+
+
+### Features
+
+* **core:** ✨ smart per-site & media-type folder tree with Settings toggles ([#47](https://github.com/PrivMITLab/MediaX/issues/47)) ([49935b1](https://github.com/PrivMITLab/MediaX/commit/49935b1f222dffe2c7752c0bd7741aa21decc269))
+* **site:** ✨ polish changelog, docs actions and release-driven screenshots ([95c3f48](https://github.com/PrivMITLab/MediaX/commit/95c3f48dbb5f416c87c16b02cbcc5ae273944e72))
+* **ui:** ✨ shimmer skeleton, fast cached fetch, embed-thumbnail fix & showcase framing ([#46](https://github.com/PrivMITLab/MediaX/issues/46)) ([3774791](https://github.com/PrivMITLab/MediaX/commit/37747913111271e15aab48218a06853f803426e1))
 
 ## [Unreleased]
 
