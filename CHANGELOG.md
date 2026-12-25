@@ -8,6 +8,14 @@ including prerelease identifiers (`-alpha.N`, `-beta.N`, `-rc.N`).
 
 See [VERSIONING.md](docs/guides/VERSIONING.md) and [RELEASE_PROCESS.md](docs/guides/RELEASE_PROCESS.md) for the release lifecycle.
 
+## [0.4.0](https://github.com/PrivMITLab/MediaX/compare/v0.3.0...v0.4.0) (2026-12-25)
+
+
+### Features
+
+* **downloader:** ✨ queue playlist videos individually & download direct files safely ([#56](https://github.com/PrivMITLab/MediaX/issues/56)) ([c415dde](https://github.com/PrivMITLab/MediaX/commit/c415dde55e950d84f991fae4eebd89bed4dd36cb))
+* **ui:** ✨ live speed sparkline, Queue count pills & Make smaller presets ([#54](https://github.com/PrivMITLab/MediaX/issues/54)) ([b9c1a45](https://github.com/PrivMITLab/MediaX/commit/b9c1a455a3de50d91158df931133631946a6ff2e))
+
 ## [0.3.0](https://github.com/PrivMITLab/MediaX/compare/v0.2.0...v0.3.0) (2026-12-25)
 
 
