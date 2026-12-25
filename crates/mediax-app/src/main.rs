@@ -1282,7 +1282,12 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             }
             req.embed_thumbnail = ui.get_embed_thumb();
             req.embed_metadata = ui.get_embed_meta();
-            push_request(&ctx, req, Priority::Normal, "Queued quick MP3 audio download");
+            push_request(
+                &ctx,
+                req,
+                Priority::Normal,
+                "Queued quick MP3 audio download",
+            );
         });
     }
 
@@ -3560,9 +3565,7 @@ async fn fast_fetch_thumbnail(
     if let Some(turl) = direct_thumb_url {
         let turl = turl.trim();
         if !turl.is_empty() {
-            let dest = ctx
-                .thumb_dir
-                .join(format!("{}.img", hash_name(page_url)));
+            let dest = ctx.thumb_dir.join(format!("{}.img", hash_name(page_url)));
             if dest.is_file() {
                 return Some(dest);
             }
