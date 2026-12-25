@@ -113,6 +113,48 @@ pub fn looks_like_direct_image(url: &str) -> bool {
         .any(|ext| base.ends_with(ext))
 }
 
+/// True when a URL points directly to a downloadable binary/archive/document
+/// file (e.g. GitHub Release `.zip`, `.exe`, `.apk`, `.tar.gz`, `.pdf`).
+pub fn looks_like_direct_file(url: &str) -> bool {
+    let base = url.split(['?', '#']).next().unwrap_or(url).to_lowercase();
+    [
+        ".zip",
+        ".7z",
+        ".rar",
+        ".tar.gz",
+        ".tgz",
+        ".tar.xz",
+        ".gz",
+        ".bz2",
+        ".exe",
+        ".msi",
+        ".apk",
+        ".dmg",
+        ".deb",
+        ".rpm",
+        ".appimage",
+        ".iso",
+        ".pdf",
+        ".doc",
+        ".docx",
+        ".xlsx",
+        ".pptx",
+    ]
+    .iter()
+    .any(|ext| base.ends_with(ext))
+}
+
+/// Extract a clean filename from a direct file URL.
+pub fn filename_from_url(url: &str) -> String {
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    let raw = path.rsplit('/').next().unwrap_or("download.bin").trim();
+    if raw.is_empty() {
+        "download.bin".to_string()
+    } else {
+        crate::storage::filesystem::sanitize_filename(raw)
+    }
+}
+
 /// Detect platform from a URL string.
 pub fn detect_platform(url: &str) -> Platform {
     let u = url.trim().to_lowercase();
@@ -311,6 +353,22 @@ mod tests {
         assert_eq!(
             classify_url("https://cdn.example.com/pic.png"),
             UrlContentKind::Image
+        );
+    }
+
+    #[test]
+    fn detects_direct_file_urls() {
+        assert!(looks_like_direct_file(
+            "https://github.com/pencil2d/pencil/releases/download/v0.7.2/pencil2d-win64-v0.7.2.zip"
+        ));
+        assert!(looks_like_direct_file("https://example.com/app.exe?v=1"));
+        assert!(looks_like_direct_file("https://example.com/file.tar.gz"));
+        assert!(!looks_like_direct_file("https://youtu.be/abc123"));
+        assert_eq!(
+            filename_from_url(
+                "https://github.com/pencil2d/pencil/releases/download/v0.7.2/pencil2d-win64-v0.7.2.zip"
+            ),
+            "pencil2d-win64-v0.7.2.zip"
         );
     }
 

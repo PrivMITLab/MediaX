@@ -87,6 +87,18 @@ impl PlaylistPlan {
     pub fn selected_count(&self) -> usize {
         self.selected.len()
     }
+
+    /// 0-based entry indices in playlist order for queueing individual videos.
+    pub fn selected_indices(&self) -> Vec<usize> {
+        let mut idx: Vec<usize> = self
+            .selected
+            .iter()
+            .filter_map(|p| p.checked_sub(1))
+            .collect();
+        idx.sort_unstable();
+        idx.dedup();
+        idx
+    }
 }
 
 fn run_item(a: usize, b: usize) -> String {

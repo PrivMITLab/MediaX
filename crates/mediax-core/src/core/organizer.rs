@@ -19,6 +19,9 @@ pub enum MediaCategory {
     Playlists,
     Live,
     Subtitles,
+    Programs,
+    Compressed,
+    Documents,
 }
 
 impl MediaCategory {
@@ -31,6 +34,9 @@ impl MediaCategory {
             MediaCategory::Playlists => "Playlists",
             MediaCategory::Live => "Live",
             MediaCategory::Subtitles => "Subtitles",
+            MediaCategory::Programs => "Programs",
+            MediaCategory::Compressed => "Compressed",
+            MediaCategory::Documents => "Documents",
         }
     }
 }
