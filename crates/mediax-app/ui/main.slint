@@ -129,6 +129,12 @@ export component AppWindow inherits Window {
     in-out property <string> subtitle-langs;
     in-out property <bool> prefer-srt;
     in-out property <bool> cleanup-temp;
+    in-out property <bool> organize-by-platform;
+    in-out property <bool> organize-by-type;
+    in-out property <bool> organize-by-playlist;
+    in-out property <bool> organize-by-channel;
+    in-out property <bool> organize-by-date;
+    in-out property <string> folder-preview;
 
     // ----- advanced --------------------------------------------------------
     in-out property <string> extractor-args;
@@ -250,6 +256,7 @@ export component AppWindow inherits Window {
     callback save-settings();
     callback choose-download-dir();
     callback apply-theme(bool);
+    callback preview-folders();
     callback preview-command();
     callback check-dependencies();
     callback update-engines();
@@ -699,9 +706,16 @@ export component AppWindow inherits Window {
                         subtitle-langs <=> subtitle-langs;
                         prefer-srt <=> prefer-srt;
                         cleanup-temp <=> cleanup-temp;
+                        organize-by-platform <=> organize-by-platform;
+                        organize-by-type <=> organize-by-type;
+                        organize-by-playlist <=> organize-by-playlist;
+                        organize-by-channel <=> organize-by-channel;
+                        organize-by-date <=> organize-by-date;
+                        folder-preview: folder-preview;
                         save-settings => { save-settings(); }
                         choose-dir => { choose-download-dir(); }
                         toggle-theme(v) => { apply-theme(v); }
+                        preview-folders => { preview-folders(); }
                     }
                     if current-page == 13 : PageAdvanced {
                         extractor-args <=> extractor-args;
