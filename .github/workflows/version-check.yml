@@ -20,7 +20,7 @@ jobs:
     name: Verify version SSOT and tag match
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Verify all version surfaces match VERSION
         run: python3 scripts/version.py check
       - name: Verify git tag matches VERSION (on tag push)
