@@ -58,3 +58,7 @@ reason = "zvariant_derive is unmaintained; transitive dependency of zvariant/zbu
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0717"
 reason = "tao 0.30.8 XOpenDisplay NULL-pointer unsoundness only affects Linux/BSD X11 pathways. Both wry and tao are target-gated to Windows in MediaX, so this code is never compiled into shipped Linux builds. Fix blocked on wry/tao 0.37.3+ migration."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0724"
+reason = "zbus 5.19.0 unknown D-Bus header DoS (patched only in major bump zbus >= 6.9.0). Transitive Linux-only dependency via ashpd/rfd and Slint winit backend; MediaX is a desktop app (not a root D-Bus service). Remove once upstream migrates to zbus 6.9+."
