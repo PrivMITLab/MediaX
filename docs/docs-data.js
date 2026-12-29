@@ -19,6 +19,7 @@ window.MEDIAX_DOCS = [
     "category": "Core",
     "path": "docs/guides/FEATURES.md",
     "sections": [
+      "Next-gen upgrades (PR #46 – #67 on `main`)",
       "Universal platform & new screens (v0.1.0-alpha.4 – alpha.7)",
       "URL management",
       "Video preview player",
@@ -29,8 +30,7 @@ window.MEDIAX_DOCS = [
       "Download manager",
       "FFmpeg processing",
       "Advanced yt-dlp configuration",
-      "History & library",
-      "UI/UX"
+      "History & library"
     ]
   },
   {
@@ -101,6 +101,16 @@ window.MEDIAX_DOCS = [
       "Android components",
       "Tools & services",
       "Compliance summary"
+    ]
+  },
+  {
+    "title": "Windows Code Signing Setup (SignPath Foundation OSS)",
+    "category": "Guide",
+    "path": "docs/guides/SIGNPATH_SETUP.md",
+    "sections": [
+      "Current CI Status",
+      "Maintainer Setup Checklist",
+      "Security Notes"
     ]
   },
   {
@@ -193,7 +203,7 @@ window.MEDIAX_DOCS = [
     "category": "Status",
     "path": "docs/guides/ROADMAP.md",
     "sections": [
-      "Completed (v0.1.0-alpha.1)",
+      "Completed (`v0.1.0` – `v0.3.0` + post-`v0.3.0` `main`)",
       "Planned"
     ]
   }
