@@ -32,6 +32,7 @@ slint = { version = "1", default-features = false, features = [
     "backend-winit",
     "renderer-winit-femtovg",
     "renderer-winit-software",
+    "system-tray",
 ] }
 rfd = { version = "0.15", optional = true }
 open = { version = "5", optional = true }

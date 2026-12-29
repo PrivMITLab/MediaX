@@ -65,6 +65,9 @@ pub struct AppSettings {
     /// Use `aria2c` as yt-dlp external multi-connection downloader when installed.
     #[serde(default = "default_true")]
     pub use_aria2: bool,
+    /// Hide the main window to the system tray when closing while downloads are active.
+    #[serde(default)]
+    pub minimize_to_tray: bool,
 }
 
 impl Default for AppSettings {
@@ -92,6 +95,7 @@ impl Default for AppSettings {
             reduced_motion: false,
             http_connections: default_http_connections(),
             use_aria2: true,
+            minimize_to_tray: false,
         }
     }
 }
@@ -112,6 +116,7 @@ mod tests {
         assert!(back.organize_by_playlist);
         assert!(!back.organize_by_channel);
         assert!(!back.organize_by_date);
+        assert!(!back.minimize_to_tray);
     }
 
     #[test]
@@ -139,5 +144,6 @@ mod tests {
         assert!(back.organize_by_playlist);
         assert!(!back.organize_by_channel);
         assert!(!back.organize_by_date);
+        assert!(!back.minimize_to_tray);
     }
 }
