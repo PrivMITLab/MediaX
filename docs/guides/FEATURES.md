@@ -2,6 +2,18 @@
 
 Complete feature matrix for the current release. ✅ = implemented and exercised by the UI; 🧪 = implemented in `mediax-core` with tests but not yet surfaced as a dedicated screen; 📋 = planned, see the linked notes.
 
+## Next-gen upgrades (PR #46 – #67 on `main`)
+
+- ✅ **Turbo Speed Engine**: parallel multi-connection HTTP byte-range downloader (1–16 chunks for files ≥ 4 MB, combined `%`/speed/ETA, fallback to `curl -fSL -C -`) plus optional `aria2c` external multi-connection downloader toggle in Settings → Network.
+- ✅ **Smart Folder Organization**: automatic per-site (`YouTube/`, `Instagram/`, `Pinterest/`, `SoundCloud/`, and all 1,000+ yt-dlp extractors) and media-type (`Video/`, `Audio/`, `Images/`, `Thumbnails/`, `Playlists/<name>/`) folder tree with live preview and optional channel / `YYYY-MM/` subfolders.
+- ✅ **Browser Extension (MV3) + `127.0.0.1:41923` Token Bridge**: Chrome/Edge/Brave MV3 extension with right-click **Download with MediaX**, toolbar badge feedback (`OK` / `!`), popup quick-send & URL paste, real MediaX icons, and a pure `std::net` loopback bridge authenticated with a constant-time `X-MediaX-Token` header.
+- ✅ **System Tray + Close-to-Tray**: Slint `1.19` built-in `SystemTrayIcon` (`Show MediaX`, `Pause all`, `Resume all`, `Quit`) with opt-in `minimize_to_tray` setting when downloads are active or queued.
+- ✅ **MPV JSON IPC Playback Engine**: prioritizes `mpv` (`--input-ipc-server`) ahead of VLC, WebView2 (Windows), and system default player for both local playback and direct stream previews; reports `mpv` path in Diagnostics and `mediax info`.
+- ✅ **Persistent Queue & Controls**: unfinished queue persisted in SQLite (`pending_queue`) and restored safely as `Paused` on launch, filter pills with live per-state counts, `Pause all` / `Resume all`, Dashboard Quick URL bar, sidebar `TOTAL SPEED` 20-bar vector sparkline, and `Folder` shortcut on completed rows.
+- ✅ **Power Tools**: Clip/Trim time range (`--download-sections`, `--force-keyframes-at-cuts`), SponsorBlock removal (`--sponsorblock-remove sponsor`), Split chapters (`--split-chapters`), Batch URL importer, Direct file classification (`Programs`/`Compressed`/`Documents`), and streaming SHA-256 checksum verifier + duplicate scanner in Media Library.
+- ✅ **Reduced-motion mode**: disables shimmer/transition animations for low-resource PCs and accessibility.
+- ✅ **Optional SignPath Foundation OSS Windows Code Signing**: guarded CI step in `.github/workflows/build.yml` + maintainer guide `docs/guides/SIGNPATH_SETUP.md`.
+
 ## Universal platform & new screens (v0.1.0-alpha.4 – alpha.7)
 
 - ✅ **Social Media & Supported Sites**: URL platform/content detector, platform notes, and live searchable `yt-dlp --list-extractors` browser with exact extractor count.

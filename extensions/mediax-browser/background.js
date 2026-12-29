@@ -1,5 +1,6 @@
 const BRIDGE_URL = "http://127.0.0.1:41923";
 const MENU_ID = "mediax-send-download";
+let badgeTimer = null;
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
@@ -10,6 +11,17 @@ chrome.runtime.onInstalled.addListener(() => {
     });
   });
 });
+
+function showBadge(text, color, title) {
+  if (badgeTimer) clearTimeout(badgeTimer);
+  chrome.action.setBadgeText({ text });
+  chrome.action.setBadgeBackgroundColor({ color });
+  chrome.action.setTitle({ title });
+  badgeTimer = setTimeout(() => {
+    chrome.action.setBadgeText({ text: "" });
+    chrome.action.setTitle({ title: "MediaX Bridge" });
+  }, 3500);
+}
 
 async function sendToMediaX(url) {
   const { mediaxToken } = await chrome.storage.local.get("mediaxToken");
@@ -37,7 +49,10 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (!target) return;
   try {
     await sendToMediaX(target);
+    showBadge("OK", "#22c55e", "Queued in MediaX");
   } catch (e) {
-    console.warn("[MediaX Bridge]", e.message || e);
+    const msg = e.message || String(e);
+    console.warn("[MediaX Bridge]", msg);
+    showBadge("!", "#ef4444", `MediaX error: ${msg}`);
   }
 });

@@ -72,18 +72,22 @@ All 16 screens are also on the [showcase website](https://privmitlab.github.io/M
 ## ✨ Features
 
 ### Downloading
-- **Single &amp; batch URLs** — queue several requests, set priorities and concurrency slots.
+- **Turbo Speed Engine** — parallel multi-connection direct HTTP byte-range downloads (1–16 chunks for files ≥ 4 MB, fallback to resumable `curl -C -`) plus optional **`aria2c`** acceleration for `yt-dlp`.
+- **Single, batch &amp; direct file URLs** — queue videos, audio, playlists, batch URL lists, or direct files (`.exe`, `.zip`, `.iso`, `.pdf`) with priorities and concurrency slots.
+- **Smart Folder Organization** — auto-sorts downloads by site (`YouTube/`, `Instagram/`, `Pinterest/`, …) and type (`Video/`, `Audio/`, `Images/`, `Thumbnails/`, `Playlists/<name>/`) with optional channel &amp; `YYYY-MM/` subfolders and live preview in Settings.
+- **Browser Extension (MV3)** — right-click **Download with MediaX** in Chrome/Edge/Brave via the local `127.0.0.1:41923` token-authenticated bridge ([setup guide](extensions/mediax-browser/README.md)).
+- **Power Tools** — Clip/Trim time range, SponsorBlock removal, Split chapters, streaming SHA-256 checksum verifier, and Media Library duplicate scanner.
 - **Format Explorer** — every video, audio and subtitle stream with codec, fps, bitrate, size and `format_id`.
 - **Smart defaults** — BEST video + audio picked automatically, with sizes and the merge container shown up front; only source-available resolutions are offered (144p–4320p).
-- **Playlist Manager** — flat playlist fetch, per-entry selection, ranges, `--playlist-items` generation and duplicate removal.
+- **Playlist Manager** — flat playlist fetch, cover art preview, per-entry selection, individual per-video queueing, and duplicate removal.
 - **Subtitles** — manual + automatic tracks, SRT/VTT, subtitle-only downloads and embedding.
 - **Save as** — custom file name on New Download (extension added automatically).
 - **Duplicate detection** — warns when the URL is already in your history.
 
-### Preview &amp; local video player
-- **VLC-first playback** — **Watch / Preview** resolves a direct muxed stream via `yt-dlp -g` and launches VLC (`--network-caching=2000`, `--http-referrer`) with full native controls (play/pause, seek, volume, speed, subtitles, audio tracks, fullscreen), avoiding YouTube `Error 153` and broken `youtube.lua` `00:00` issues.
-- **Standalone local player** — click **`▶ Play local file`** on **Dashboard** or **Media Library** to open any local video/audio file in VLC (or your system default player).
-- If VLC is not installed, Windows falls back to the embedded WebView2 `<video>` player (when a direct stream is available), and every platform always keeps **Open in browser** using the real `watch?v=` URL.
+### Preview, system tray &amp; local video player
+- **MPV-first playback (JSON IPC)** — launches `mpv` with `--input-ipc-server` when installed, then falls back to **VLC** (`--network-caching=2000`, `--http-referrer`), embedded WebView2 `<video>` on Windows, or your system browser.
+- **System Tray &amp; Close-to-Tray** — built-in Slint tray icon (`Show MediaX`, `Pause all`, `Resume all`, `Quit`) with opt-in **Minimize to system tray** in Settings while downloads run.
+- **Standalone local player** — click **`▶ Play local file`** on **Dashboard** or **Media Library** to open any local video/audio file in MPV, VLC, or your system default player.
 
 ### Windows Unsigned Build Notice (SmartScreen / Smart App Control)
 > **Not yet verified by Microsoft.** This installer is not yet signed with a certificate Microsoft verifies, so Windows does not know its publisher and warns twice before installing:
