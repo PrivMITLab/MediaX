@@ -1601,7 +1601,7 @@ footer {
   .cl-head { align-items: flex-start; flex-direction: column; }
 }
 
-/* ============================== WINTER SEASONAL EFFECT ============================== */
+/* ============================== ALL-SEASON AUTO EFFECT ============================== */
 .winter-canvas {
   position: fixed;
   inset: 0;
@@ -1615,19 +1615,51 @@ footer {
 html.winter-on .winter-canvas {
   opacity: 1;
 }
-html.winter-on .nav {
-  border-bottom-color: rgba(165, 224, 255, 0.22);
-}
-html.winter-on .aurora {
+html.winter-on.season-winter .nav { border-bottom-color: rgba(165, 224, 255, 0.24); }
+html.winter-on.season-spring .nav { border-bottom-color: rgba(249, 168, 212, 0.22); }
+html.winter-on.season-summer .nav { border-bottom-color: rgba(252, 211, 77, 0.20); }
+html.winter-on.season-autumn .nav { border-bottom-color: rgba(251, 146, 60, 0.22); }
+
+html.winter-on.season-winter .aurora {
   background:
     radial-gradient(60% 42% at 18% 8%, rgba(125, 211, 252, 0.16), transparent 70%),
     radial-gradient(50% 40% at 84% 12%, rgba(167, 139, 250, 0.18), transparent 70%),
     radial-gradient(55% 45% at 52% 0%, rgba(186, 230, 253, 0.08), transparent 65%);
 }
+html.winter-on.season-spring .aurora {
+  background:
+    radial-gradient(60% 42% at 18% 8%, rgba(244, 114, 182, 0.13), transparent 70%),
+    radial-gradient(50% 40% at 84% 12%, rgba(52, 211, 153, 0.12), transparent 70%);
+}
+html.winter-on.season-summer .aurora {
+  background:
+    radial-gradient(60% 42% at 18% 8%, rgba(251, 191, 36, 0.11), transparent 70%),
+    radial-gradient(50% 40% at 84% 12%, rgba(34, 211, 238, 0.14), transparent 70%);
+}
+html.winter-on.season-autumn .aurora {
+  background:
+    radial-gradient(60% 42% at 18% 8%, rgba(249, 115, 22, 0.13), transparent 70%),
+    radial-gradient(50% 40% at 84% 12%, rgba(168, 85, 247, 0.15), transparent 70%);
+}
 .winter-toggle[aria-pressed="true"] {
   color: #7dd3fc;
   border-color: rgba(125, 211, 252, 0.45);
   background: rgba(56, 189, 248, 0.12);
+}
+html.season-spring .winter-toggle[aria-pressed="true"] {
+  color: #f472b6;
+  border-color: rgba(244, 114, 182, 0.45);
+  background: rgba(244, 114, 182, 0.12);
+}
+html.season-summer .winter-toggle[aria-pressed="true"] {
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.12);
+}
+html.season-autumn .winter-toggle[aria-pressed="true"] {
+  color: #fb923c;
+  border-color: rgba(251, 146, 60, 0.45);
+  background: rgba(251, 146, 60, 0.12);
 }
 html[data-theme="light"] .winter-toggle[aria-pressed="true"] {
   color: #0284c7;

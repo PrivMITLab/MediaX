@@ -115,6 +115,28 @@ def release_channel(version: str) -> str:
     return "prerelease"
 
 
+def check_extension_manifest(version: str, sync: bool) -> list[str]:
+    """Keep extensions/mediax-browser/manifest.json numeric version synced with VERSION."""
+    path = ROOT / "extensions" / "mediax-browser" / "manifest.json"
+    if not path.exists():
+        return []
+    core = version.split("-", 1)[0]
+    text = path.read_text(encoding="utf-8")
+    pattern = re.compile(r'("version"\s*:\s*")([^"]+)(")')
+    m = pattern.search(text)
+    if not m:
+        return ["extensions/mediax-browser/manifest.json: missing version field"]
+    if m.group(2) == core:
+        return []
+    if sync:
+        new_text = pattern.sub(rf"\g<1>{core}\g<3>", text, count=1)
+        path.write_text(new_text, encoding="utf-8", newline="\n")
+        return []
+    return [
+        f"extensions/mediax-browser/manifest.json: version is {m.group(2)}, expected {core}"
+    ]
+
+
 def check_cargo_lock(version: str, sync: bool) -> list[str]:
     path = ROOT / "Cargo.lock"
     if not path.exists():
@@ -249,6 +271,7 @@ def check(sync: bool = False) -> int:
             changed.append(rel)
 
     problems.extend(check_cargo_lock(version, sync))
+    problems.extend(check_extension_manifest(version, sync))
     problems.extend(check_docs_downloads(version, sync))
     problems.extend(check_android_wiring())  # advisory structure check, both modes
 

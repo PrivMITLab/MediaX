@@ -405,40 +405,59 @@
     paint("");
   }
 
+  function detectSeason(month) {
+    if (month === 2 || month === 3 || month === 4) return "spring";
+    if (month === 5 || month === 6 || month === 7) return "summer";
+    if (month === 8 || month === 9) return "autumn";
+    return "winter";
+  }
+
   function wireWinter() {
     var canvas = document.getElementById("winter-canvas");
     var toggle = document.querySelector("[data-winter-toggle]");
     if (!canvas || !canvas.getContext) return;
 
     var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    var month = new Date().getMonth(); // 0 = Jan, 10 = Nov, 11 = Dec
-    var isWinterSeason = month === 10 || month === 11 || month === 0 || month === 1;
+    var season = detectSeason(new Date().getMonth());
+    var labels = {
+      winter: "Winter snow",
+      spring: "Spring petals",
+      summer: "Summer glow",
+      autumn: "Autumn leaves",
+    };
     var saved = null;
     try {
-      saved = window.localStorage.getItem("mediax-winter");
+      saved = window.localStorage.getItem("mediax-season-fx");
     } catch (_) {}
 
-    var enabled = !reduced && (saved === null ? isWinterSeason : saved === "1");
+    // Auto-start for every season unless user explicitly turned it off.
+    var enabled = !reduced && (saved === null ? true : saved === "1");
     var ctx = canvas.getContext("2d");
-    var flakes = [];
+    var items = [];
     var rafId = 0;
     var width = 0;
     var height = 0;
     var tick = 0;
 
-    function flakeCount() {
-      return Math.min(72, Math.max(28, Math.round(window.innerWidth / 22)));
+    function itemCount() {
+      var base = Math.round(window.innerWidth / 22);
+      if (season === "autumn" || season === "spring") return Math.min(44, Math.max(18, Math.round(base * 0.65)));
+      if (season === "summer") return Math.min(48, Math.max(20, Math.round(base * 0.7)));
+      return Math.min(72, Math.max(28, base));
     }
 
-    function makeFlake(randomY) {
-      var depth = 0.35 + Math.random() * 0.65; // 0.35..1.0
+    function makeItem(randomY) {
+      var depth = 0.35 + Math.random() * 0.65;
+      var falling = season !== "summer";
       return {
         x: Math.random() * width,
-        y: randomY ? Math.random() * height : -12 - Math.random() * 30,
-        r: (0.9 + depth * 2.4) * (Math.random() > 0.88 ? 1.35 : 1),
-        vy: 0.38 + depth * 0.92,
-        drift: 0.25 + Math.random() * 0.55,
+        y: randomY ? Math.random() * height : (falling ? -16 - Math.random() * 30 : height + 10 + Math.random() * 30),
+        r: (season === "winter" ? (0.9 + depth * 2.4) : (2.2 + depth * 3.8)) * (Math.random() > 0.88 ? 1.3 : 1),
+        vy: falling ? (0.38 + depth * 0.92) : -(0.18 + depth * 0.36),
+        drift: 0.25 + Math.random() * 0.6,
         phase: Math.random() * Math.PI * 2,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.03,
         alpha: 0.25 + depth * 0.55,
       };
     }
@@ -450,9 +469,50 @@
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      var target = flakeCount();
-      while (flakes.length < target) flakes.push(makeFlake(true));
-      if (flakes.length > target) flakes.length = target;
+      var target = itemCount();
+      while (items.length < target) items.push(makeItem(true));
+      if (items.length > target) items.length = target;
+    }
+
+    function drawItem(f, isLight) {
+      if (season === "winter") {
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fillStyle = isLight
+          ? "rgba(56, 139, 204, " + (f.alpha * 0.55).toFixed(3) + ")"
+          : "rgba(224, 242, 254, " + f.alpha.toFixed(3) + ")";
+        ctx.fill();
+      } else if (season === "spring") {
+        ctx.save();
+        ctx.translate(f.x, f.y);
+        ctx.rotate(f.rot);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, f.r * 1.15, f.r * 0.62, 0, 0, Math.PI * 2);
+        ctx.fillStyle = isLight
+          ? "rgba(219, 39, 119, " + (f.alpha * 0.42).toFixed(3) + ")"
+          : "rgba(251, 207, 232, " + (f.alpha * 0.72).toFixed(3) + ")";
+        ctx.fill();
+        ctx.restore();
+      } else if (season === "autumn") {
+        ctx.save();
+        ctx.translate(f.x, f.y);
+        ctx.rotate(f.rot);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, f.r * 1.25, f.r * 0.58, 0, 0, Math.PI * 2);
+        ctx.fillStyle = isLight
+          ? "rgba(194, 65, 12, " + (f.alpha * 0.55).toFixed(3) + ")"
+          : "rgba(251, 146, 60, " + (f.alpha * 0.78).toFixed(3) + ")";
+        ctx.fill();
+        ctx.restore();
+      } else {
+        var pulse = 0.55 + Math.sin(tick * 3 + f.phase) * 0.45;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r * 0.68, 0, Math.PI * 2);
+        ctx.fillStyle = isLight
+          ? "rgba(217, 119, 6, " + (f.alpha * pulse * 0.45).toFixed(3) + ")"
+          : "rgba(253, 224, 71, " + (f.alpha * pulse * 0.72).toFixed(3) + ")";
+        ctx.fill();
+      }
     }
 
     function step() {
@@ -461,41 +521,39 @@
         return;
       }
       tick += 0.008;
-      var breeze = Math.sin(tick) * 0.32;
+      var breeze = Math.sin(tick) * (season === "summer" ? 0.14 : 0.32);
       var isLight = document.documentElement.getAttribute("data-theme") === "light";
       ctx.clearRect(0, 0, width, height);
 
-      for (var i = 0; i < flakes.length; i++) {
-        var f = flakes[i];
+      for (var i = 0; i < items.length; i++) {
+        var f = items[i];
         f.y += f.vy;
         f.x += Math.sin(tick * 1.4 + f.phase) * f.drift + breeze;
+        f.rot += f.vrot;
 
-        if (f.y > height + 10) {
-          flakes[i] = makeFlake(false);
-          f = flakes[i];
-        } else if (f.x > width + 10) {
-          f.x = -8;
-        } else if (f.x < -10) {
-          f.x = width + 8;
+        if (season === "summer" ? f.y < -14 : f.y > height + 14) {
+          items[i] = makeItem(false);
+          f = items[i];
+        } else if (f.x > width + 14) {
+          f.x = -10;
+        } else if (f.x < -14) {
+          f.x = width + 10;
         }
-
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        if (isLight) {
-          ctx.fillStyle = "rgba(56, 139, 204, " + (f.alpha * 0.55).toFixed(3) + ")";
-        } else {
-          ctx.fillStyle = "rgba(224, 242, 254, " + f.alpha.toFixed(3) + ")";
-        }
-        ctx.fill();
+        drawItem(f, isLight);
       }
       rafId = window.requestAnimationFrame(step);
     }
 
     function sync() {
-      document.documentElement.classList.toggle("winter-on", enabled);
+      var root = document.documentElement;
+      root.classList.remove("season-winter", "season-spring", "season-summer", "season-autumn");
+      root.classList.add("season-" + season);
+      root.classList.toggle("winter-on", enabled);
       if (toggle) {
         toggle.setAttribute("aria-pressed", enabled ? "true" : "false");
-        toggle.title = enabled ? "Turn off winter snow" : "Turn on winter snow";
+        toggle.title = enabled
+          ? "Turn off " + labels[season]
+          : "Turn on " + labels[season];
       }
       if (enabled && !document.hidden) {
         if (!rafId) {
@@ -518,7 +576,7 @@
         toggle.addEventListener("click", function () {
           enabled = !enabled;
           try {
-            window.localStorage.setItem("mediax-winter", enabled ? "1" : "0");
+            window.localStorage.setItem("mediax-season-fx", enabled ? "1" : "0");
           } catch (_) {}
           sync();
         });
