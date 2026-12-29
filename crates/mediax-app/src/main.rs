@@ -4891,6 +4891,83 @@ async fn update_ytdlp(ctx: &Arc<Ctx>) -> Result<String, String> {
 
 /// Query GitHub Releases for a newer MediaX version (startup & manual checks).
 /// Returns `(tag_name, is_prerelease, html_url, changelog_summary)`.
+/// Strip raw Markdown syntax from GitHub / Release Please release notes so
+/// they render as clean, readable bullet lines inside Slint `Text` widgets.
+fn strip_markdown_links(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let chars: Vec<char> = input.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '[' {
+            if let Some(close_bracket) = chars[i + 1..].iter().position(|&c| c == ']') {
+                let cb = i + 1 + close_bracket;
+                if cb + 1 < chars.len() && chars[cb + 1] == '(' {
+                    if let Some(close_paren) = chars[cb + 2..].iter().position(|&c| c == ')') {
+                        let label: String = chars[i + 1..cb].iter().collect();
+                        let trimmed = label.trim();
+                        // Drop noisy 7-char commit hashes like `([13c3896](...))`.
+                        let is_commit_sha =
+                            trimmed.len() == 7 && trimmed.chars().all(|c| c.is_ascii_hexdigit());
+                        if !is_commit_sha {
+                            out.push_str(trimmed);
+                        }
+                        i = cb + 2 + close_paren + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+fn format_release_notes_markdown(raw_body: &str) -> String {
+    let mut lines_out: Vec<String> = Vec::new();
+    for raw in raw_body.lines() {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() || trimmed.starts_with("---") || trimmed.starts_with("## ") {
+            continue;
+        }
+        let is_section = trimmed.starts_with("### ");
+        let bullet_body = trimmed
+            .strip_prefix("* ")
+            .or_else(|| trimmed.strip_prefix("- "))
+            .or_else(|| trimmed.strip_prefix("• "));
+        let is_bullet = bullet_body.is_some();
+        let body = if is_section {
+            trimmed.trim_start_matches('#').trim()
+        } else if let Some(b) = bullet_body {
+            b.trim()
+        } else {
+            trimmed
+        };
+        let cleaned = strip_markdown_links(body)
+            .replace("**", "")
+            .replace("__", "")
+            .replace('`', "")
+            .replace(" ()", "")
+            .replace("  ", " ")
+            .trim()
+            .to_string();
+        if cleaned.is_empty() {
+            continue;
+        }
+        if is_section {
+            lines_out.push(cleaned);
+        } else if is_bullet {
+            lines_out.push(format!("• {}", cleaned));
+        } else {
+            lines_out.push(cleaned);
+        }
+        if lines_out.len() >= 6 {
+            break;
+        }
+    }
+    lines_out.join("\n")
+}
+
 fn fetch_latest_app_release(
     include_prerelease: bool,
 ) -> Result<Option<(String, bool, String, String)>, String> {
@@ -4938,16 +5015,7 @@ fn fetch_latest_app_release(
             continue;
         }
         let raw_body = r.get("body").and_then(|v| v.as_str()).unwrap_or("");
-        let notes: String = raw_body
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with("---"))
-            .take(5)
-            .collect::<Vec<_>>()
-            .join(" · ")
-            .chars()
-            .take(420)
-            .collect();
+        let notes = format_release_notes_markdown(raw_body);
         let is_newer = match &best {
             None => true,
             Some((prev_tag, _, _, _)) => {
@@ -4959,4 +5027,28 @@ fn fetch_latest_app_release(
         }
     }
     Ok(best)
+}
+
+#[cfg(test)]
+mod release_notes_tests {
+    use super::*;
+
+    #[test]
+    fn formats_release_please_markdown_cleanly() {
+        let md = "\
+## [0.4.0](https://github.com/PrivMITLab/MediaX/compare/v0.3.0...v0.4.0) (2026-12-29)
+
+### Features
+
+* **downloader:** ✨ add MV3 browser extension ([#64](https://github.com/PrivMITLab/MediaX/issues/64)) ([13c3896](https://github.com/PrivMITLab/MediaX/commit/13c3896))
+* **player:** ✨ wire `mpv` JSON IPC ([#65](https://github.com/PrivMITLab/MediaX/issues/65)) ([f6f51af](https://github.com/PrivMITLab/MediaX/commit/f6f51af))
+";
+        let out = format_release_notes_markdown(md);
+        assert!(!out.contains("https://"));
+        assert!(!out.contains("**"));
+        assert!(!out.contains('`'));
+        assert!(out.contains("Features\n"));
+        assert!(out.contains("• downloader: ✨ add MV3 browser extension (#64)"));
+        assert!(out.contains("• player: ✨ wire mpv JSON IPC (#65)"));
+    }
 }
