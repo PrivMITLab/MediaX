@@ -30,6 +30,14 @@ pub const BIN_SOURCES: &[(&str, &str)] = &[
         "ffmpeg-checksums",
         "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256",
     ),
+    (
+        "deno-windows",
+        "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip",
+    ),
+    (
+        "deno-linux",
+        "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip",
+    ),
 ];
 
 /// Status of one engine dependency.
@@ -371,6 +379,93 @@ fn find_binary(root: &Path, name: &str) -> Option<PathBuf> {
         }
     }
     None
+}
+
+/// Detect `deno` (official JS runtime used by `yt-dlp` to solve YouTube JS
+/// challenges) in managed component directories or `PATH`.
+pub fn detect_deno(extra_dirs: &[PathBuf]) -> Option<PathBuf> {
+    let exe_name = if cfg!(windows) { "deno.exe" } else { "deno" };
+    for dir in extra_dirs {
+        let candidate = dir.join(exe_name);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+        let nested = dir.join("deno").join(exe_name);
+        if nested.is_file() {
+            return Some(nested);
+        }
+    }
+    if let Ok(path_var) = std::env::var("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            let candidate = dir.join(exe_name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+/// Download and promote the official Deno JS runtime into `bin_dir` so
+/// `yt-dlp` solves YouTube `[youtube] [jsc]` challenges cleanly.
+pub async fn install_deno(
+    bin_dir: &Path,
+    progress: &(dyn Fn(&str) + Send + Sync),
+) -> Result<PathBuf> {
+    let url = if cfg!(all(windows, target_arch = "x86_64")) {
+        "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip"
+    } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+        "https://github.com/denoland/deno/releases/latest/download/deno-aarch64-unknown-linux-gnu.zip"
+    } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip"
+    } else {
+        return Err(MediaxError::Other(
+            "Managed Deno install is supported on Windows x64 and Linux x64/ARM64.".into(),
+        ));
+    };
+
+    let staging = bin_dir.join(".staging");
+    std::fs::create_dir_all(&staging)?;
+    let zip = staging.join("deno.zip");
+    progress("downloading Deno JS runtime (for YouTube)");
+    download_file(url, &zip).await?;
+
+    progress("extracting Deno runtime");
+    let extract_dir = staging.join("deno-extract");
+    let _ = std::fs::remove_dir_all(&extract_dir);
+    extract_zip(&zip, &extract_dir).await?;
+    let _ = std::fs::remove_file(&zip);
+
+    let src_deno = find_binary(&extract_dir, "deno")
+        .ok_or_else(|| MediaxError::Other("deno binary not found inside archive".into()))?;
+    std::fs::create_dir_all(bin_dir)?;
+    let dst_deno = bin_dir.join(src_deno.file_name().unwrap());
+    let staged = staging_path(&dst_deno);
+    std::fs::copy(&src_deno, &staged)?;
+    promote_staged(&staged, &dst_deno)?;
+    let _ = std::fs::remove_dir_all(&extract_dir);
+    let _ = std::fs::remove_dir_all(&staging);
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = std::fs::metadata(&dst_deno) {
+            let mut perms = meta.permissions();
+            perms.set_mode(0o755);
+            let _ = std::fs::set_permissions(&dst_deno, perms);
+        }
+    }
+
+    let mut cmd = tokio::process::Command::new(&dst_deno);
+    cmd.arg("--version");
+    crate::platform::hide_console_tokio(&mut cmd);
+    let out = cmd.output().await?;
+    if !out.status.success() {
+        return Err(MediaxError::Other(
+            "downloaded deno did not run successfully".into(),
+        ));
+    }
+    Ok(dst_deno)
 }
 
 /// Install or update managed FFmpeg + FFprobe into `bin_dir`.

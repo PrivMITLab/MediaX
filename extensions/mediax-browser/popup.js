@@ -22,20 +22,29 @@ const MODE_OPTIONS = {
 const dotEl = document.getElementById("dot");
 const statusTextEl = document.getElementById("statusText");
 const refreshBtnEl = document.getElementById("refreshBtn");
+const previewCardEl = document.getElementById("previewCard");
+const previewThumbEl = document.getElementById("previewThumb");
+const previewTitleEl = document.getElementById("previewTitle");
+const previewHostEl = document.getElementById("previewHost");
 const urlInputEl = document.getElementById("urlInput");
 const qualitySelectEl = document.getElementById("qualitySelect");
 const sendBtnEl = document.getElementById("sendBtn");
 const msgEl = document.getElementById("msg");
 const queueListEl = document.getElementById("queueList");
 const queueCountEl = document.getElementById("queueCount");
+const scanCountEl = document.getElementById("scanCount");
+const scanResultsEl = document.getElementById("scanResults");
+const scanBtns = Array.from(document.querySelectorAll(".scan-btn[data-scan]"));
 const tokenDetailsEl = document.getElementById("tokenDetails");
 const tokenInputEl = document.getElementById("tokenInput");
 const toggleTokenBtnEl = document.getElementById("toggleTokenBtn");
 const saveBtnEl = document.getElementById("saveBtn");
+const openAppBtnEl = document.getElementById("openAppBtn");
 const pillEls = Array.from(document.querySelectorAll(".pill[data-mode]"));
 
 let currentMode = "video";
 let pollTimer = null;
+let activeTabId = null;
 
 function setStatus(ok, text) {
   dotEl.className = `dot ${ok ? "ok" : "err"}`;
@@ -53,6 +62,61 @@ function escapeHtml(str) {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function safeHttpUrl(raw) {
+  try {
+    const u = new URL(String(raw || "").trim());
+    if (u.protocol === "https:" || u.protocol === "http:") {
+      return u.href;
+    }
+  } catch {}
+  return "";
+}
+
+function extractYouTubeId(url) {
+  try {
+    const u = new URL(url);
+    const h = u.hostname.toLowerCase();
+    if (h === "youtu.be" || h === "www.youtu.be") {
+      const id = u.pathname.replace("/", "").trim();
+      return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+    }
+    if (h === "youtube.com" || h.endsWith(".youtube.com")) {
+      const v = u.searchParams.get("v");
+      if (v && /^[A-Za-z0-9_-]{11}$/.test(v)) return v;
+      const m = u.pathname.match(/\/(?:shorts|embed|live)\/([A-Za-z0-9_-]{11})/);
+      return m ? m[1] : null;
+    }
+  } catch {}
+  return null;
+}
+
+function updatePreview(url, title, thumbUrl) {
+  if (!url) {
+    previewCardEl.hidden = true;
+    return;
+  }
+  let host = "";
+  try {
+    host = new URL(url).hostname.replace(/^www\./, "");
+  } catch {}
+  const ytId = extractYouTubeId(url);
+  const directImg = /\.(png|jpe?g|webp|gif|avif)(\?|$)/i.test(url);
+  const finalThumb = safeHttpUrl(
+    thumbUrl ||
+      (ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : directImg ? url : "")
+  );
+  previewTitleEl.textContent = title || url;
+  previewHostEl.textContent = host || "Detected link";
+  if (finalThumb) {
+    previewThumbEl.setAttribute("src", finalThumb);
+    previewThumbEl.style.display = "block";
+  } else {
+    previewThumbEl.removeAttribute("src");
+    previewThumbEl.style.display = "none";
+  }
+  previewCardEl.hidden = false;
 }
 
 function setMode(mode) {
@@ -133,14 +197,12 @@ async function refreshQueue() {
           </div>`;
       })
       .join("");
-  } catch {
-    // Silent while offline.
-  }
+  } catch {}
 }
 
-async function enqueueCurrent() {
-  const url = (urlInputEl.value || "").trim();
-  if (!url) {
+async function enqueueUrl(url, mode, quality) {
+  const clean = (url || "").trim();
+  if (!clean) {
     setMsg("err", "Enter or open a valid http(s) URL.");
     return;
   }
@@ -158,22 +220,104 @@ async function enqueueCurrent() {
         "Content-Type": "application/json",
         "X-MediaX-Token": token,
       },
-      body: JSON.stringify({
-        url,
-        mode: currentMode,
-        quality: qualitySelectEl.value,
-      }),
+      body: JSON.stringify({ url: clean, mode, quality }),
     });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
       setMsg("err", err.error || `Error HTTP ${resp.status}`);
       return;
     }
-    setMsg("ok", currentMode === "image" ? "Saving image in MediaX!" : "Queued in MediaX!");
+    setMsg("ok", mode === "image" ? "Saving image in MediaX!" : "Queued in MediaX!");
     await refreshQueue();
   } catch {
     setStatus(false, "Offline");
     setMsg("err", "MediaX is not running on 127.0.0.1:41923.");
+  }
+}
+
+async function scanActivePage(kind) {
+  for (const b of scanBtns) b.classList.toggle("active", b.dataset.scan === kind);
+  if (!activeTabId || !chrome.scripting) {
+    scanCountEl.textContent = "Reload ext";
+    return;
+  }
+  scanCountEl.textContent = "Scanning…";
+  scanResultsEl.hidden = false;
+  scanResultsEl.textContent = "";
+  try {
+    const [res] = await chrome.scripting.executeScript({
+      target: { tabId: activeTabId },
+      args: [kind],
+      func: (mode) => {
+        const seen = new Set();
+        const out = [];
+        const add = (url, label, thumb) => {
+          if (!url || !/^https?:\/\//i.test(url) || seen.has(url)) return;
+          seen.add(url);
+          out.push({ url, label: label || url, thumb: thumb || "" });
+        };
+        if (mode === "images") {
+          for (const img of document.querySelectorAll("img")) {
+            if (img.naturalWidth >= 100 && img.naturalHeight >= 80) {
+              add(img.currentSrc || img.src, img.alt || `${img.naturalWidth}×${img.naturalHeight}`, img.currentSrc || img.src);
+            }
+          }
+        } else if (mode === "videos") {
+          for (const v of document.querySelectorAll("video, video source")) {
+            add(v.currentSrc || v.src, v.getAttribute("title") || "Page video", "");
+          }
+          for (const a of document.querySelectorAll("a[href]")) {
+            if (/(youtube\.com\/watch|youtu\.be\/|instagram\.com\/(p|reel)|facebook\.com\/.*video|\.(mp4|webm|mkv|mov)(\?|$))/i.test(a.href)) {
+              add(a.href, a.textContent.trim().slice(0, 60) || a.href, "");
+            }
+          }
+        } else {
+          for (const a of document.querySelectorAll("a[href]")) {
+            if (/\.(mp4|mkv|webm|mp3|m4a|flac|wav|zip|rar|7z|exe|msi|apk|pdf|tar\.gz)(\?|$)/i.test(a.href)) {
+              add(a.href, a.textContent.trim().slice(0, 60) || a.href.split("/").pop(), "");
+            }
+          }
+        }
+        return out.slice(0, 20);
+      },
+    });
+    const list = Array.isArray(res && res.result) ? res.result : [];
+    scanCountEl.textContent = `${list.length} found`;
+    if (!list.length) {
+      scanResultsEl.innerHTML = `<div style="font-size:11px;color:var(--muted);padding:4px 0;">No matching ${escapeHtml(kind)} found on this tab.</div>`;
+      return;
+    }
+    const modeForKind = kind === "images" ? "image" : "video";
+    const qualityForKind = kind === "images" ? "original" : "best";
+    scanResultsEl.textContent = "";
+    for (const item of list) {
+      const row = document.createElement("div");
+      row.className = "scan-item";
+      const safeThumb = safeHttpUrl(item.thumb);
+      if (safeThumb) {
+        const img = document.createElement("img");
+        img.src = safeThumb;
+        img.alt = "";
+        row.appendChild(img);
+      }
+      const label = document.createElement("span");
+      label.className = "scan-item-label";
+      label.title = String(item.url || "");
+      label.textContent = String(item.label || item.url || "");
+      row.appendChild(label);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "scan-send";
+      btn.textContent = "Send";
+      btn.addEventListener("click", () => {
+        enqueueUrl(item.url, modeForKind, qualityForKind);
+      });
+      row.appendChild(btn);
+      scanResultsEl.appendChild(row);
+    }
+  } catch {
+    scanCountEl.textContent = "Blocked";
+    scanResultsEl.innerHTML = `<div style="font-size:11px;color:var(--muted);padding:4px 0;">Browser restricts scanning this page.</div>`;
   }
 }
 
@@ -189,20 +333,41 @@ async function init() {
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (tab && tab.url && /^https?:\/\//i.test(tab.url)) {
+      activeTabId = tab.id;
       urlInputEl.value = tab.url;
+      updatePreview(tab.url, tab.title || "", "");
+      // Opportunistically fetch og:image for non-YouTube pages.
+      if (!extractYouTubeId(tab.url) && chrome.scripting) {
+        chrome.scripting
+          .executeScript({
+            target: { tabId: tab.id },
+            func: () => {
+              const og = document.querySelector('meta[property="og:image"]');
+              return og ? og.content : "";
+            },
+          })
+          .then((res) => {
+            const ogUrl = res && res[0] && res[0].result;
+            if (ogUrl) updatePreview(tab.url, tab.title || "", ogUrl);
+          })
+          .catch(() => {});
+      }
     }
   } catch {}
 
   const ok = await checkHealth();
-  if (ok) {
-    await refreshQueue();
-  }
+  if (ok) await refreshQueue();
   pollTimer = window.setInterval(refreshQueue, 1500);
 }
 
 for (const el of pillEls) {
   el.addEventListener("click", () => setMode(el.dataset.mode));
 }
+for (const b of scanBtns) {
+  b.addEventListener("click", () => scanActivePage(b.dataset.scan));
+}
+
+urlInputEl.addEventListener("input", () => updatePreview(urlInputEl.value.trim(), "", ""));
 
 refreshBtnEl.addEventListener("click", async () => {
   const ok = await checkHealth();
@@ -225,9 +390,23 @@ saveBtnEl.addEventListener("click", async () => {
   }
 });
 
-sendBtnEl.addEventListener("click", enqueueCurrent);
+sendBtnEl.addEventListener("click", () =>
+  enqueueUrl(urlInputEl.value, currentMode, qualitySelectEl.value)
+);
 urlInputEl.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") enqueueCurrent();
+  if (e.key === "Enter") enqueueUrl(urlInputEl.value, currentMode, qualitySelectEl.value);
+});
+
+openAppBtnEl.addEventListener("click", async () => {
+  const token = await getToken();
+  if (!token) {
+    tokenDetailsEl.open = true;
+    return;
+  }
+  fetch(`${BRIDGE_URL}/api/show`, {
+    method: "POST",
+    headers: { "X-MediaX-Token": token },
+  }).catch(() => {});
 });
 
 window.addEventListener("unload", () => {

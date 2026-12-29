@@ -1861,7 +1861,7 @@ export component PageDiagnostics inherits Rectangle {
                     alignment: center;
                     spacing: 8px;
                     Button { text: root.deps-busy ? "Checking..." : "Check dependencies"; enabled: !root.deps-busy; clicked => { root.check-dependencies(); } }
-                    Button { text: "Update engines"; clicked => { root.update-engines(); } }
+                    Button { text: root.deps-busy ? "Working..." : "Install / Update all engines"; enabled: !root.deps-busy; clicked => { root.update-engines(); } }
                     Button { text: "Open log folder"; clicked => { root.open-logs(); } }
                 }
             }
