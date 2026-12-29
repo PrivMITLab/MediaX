@@ -3894,7 +3894,9 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
 
                 // 2. FFmpeg + FFprobe pair (official GyanD build + SHA-256)
                 ui_set(ctx.ui.clone(), |ui| {
-                    ui.set_setup_status("Updating 2/3: FFmpeg + FFprobe (SHA-256 verified)...".into());
+                    ui.set_setup_status(
+                        "Updating 2/3: FFmpeg + FFprobe (SHA-256 verified)...".into(),
+                    );
                 });
                 match install_ffmpeg_engines(&ctx).await {
                     Ok(()) => done.push("FFmpeg/FFprobe".into()),

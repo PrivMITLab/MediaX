@@ -64,14 +64,25 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
+function safeHttpUrl(raw) {
+  try {
+    const u = new URL(String(raw || "").trim());
+    if (u.protocol === "https:" || u.protocol === "http:") {
+      return u.href;
+    }
+  } catch {}
+  return "";
+}
+
 function extractYouTubeId(url) {
   try {
     const u = new URL(url);
-    if (u.hostname.includes("youtu.be")) {
+    const h = u.hostname.toLowerCase();
+    if (h === "youtu.be" || h === "www.youtu.be") {
       const id = u.pathname.replace("/", "").trim();
       return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
     }
-    if (u.hostname.includes("youtube.com")) {
+    if (h === "youtube.com" || h.endsWith(".youtube.com")) {
       const v = u.searchParams.get("v");
       if (v && /^[A-Za-z0-9_-]{11}$/.test(v)) return v;
       const m = u.pathname.match(/\/(?:shorts|embed|live)\/([A-Za-z0-9_-]{11})/);
@@ -92,13 +103,14 @@ function updatePreview(url, title, thumbUrl) {
   } catch {}
   const ytId = extractYouTubeId(url);
   const directImg = /\.(png|jpe?g|webp|gif|avif)(\?|$)/i.test(url);
-  const finalThumb =
+  const finalThumb = safeHttpUrl(
     thumbUrl ||
-    (ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : directImg ? url : "");
+      (ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : directImg ? url : "")
+  );
   previewTitleEl.textContent = title || url;
   previewHostEl.textContent = host || "Detected link";
   if (finalThumb) {
-    previewThumbEl.src = finalThumb;
+    previewThumbEl.setAttribute("src", finalThumb);
     previewThumbEl.style.display = "block";
   } else {
     previewThumbEl.removeAttribute("src");
@@ -277,24 +289,32 @@ async function scanActivePage(kind) {
     }
     const modeForKind = kind === "images" ? "image" : "video";
     const qualityForKind = kind === "images" ? "original" : "best";
-    scanResultsEl.innerHTML = list
-      .map(
-        (item, idx) => `
-        <div class="scan-item">
-          ${item.thumb ? `<img src="${escapeHtml(item.thumb)}" alt="" />` : ""}
-          <span class="scan-item-label" title="${escapeHtml(item.url)}">${escapeHtml(item.label)}</span>
-          <button type="button" class="scan-send" data-idx="${idx}">Send</button>
-        </div>`
-      )
-      .join("");
-    scanResultsEl.querySelectorAll(".scan-send").forEach((btn) => {
+    scanResultsEl.textContent = "";
+    for (const item of list) {
+      const row = document.createElement("div");
+      row.className = "scan-item";
+      const safeThumb = safeHttpUrl(item.thumb);
+      if (safeThumb) {
+        const img = document.createElement("img");
+        img.src = safeThumb;
+        img.alt = "";
+        row.appendChild(img);
+      }
+      const label = document.createElement("span");
+      label.className = "scan-item-label";
+      label.title = String(item.url || "");
+      label.textContent = String(item.label || item.url || "");
+      row.appendChild(label);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "scan-send";
+      btn.textContent = "Send";
       btn.addEventListener("click", () => {
-        const picked = list[Number(btn.dataset.idx)];
-        if (picked) {
-          enqueueUrl(picked.url, modeForKind, qualityForKind);
-        }
+        enqueueUrl(item.url, modeForKind, qualityForKind);
       });
-    });
+      row.appendChild(btn);
+      scanResultsEl.appendChild(row);
+    }
   } catch {
     scanCountEl.textContent = "Blocked";
     scanResultsEl.innerHTML = `<div style="font-size:11px;color:var(--muted);padding:4px 0;">Browser restricts scanning this page.</div>`;
