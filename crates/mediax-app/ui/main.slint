@@ -258,6 +258,8 @@ export component AppWindow inherits Window {
     callback queue-retry(int);
     callback queue-clear-finished();
     callback queue-retry-all-failed();
+    callback queue-pause-all();
+    callback queue-resume-all();
     callback queue-filter-changed(string, string);
     callback queue-open-output(int);
     callback queue-open-folder(int);
@@ -577,6 +579,11 @@ export component AppWindow inherits Window {
                         play-local => { play-local-file(); }
                         open-update(url) => { open-link(url); }
                         use-clipboard => { use-clipboard-url(); }
+                        quick-fetch(u) => {
+                            new-url-text = u;
+                            current-page = 1;
+                            fetch-metadata(u);
+                        }
                     }
                     // Tall pages provide their own ScrollView so every section
                     // (including Download options) is scrollable with a scrollbar.
@@ -697,6 +704,8 @@ export component AppWindow inherits Window {
                         retry-download(id) => { queue-retry(id); }
                         clear-finished => { queue-clear-finished(); }
                         retry-all-failed => { queue-retry-all-failed(); }
+                        pause-all => { queue-pause-all(); }
+                        resume-all => { queue-resume-all(); }
                         open-logs => { current-page = 15; }
                         open-output(id) => { queue-open-output(id); }
                         open-folder(id) => { queue-open-folder(id); }
