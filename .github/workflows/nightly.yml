@@ -1,0 +1,183 @@
+name: Nightly / Canary Pre-release
+
+# Manually triggered rolling pre-release builder for `nightly` or `canary`.
+# Leaves Release Please and stable `vX.Y.Z` tags completely untouched.
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Pre-release channel tag to build and overwrite"
+        type: choice
+        required: true
+        default: nightly
+        options:
+          - nightly
+          - canary
+      include_screenshots:
+        description: "Also run multi-platform Screenshots workflow on main"
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prerelease-${{ inputs.channel || 'nightly' }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    name: Desktop (${{ matrix.os }})
+    if: github.repository == 'PrivMITLab/MediaX'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+          - os: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Verify version SSOT
+        shell: bash
+        run: python3 scripts/version.py check
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Slint system dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev libxkbcommon-x11-dev libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libfontconfig1-dev
+      - name: Build release
+        run: cargo build --release -p mediax-app
+      - name: Collect portable binaries (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ch = "${{ inputs.channel }}"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path target/release/MediaX.exe -DestinationPath "dist/MediaX-$ch-Windows-x64-Portable.zip" -Force
+      - name: Build Windows installer (Inno Setup)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ch = "${{ inputs.channel }}"
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging/windows/MediaX.iss
+          Copy-Item packaging/windows/Output/MediaX-Setup.exe "dist/MediaX-$ch-Windows-x64-Setup.exe"
+      - name: Collect portable binaries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          ch="${{ inputs.channel }}"
+          mkdir -p dist
+          tar -czf "dist/MediaX-${ch}-Linux-x64.tar.gz" -C target/release MediaX
+      - name: Upload desktop artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: prerelease-${{ inputs.channel }}-${{ matrix.os }}
+          path: dist/*
+          if-no-files-found: error
+
+  android:
+    name: Android APK
+    if: github.repository == 'PrivMITLab/MediaX'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Verify version SSOT
+        run: python3 scripts/version.py check
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+      - name: Build release APK (unsigned / debug-signed)
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Rename APK artifacts
+        run: |
+          ch="${{ inputs.channel }}"
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk "dist/MediaX-${ch}-Android-debug.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/MediaX-${ch}-Android-arm64.apk"
+      - name: Upload Android artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: prerelease-${{ inputs.channel }}-android
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish ${{ inputs.channel }} pre-release
+    if: github.repository == 'PrivMITLab/MediaX'
+    needs: [desktop, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download all artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: dist-artifacts
+      - name: Flatten, checksum and size report
+        run: |
+          mkdir -p release
+          find dist-artifacts -type f -exec mv {} release/ \;
+          cd release
+          sha256sum * > SHA256SUMS.txt
+          python3 ../scripts/package_size_report.py . --output PACKAGE_SIZE_REPORT.md
+          cat SHA256SUMS.txt
+          cat PACKAGE_SIZE_REPORT.md
+      - name: Move rolling pre-release tag to current commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -fa "$CHANNEL" -m "MediaX $CHANNEL pre-release ($(git rev-parse --short HEAD))"
+          git push origin "refs/tags/$CHANNEL" --force
+      - name: Build release notes
+        id: notes
+        run: |
+          set -euo pipefail
+          VER="$(tr -d '[:space:]' < VERSION)"
+          SHA="$(git rev-parse --short HEAD)"
+          DATE="$(date -u '+%Y-%m-%d %H:%M UTC')"
+          {
+            echo "Rolling **${{ inputs.channel }}** pre-release built manually from \`main\` (\`$SHA\`) on $DATE."
+            echo ""
+            echo "- Base app version: \`$VER\`"
+            echo "- Channel: \`${{ inputs.channel }}\` (overwrites previous \`${{ inputs.channel }}\` pre-release)"
+            echo "- Stable releases & Release Please remain untouched."
+          } > release-notes.md
+      - name: Publish rolling pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.channel }}
+          name: MediaX ${{ inputs.channel }} (pre-release)
+          body_path: release-notes.md
+          files: release/*
+          overwrite_files: true
+          prerelease: true
+          make_latest: "false"
+      - name: Dispatch multi-platform Screenshots workflow
+        if: ${{ inputs.include_screenshots }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run screenshots.yml --ref main
