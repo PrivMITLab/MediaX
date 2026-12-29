@@ -1104,36 +1104,138 @@ fn main() {
     {
         let ctx_bridge = ctx.clone();
         let ui_show = ctx.ui.clone();
+        let ctx_queue = ctx.clone();
         bridge::spawn_bridge(
             bridge::DEFAULT_BRIDGE_PORT,
             bridge_token,
-            move |url| {
+            move |dl| {
                 let ctx = ctx_bridge.clone();
+                if dl.mode == "image" {
+                    let url = dl.url.clone();
+                    let ctx_img = ctx.clone();
+                    ctx.rt.spawn(async move {
+                        let out = organized_dir_for(
+                            &ctx_img,
+                            &url,
+                            None,
+                            None,
+                            None,
+                            MediaCategory::Images,
+                        );
+                        let saved = tokio::task::spawn_blocking(move || {
+                            if mediax_core::core::image_downloader::validate_image_url(&url).is_ok()
+                            {
+                                let _ = std::fs::create_dir_all(&out);
+                                let mut cmd = std::process::Command::new("curl");
+                                cmd.args([
+                                    "-sSL",
+                                    "--fail",
+                                    "--max-time",
+                                    "25",
+                                    "--max-filesize",
+                                    &mediax_core::core::image_downloader::MAX_IMAGE_BYTES
+                                        .to_string(),
+                                    &url,
+                                ]);
+                                mediax_core::platform::hide_console_std(&mut cmd);
+                                if let Ok(output) = cmd.output() {
+                                    if output.status.success() {
+                                        if let Some(fmt) =
+                                            mediax_core::core::image_downloader::detect_image_format(
+                                                &output.stdout,
+                                            )
+                                        {
+                                            let dest =
+                                                mediax_core::core::image_downloader::unique_output_path(
+                                                    &out,
+                                                    "browser-image",
+                                                    fmt.ext(),
+                                                );
+                                            if std::fs::write(&dest, &output.stdout).is_ok() {
+                                                return Ok(dest);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Err("Could not save direct image from URL.".to_string())
+                        })
+                        .await;
+                        ui_set(ctx_img.ui.clone(), move |ui| match saved {
+                            Ok(Ok(path)) => toast(ui, &format!("Saved image: {}", path.display())),
+                            Ok(Err(e)) => toast(ui, &e),
+                            Err(e) => toast(ui, &format!("Image task failed: {e}")),
+                        });
+                    });
+                    return;
+                }
                 ui_set(ctx.ui.clone(), move |ui| {
                     let c = ui_ctx(ui);
-                    let mut req = base_request(&c, &url, &url);
-                    req.kind = DownloadKind::Video;
-                    req.format_selector = fs::best_video_audio(None);
-                    req.output_template = organized_template_for(
-                        &c,
-                        &url,
-                        None,
-                        None,
-                        None,
-                        MediaCategory::Video,
-                        None,
-                    );
+                    let mut req = base_request(&c, &dl.url, &dl.url);
+                    if dl.mode == "audio" {
+                        req.kind = DownloadKind::Audio;
+                        req.audio_codec = Some(match dl.quality.as_str() {
+                            "m4a" | "aac" => AudioCodec::M4a,
+                            "flac" => AudioCodec::Flac,
+                            "wav" => AudioCodec::Wav,
+                            _ => AudioCodec::Mp3,
+                        });
+                        req.output_template = organized_template_for(
+                            &c,
+                            &dl.url,
+                            None,
+                            None,
+                            None,
+                            MediaCategory::Audio,
+                            None,
+                        );
+                    } else {
+                        req.kind = DownloadKind::Video;
+                        let height = dl.quality.parse::<u32>().ok();
+                        req.format_selector = fs::best_video_audio(height);
+                        req.output_template = organized_template_for(
+                            &c,
+                            &dl.url,
+                            None,
+                            None,
+                            None,
+                            MediaCategory::Video,
+                            None,
+                        );
+                    }
                     req.embed_thumbnail = ui.get_embed_thumb();
                     req.embed_metadata = ui.get_embed_meta();
                     req.sponsorblock_remove = ui.get_sponsorblock();
                     push_request(&c, req, Priority::Normal, "Queued from browser extension");
-                    toast(ui, "Queued URL from browser extension.");
+                    toast(
+                        ui,
+                        &format!("Queued {} ({}) from browser.", dl.mode, dl.quality),
+                    );
                 });
             },
             move || {
                 ui_set(ui_show.clone(), |ui| {
                     let _ = ui.window().show();
                 });
+            },
+            move || {
+                let q = ctx_queue.queue.lock().unwrap();
+                let items: Vec<serde_json::Value> = q
+                    .items()
+                    .take(6)
+                    .map(|it| {
+                        serde_json::json!({
+                            "id": it.id,
+                            "title": display_title_of(&it.request),
+                            "state": it.state.label(),
+                            "progress": it.progress.percent,
+                            "speed": it.progress.speed_label(),
+                            "eta": it.progress.eta_label(),
+                            "size": it.progress.size_label(),
+                        })
+                    })
+                    .collect();
+                serde_json::json!({ "items": items }).to_string()
             },
         );
     }
