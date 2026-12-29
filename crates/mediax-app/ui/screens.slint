@@ -1549,6 +1549,8 @@ export component PageSettings inherits Rectangle {
     in-out property <bool> organize-by-channel;
     in-out property <bool> organize-by-date;
     in-out property <bool> reduced-motion;
+    in-out property <int> http-connections;
+    in-out property <bool> use-aria2;
     in property <string> folder-preview;
 
     callback save-settings;
@@ -1588,7 +1590,7 @@ export component PageSettings inherits Rectangle {
             }
 
             Card {
-                height: 190px;
+                height: 236px;
                 VerticalLayout {
                     padding: 14px;
                     spacing: 10px;
@@ -1604,6 +1606,12 @@ export component PageSettings inherits Rectangle {
                         spacing: 12px;
                         Text { text: "Schedule downloads at (HH:MM):"; color: Theme.text-dim; vertical-alignment: center; font-size: 13px; width: 220px; }
                         sched-edit := LineEdit { width: 120px; text <=> root.schedule-time; placeholder-text: "immediate"; }
+                        Text { text: "Parallel connections:"; color: Theme.text-dim; vertical-alignment: center; font-size: 13px; width: 140px; }
+                        SpinBox { width: 100px; minimum: 1; maximum: 16; value <=> root.http-connections; }
+                    }
+                    HorizontalLayout {
+                        spacing: 24px;
+                        Switch { text: "Use aria2c accelerator (when installed)"; checked <=> root.use-aria2; }
                     }
                     Switch { text: "Keep a download archive (skip re-downloaded items)"; checked <=> root.use-archive; }
                 }

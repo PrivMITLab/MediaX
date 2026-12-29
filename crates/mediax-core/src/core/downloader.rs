@@ -265,6 +265,52 @@ pub fn detect_engine(dirs: &[std::path::PathBuf]) -> Result<YtDlp> {
     YtDlp::detect(dirs).map_err(|_| MediaxError::EngineNotFound("yt-dlp".into()))
 }
 
+/// Split `total_bytes` into inclusive `(start, end)` HTTP Range chunks.
+/// Clamps connections to `1..=16` and guarantees full contiguous coverage.
+pub fn plan_byte_ranges(total_bytes: u64, connections: u32) -> Vec<(u64, u64)> {
+    if total_bytes == 0 {
+        return Vec::new();
+    }
+    let n = (connections.clamp(1, 16) as u64).min(total_bytes);
+    let base = total_bytes / n;
+    let rem = total_bytes % n;
+    let mut ranges = Vec::with_capacity(n as usize);
+    let mut start = 0u64;
+    for i in 0..n {
+        let len = base + u64::from(i < rem);
+        let end = start + len - 1;
+        ranges.push((start, end));
+        start = end + 1;
+    }
+    ranges
+}
+
+/// Parse HTTP response headers (following redirects: keeps the **last**
+/// `Content-Length` / `Accept-Ranges` seen).
+pub fn parse_content_length_and_ranges(headers: &str) -> (Option<u64>, bool) {
+    let mut length: Option<u64> = None;
+    let mut accepts_ranges = false;
+    for line in headers.lines() {
+        let l = line.trim();
+        if l.is_empty() {
+            continue;
+        }
+        let lower = l.to_ascii_lowercase();
+        if lower.starts_with("http/") {
+            // New redirect hop: reset previous hop's headers.
+            length = None;
+            accepts_ranges = false;
+        } else if let Some(rest) = lower.strip_prefix("content-length:") {
+            if let Ok(v) = rest.trim().parse::<u64>() {
+                length = Some(v);
+            }
+        } else if let Some(rest) = lower.strip_prefix("accept-ranges:") {
+            accepts_ranges = rest.trim().contains("bytes");
+        }
+    }
+    (length, accepts_ranges)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -299,6 +345,25 @@ mod tests {
         assert!(!looks_intermediate("C:\\dl\\Video [id].mp4"));
         assert!(!looks_intermediate("Movie.f2023.1080p.mp4")); // digits not at stem end
         assert!(!looks_intermediate("song.opus"));
+    }
+
+    #[test]
+    fn plans_contiguous_byte_ranges() {
+        let r = plan_byte_ranges(10, 4);
+        assert_eq!(r, vec![(0, 2), (3, 5), (6, 7), (8, 9)]);
+        assert_eq!(plan_byte_ranges(0, 8), Vec::<(u64, u64)>::new());
+        assert_eq!(plan_byte_ranges(100, 32).len(), 16);
+        assert_eq!(plan_byte_ranges(3, 8), vec![(0, 0), (1, 1), (2, 2)]);
+    }
+
+    #[test]
+    fn parses_redirected_range_headers() {
+        let hdrs = "\
+HTTP/2 302\r\ncontent-length: 0\r\n\r\n\
+HTTP/2 200\r\nAccept-Ranges: bytes\r\nContent-Length: 72246886\r\n";
+        let (len, ok) = parse_content_length_and_ranges(hdrs);
+        assert_eq!(len, Some(72_246_886));
+        assert!(ok);
     }
 
     #[test]
