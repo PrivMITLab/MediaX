@@ -1677,7 +1677,7 @@ fn trigger_dep_check(ctx: &Arc<Ctx>, auto_setup: bool) {
             // bouncing the user to Diagnostics.
             maybe_auto_setup(&ctx);
         }
-        let rows: Vec<DepRowData> = report
+        let mut rows: Vec<DepRowData> = report
             .dependencies
             .iter()
             .map(|d| DepRowData {
@@ -1688,6 +1688,47 @@ fn trigger_dep_check(ctx: &Arc<Ctx>, auto_setup: bool) {
                 message: d.message.clone().into(),
             })
             .collect();
+        let extra = ctx.engine_dirs();
+        let deno_path = dep_update::detect_deno(&extra);
+        rows.push(DepRowData {
+            name: "deno".into(),
+            available: deno_path.is_some(),
+            version: if deno_path.is_some() {
+                "installed".into()
+            } else {
+                "".into()
+            },
+            path: deno_path
+                .as_ref()
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_default()
+                .into(),
+            message: if deno_path.is_some() {
+                "YouTube JS solver".into()
+            } else {
+                "click Install/Update".into()
+            },
+        });
+        let aria2_path = mediax_core::engines::ytdlp::detect_aria2(&extra);
+        rows.push(DepRowData {
+            name: "aria2c".into(),
+            available: aria2_path.is_some(),
+            version: if aria2_path.is_some() {
+                "installed".into()
+            } else {
+                "".into()
+            },
+            path: aria2_path
+                .as_ref()
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_default()
+                .into(),
+            message: if aria2_path.is_some() {
+                "optional (off by default)".into()
+            } else {
+                "optional".into()
+            },
+        });
         ui_set(ctx.ui.clone(), move |ui| {
             ui.set_dep_rows(ModelRc::new(VecModel::from(rows)));
             ui.set_engines_ready(ready);
@@ -3832,22 +3873,69 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
         let w = weak_ui.clone();
         ui.on_update_engines(move || {
             let ui = w.upgrade().expect("ui handle dropped");
+            if ui.get_deps_busy() {
+                return;
+            }
             ui.set_deps_busy(true);
             let ctx = ctx2.clone();
             let rt = ctx.rt.clone();
             rt.spawn(async move {
+                let mut done: Vec<String> = Vec::new();
+                let mut errs: Vec<String> = Vec::new();
+
+                // 1. yt-dlp (official release + SHA-256)
+                ui_set(ctx.ui.clone(), |ui| {
+                    ui.set_setup_status("Updating 1/3: yt-dlp (SHA-256 verified)...".into());
+                });
                 match update_ytdlp(&ctx).await {
-                    Ok(v) => ui_set(ctx.ui.clone(), move |ui| {
-                        ui.set_deps_busy(false);
-                        toast(ui, &format!("yt-dlp updated to {}", v));
-                        let ctx = ui_ctx(ui);
-                        trigger_dep_check(&ctx, false);
-                    }),
-                    Err(e) => ui_set(ctx.ui.clone(), move |ui| {
-                        ui.set_deps_busy(false);
-                        toast(ui, &format!("Engine update failed: {}", e));
-                    }),
+                    Ok(v) => done.push(format!("yt-dlp {}", v)),
+                    Err(e) => errs.push(format!("yt-dlp: {}", e)),
                 }
+
+                // 2. FFmpeg + FFprobe pair (official GyanD build + SHA-256)
+                ui_set(ctx.ui.clone(), |ui| {
+                    ui.set_setup_status("Updating 2/3: FFmpeg + FFprobe (SHA-256 verified)...".into());
+                });
+                match install_ffmpeg_engines(&ctx).await {
+                    Ok(()) => done.push("FFmpeg/FFprobe".into()),
+                    Err(e) => errs.push(format!("FFmpeg: {}", e)),
+                }
+
+                // 3. Deno JS runtime (official release for YouTube JS solver)
+                ui_set(ctx.ui.clone(), |ui| {
+                    ui.set_setup_status("Updating 3/3: Deno JS runtime (for YouTube)...".into());
+                });
+                let dir = ctx.data_dir.join("bin");
+                let ui_p = ctx.ui.clone();
+                let progress = move |msg: &str| {
+                    let msg = msg.to_string();
+                    let ui_p = ui_p.clone();
+                    ui_set(ui_p, move |ui| ui.set_setup_status(msg.clone().into()));
+                };
+                match dep_update::install_deno(&dir, &progress).await {
+                    Ok(_) => done.push("Deno".into()),
+                    Err(e) => errs.push(format!("Deno: {}", e)),
+                }
+
+                let summary = if errs.is_empty() {
+                    format!("Updated all engines: {}", done.join(", "))
+                } else if done.is_empty() {
+                    format!("Engine update failed: {}", errs.join(" | "))
+                } else {
+                    format!(
+                        "Updated: {} (failed: {})",
+                        done.join(", "),
+                        errs.join(" | ")
+                    )
+                };
+
+                ui_set(ctx.ui.clone(), move |ui| {
+                    ui.set_setup_status("".into());
+                    ui.set_deps_busy(false);
+                    toast(ui, &summary);
+                    let ctx = ui_ctx(ui);
+                    trigger_dep_check(&ctx, false);
+                });
             });
         });
         let ctx2 = ctx.clone();
