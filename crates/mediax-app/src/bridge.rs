@@ -156,7 +156,13 @@ pub enum BridgeDecision {
 }
 
 fn evaluate_request(req: &ParsedRequest, expected_token: &str) -> BridgeDecision {
-    match (req.method.as_str(), req.path.as_str()) {
+    let raw_path = req.path.split('?').next().unwrap_or(&req.path);
+    let path = if raw_path.len() > 1 {
+        raw_path.trim_end_matches('/')
+    } else {
+        raw_path
+    };
+    match (req.method.as_str(), path) {
         ("OPTIONS", _) => BridgeDecision::Options,
         ("GET", "/api/health") => BridgeDecision::Health,
         ("GET", "/api/queue") => {

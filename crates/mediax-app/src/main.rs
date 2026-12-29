@@ -1126,6 +1126,7 @@ fn main() {
 
     // Background pollers.
     clipboard_poller(ctx.clone());
+    speed_ticker(ctx.clone());
     toast_timer(ui.as_weak());
     // Restore unfinished queue items safely as Paused from SQLite.
     restore_pending_queue(&ctx);
@@ -1252,10 +1253,21 @@ fn main() {
             },
             move || {
                 let q = ctx_queue.queue.lock().unwrap();
+                let mut total_bps = 0.0f64;
                 let items: Vec<serde_json::Value> = q
                     .items()
                     .take(6)
                     .map(|it| {
+                        if matches!(
+                            it.state,
+                            DownloadState::Downloading | DownloadState::Extracting
+                        ) {
+                            if let Some(s) = it.progress.speed {
+                                if s > 0.0 {
+                                    total_bps += s;
+                                }
+                            }
+                        }
                         serde_json::json!({
                             "id": it.id,
                             "title": display_title_of(&it.request),
@@ -1267,7 +1279,20 @@ fn main() {
                         })
                     })
                     .collect();
-                serde_json::json!({ "items": items }).to_string()
+                let speed_label = if total_bps > 0.0 {
+                    format!(
+                        "{}/s",
+                        mediax_core::models::video::human_size(total_bps as u64)
+                    )
+                } else {
+                    "0 B/s".to_string()
+                };
+                serde_json::json!({
+                    "items": items,
+                    "total_speed_bps": total_bps,
+                    "total_speed_label": speed_label,
+                })
+                .to_string()
             },
         );
     }
@@ -1482,6 +1507,72 @@ fn persist_settings_from_ui(ui: &AppWindow, ctx: &Arc<Ctx>, show_toast: bool) {
     if show_toast {
         toast(ui, "Settings saved.");
     }
+}
+
+fn speed_ticker(ctx: Arc<Ctx>) {
+    ctx.rt.clone().spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            let (total_bps, needs_decay) = {
+                let q = ctx.queue.lock().unwrap();
+                let mut bps = 0.0f64;
+                for it in q.items() {
+                    if matches!(
+                        it.state,
+                        DownloadState::Downloading
+                            | DownloadState::Extracting
+                            | DownloadState::Processing
+                    ) {
+                        if let Some(s) = it.progress.speed {
+                            if s > 0.0 {
+                                bps += s;
+                            }
+                        }
+                    }
+                }
+                let non_zero_hist = ctx.speed_history.lock().unwrap().iter().any(|&v| v > 0.0);
+                (bps, non_zero_hist)
+            };
+            // 0% CPU work when completely idle and sparkline has already decayed to zero.
+            if total_bps <= 0.0 && !needs_decay {
+                continue;
+            }
+            let peak = {
+                let mut p = ctx.peak_speed.lock().unwrap();
+                if total_bps > *p {
+                    *p = total_bps;
+                }
+                *p
+            };
+            let samples: Vec<f32> = {
+                let mut hist = ctx.speed_history.lock().unwrap();
+                if hist.len() >= 20 {
+                    hist.pop_front();
+                }
+                hist.push_back(total_bps);
+                let denom = peak.max(1.0);
+                hist.iter().map(|v| (*v / denom) as f32).collect()
+            };
+            let speed_lbl = if total_bps > 0.0 {
+                format!(
+                    "{}/s",
+                    mediax_core::models::video::human_size(total_bps as u64)
+                )
+            } else {
+                "0 B/s".to_string()
+            };
+            let peak_lbl = if peak > 0.0 {
+                format!("{}/s", mediax_core::models::video::human_size(peak as u64))
+            } else {
+                "—".to_string()
+            };
+            ui_set(ctx.ui.clone(), move |ui| {
+                ui.set_total_speed_label(speed_lbl.into());
+                ui.set_peak_speed_label(peak_lbl.into());
+                ui.set_speed_samples(ModelRc::new(VecModel::from(samples)));
+            });
+        }
+    });
 }
 
 fn toast_timer(ui: Weak<AppWindow>) {
@@ -3013,7 +3104,24 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
         });
         let ctx2 = ctx.clone();
         ui.on_queue_clear_finished(move || {
-            ctx2.queue.lock().unwrap().clear_finished();
+            let active = {
+                let mut q = ctx2.queue.lock().unwrap();
+                q.clear_finished();
+                q.items()
+                    .filter(|it| {
+                        matches!(
+                            it.state,
+                            DownloadState::Downloading
+                                | DownloadState::Extracting
+                                | DownloadState::Processing
+                        )
+                    })
+                    .count()
+            };
+            if active == 0 {
+                *ctx2.peak_speed.lock().unwrap() = 0.0;
+                *ctx2.speed_history.lock().unwrap() = std::collections::VecDeque::from([0.0; 20]);
+            }
             let ctx = ctx2.clone();
             ui_set(ctx.ui.clone(), move |ui| {
                 let ctx = ui_ctx(ui);
