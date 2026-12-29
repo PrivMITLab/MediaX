@@ -1933,7 +1933,7 @@ export component PageDiagnostics inherits Rectangle {
 
         // Thanks / credits: every dependency links to its upstream project.
         Card {
-            height: 384px;
+            height: 416px;
             VerticalLayout {
                 padding: 14px;
                 spacing: 10px;
@@ -1943,7 +1943,13 @@ export component PageDiagnostics inherits Rectangle {
                     spacing: 8px;
                     LinkChip { label: "yt-dlp ↗"; clicked => { root.open-link("https://github.com/yt-dlp/yt-dlp"); } }
                     LinkChip { label: "FFmpeg / FFprobe ↗"; clicked => { root.open-link("https://ffmpeg.org"); } }
+                    LinkChip { label: "MPV ↗"; clicked => { root.open-link("https://github.com/mpv-player/mpv"); } }
                     LinkChip { label: "VLC ↗"; clicked => { root.open-link("https://www.videolan.org/vlc/"); } }
+                    LinkChip { label: "aria2 ↗"; clicked => { root.open-link("https://github.com/aria2/aria2"); } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    LinkChip { label: "SignPath OSS ↗"; clicked => { root.open-link("https://signpath.io/"); } }
                     LinkChip { label: "Python / Chaquopy ↗"; clicked => { root.open-link("https://github.com/chaquo/chaquopy"); } }
                     LinkChip { label: "Rust ↗"; clicked => { root.open-link("https://www.rust-lang.org"); } }
                 }
