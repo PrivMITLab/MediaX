@@ -63,7 +63,7 @@ pub struct AppSettings {
     #[serde(default = "default_http_connections")]
     pub http_connections: u32,
     /// Use `aria2c` as yt-dlp external multi-connection downloader when installed.
-    #[serde(default = "default_true")]
+    #[serde(default)]
     pub use_aria2: bool,
     /// Hide the main window to the system tray when closing while downloads are active.
     #[serde(default)]
@@ -94,7 +94,7 @@ impl Default for AppSettings {
             organize_by_date: false,
             reduced_motion: false,
             http_connections: default_http_connections(),
-            use_aria2: true,
+            use_aria2: false,
             minimize_to_tray: false,
         }
     }

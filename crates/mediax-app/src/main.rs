@@ -865,7 +865,15 @@ fn base_request(ctx: &Ctx, url: &str, title: &str) -> DownloadRequest {
     req.retries = Some(s.auto_retries);
     req.fragment_retries = Some(s.auto_retries);
     req.socket_timeout = Some(30);
-    if s.use_aria2 && mediax_core::engines::ytdlp::detect_aria2(&ctx.engine_dirs()).is_some() {
+    // YouTube (`googlevideo.com`) frequently rejects external `aria2c` with
+    // exit code 22 (HTTP 403/range mismatch). Keep `aria2c` strictly opt-in
+    // and skip it for YouTube URLs so yt-dlp's native downloader stays reliable.
+    let lower_url = url.to_ascii_lowercase();
+    let is_youtube = lower_url.contains("youtube.com") || lower_url.contains("youtu.be");
+    if s.use_aria2
+        && !is_youtube
+        && mediax_core::engines::ytdlp::detect_aria2(&ctx.engine_dirs()).is_some()
+    {
         req.extra_args
             .extend(mediax_core::engines::ytdlp::build_aria2_args(
                 s.http_connections,
