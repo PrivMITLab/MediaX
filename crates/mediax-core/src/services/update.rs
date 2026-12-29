@@ -412,13 +412,15 @@ pub async fn install_deno(
     bin_dir: &Path,
     progress: &(dyn Fn(&str) + Send + Sync),
 ) -> Result<PathBuf> {
-    let url = if cfg!(windows) {
+    let url = if cfg!(all(windows, target_arch = "x86_64")) {
         "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip"
-    } else if cfg!(target_os = "linux") {
+    } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+        "https://github.com/denoland/deno/releases/latest/download/deno-aarch64-unknown-linux-gnu.zip"
+    } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
         "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip"
     } else {
         return Err(MediaxError::Other(
-            "Managed Deno install is supported on Windows and Linux x64.".into(),
+            "Managed Deno install is supported on Windows x64 and Linux x64/ARM64.".into(),
         ));
     };
 

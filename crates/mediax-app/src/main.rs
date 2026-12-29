@@ -900,6 +900,8 @@ fn base_request(ctx: &Ctx, url: &str, title: &str) -> DownloadRequest {
         req.extra_args.push("--js-runtimes".into());
         req.extra_args
             .push(format!("deno:{}", deno_path.to_string_lossy()));
+        req.extra_args.push("--remote-components".into());
+        req.extra_args.push("ejs:github".into());
     }
     let lower_url = url.to_ascii_lowercase();
     let is_youtube = lower_url.contains("youtube.com") || lower_url.contains("youtu.be");
