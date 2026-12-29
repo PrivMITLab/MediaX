@@ -293,7 +293,11 @@ fn sync_queue_model(ui: &AppWindow, ctx: &Ctx) {
                 speed: it.progress.speed_label().into(),
                 eta: it.progress.eta_label().into(),
                 size: it.progress.size_label().into(),
-                error: it.error.clone().unwrap_or_default().into(),
+                error: if state == DownloadState::Completed || state == DownloadState::Cancelled {
+                    "".into()
+                } else {
+                    it.error.clone().unwrap_or_default().into()
+                },
                 can_pause: matches!(
                     state,
                     DownloadState::Downloading | DownloadState::Extracting
@@ -892,6 +896,11 @@ fn base_request(ctx: &Ctx, url: &str, title: &str) -> DownloadRequest {
     // YouTube (`googlevideo.com`) frequently rejects external `aria2c` with
     // exit code 22 (HTTP 403/range mismatch). Keep `aria2c` strictly opt-in
     // and skip it for YouTube URLs so yt-dlp's native downloader stays reliable.
+    if let Some(deno_path) = dep_update::detect_deno(&ctx.engine_dirs()) {
+        req.extra_args.push("--js-runtimes".into());
+        req.extra_args
+            .push(format!("deno:{}", deno_path.to_string_lossy()));
+    }
     let lower_url = url.to_ascii_lowercase();
     let is_youtube = lower_url.contains("youtube.com") || lower_url.contains("youtu.be");
     if s.use_aria2
@@ -5086,13 +5095,30 @@ fn maybe_auto_setup(ctx: &Arc<Ctx>) {
         if ctx.ffmpeg.lock().unwrap().is_none() {
             ui_set(ctx.ui.clone(), |ui| {
                 ui.set_setup_status(
-                    "Setup 2/2: downloading FFmpeg (~80 MB, one-time, checksum verified)...".into(),
+                    "Setup 2/3: downloading FFmpeg (~80 MB, one-time, checksum verified)...".into(),
                 );
             });
             if let Err(e) = install_ffmpeg_engines(&ctx).await {
                 ui_set(ctx.ui.clone(), move |ui| {
                     toast(ui, &format!("FFmpeg install failed: {}", e));
                 });
+            }
+        }
+        if dep_update::detect_deno(&ctx.engine_dirs()).is_none() {
+            ui_set(ctx.ui.clone(), |ui| {
+                ui.set_setup_status(
+                    "Setup 3/3: downloading Deno JS runtime (YouTube challenge solver)...".into(),
+                );
+            });
+            let dir = ctx.data_dir.join("bin");
+            let ui_p = ctx.ui.clone();
+            let progress = move |msg: &str| {
+                let msg = msg.to_string();
+                let ui_p = ui_p.clone();
+                ui_set(ui_p, move |ui| ui.set_setup_status(msg.clone().into()));
+            };
+            if let Err(e) = dep_update::install_deno(&dir, &progress).await {
+                tracing::warn!("Optional Deno install skipped: {e}");
             }
         }
         ui_set(ctx.ui.clone(), |ui| {
