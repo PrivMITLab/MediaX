@@ -384,7 +384,21 @@ fn restore_pending_queue(ctx: &Ctx) {
         return;
     }
     let mut q = ctx.queue.lock().unwrap();
-    for req in reqs {
+    for mut req in reqs {
+        if !Path::new(&req.output_template).is_absolute() {
+            let base = ctx.settings.lock().unwrap().download_dir.clone();
+            let dir = if base.trim().is_empty() {
+                mediax_core::platform::default_download_dir().unwrap_or_else(|_| PathBuf::from("."))
+            } else {
+                PathBuf::from(base)
+            };
+            let tpl = if req.output_template.trim().is_empty() {
+                "%(title)s [%(id)s].%(ext)s".to_string()
+            } else {
+                req.output_template.clone()
+            };
+            req.output_template = dir.join(tpl).to_string_lossy().to_string();
+        }
         if !req.url.trim().is_empty() {
             let id = q.push(req, Priority::Normal);
             // Restore safely as Paused so nothing auto-starts without consent.
@@ -842,6 +856,11 @@ fn sync_folder_preview_from_ui(ui: &AppWindow) {
 
 fn base_request(ctx: &Ctx, url: &str, title: &str) -> DownloadRequest {
     let s = ctx.settings.lock().unwrap().clone();
+    let dl_dir = if s.download_dir.trim().is_empty() {
+        mediax_core::platform::default_download_dir().unwrap_or_else(|_| PathBuf::from("."))
+    } else {
+        PathBuf::from(&s.download_dir)
+    };
     let mut req = DownloadRequest {
         url: url.to_string(),
         display_title: title.to_string(),
@@ -852,7 +871,12 @@ fn base_request(ctx: &Ctx, url: &str, title: &str) -> DownloadRequest {
         output_template: if Path::new(&s.output_template).is_absolute() {
             s.output_template.clone()
         } else {
-            format!("{}/{}", s.download_dir, s.output_template)
+            let tpl = if s.output_template.trim().is_empty() {
+                "%(title)s [%(id)s].%(ext)s"
+            } else {
+                s.output_template.as_str()
+            };
+            dl_dir.join(tpl).to_string_lossy().to_string()
         },
         ..Default::default()
     };
