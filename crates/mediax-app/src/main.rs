@@ -959,6 +959,16 @@ fn main() {
         .map(|(d, _, _)| d)
         .unwrap_or_else(|_| std::env::temp_dir().join("MediaX"));
 
+    // Single-instance guard: if MediaX is already running (e.g. minimized to
+    // the system tray), bring its window back instead of opening a second copy
+    // and duplicate tray icon.
+    let bridge_token = bridge::load_or_create_token(&data_dir);
+    if std::env::var_os("MEDIAX_START_PAGE").is_none()
+        && bridge::try_focus_existing_instance(bridge::DEFAULT_BRIDGE_PORT, &bridge_token)
+    {
+        return;
+    }
+
     // File + stdout logging.
     let logs = data_dir.join("logs");
     let file_appender = tracing_appender::rolling::daily(&logs, "app.log");
@@ -1090,26 +1100,42 @@ fn main() {
     start_queue_runner(&ctx);
 
     // Local loopback browser-extension bridge (127.0.0.1:41923 + token).
-    let bridge_token = bridge::load_or_create_token(&ctx.data_dir);
     ui.set_bridge_token(bridge_token.clone().into());
     {
         let ctx_bridge = ctx.clone();
-        bridge::spawn_bridge(bridge::DEFAULT_BRIDGE_PORT, bridge_token, move |url| {
-            let ctx = ctx_bridge.clone();
-            ui_set(ctx.ui.clone(), move |ui| {
-                let c = ui_ctx(ui);
-                let mut req = base_request(&c, &url, &url);
-                req.kind = DownloadKind::Video;
-                req.format_selector = fs::best_video_audio(None);
-                req.output_template =
-                    organized_template_for(&c, &url, None, None, None, MediaCategory::Video, None);
-                req.embed_thumbnail = ui.get_embed_thumb();
-                req.embed_metadata = ui.get_embed_meta();
-                req.sponsorblock_remove = ui.get_sponsorblock();
-                push_request(&c, req, Priority::Normal, "Queued from browser extension");
-                toast(ui, "Queued URL from browser extension.");
-            });
-        });
+        let ui_show = ctx.ui.clone();
+        bridge::spawn_bridge(
+            bridge::DEFAULT_BRIDGE_PORT,
+            bridge_token,
+            move |url| {
+                let ctx = ctx_bridge.clone();
+                ui_set(ctx.ui.clone(), move |ui| {
+                    let c = ui_ctx(ui);
+                    let mut req = base_request(&c, &url, &url);
+                    req.kind = DownloadKind::Video;
+                    req.format_selector = fs::best_video_audio(None);
+                    req.output_template = organized_template_for(
+                        &c,
+                        &url,
+                        None,
+                        None,
+                        None,
+                        MediaCategory::Video,
+                        None,
+                    );
+                    req.embed_thumbnail = ui.get_embed_thumb();
+                    req.embed_metadata = ui.get_embed_meta();
+                    req.sponsorblock_remove = ui.get_sponsorblock();
+                    push_request(&c, req, Priority::Normal, "Queued from browser extension");
+                    toast(ui, "Queued URL from browser extension.");
+                });
+            },
+            move || {
+                ui_set(ui_show.clone(), |ui| {
+                    let _ = ui.window().show();
+                });
+            },
+        );
     }
 
     // Optional initial page for automated screenshot capture (CI only).

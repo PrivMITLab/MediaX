@@ -140,6 +140,7 @@ fn write_response(
 pub enum BridgeDecision {
     Options,
     Health,
+    Show,
     Enqueue(String),
     Unauthorized,
     BadRequest(&'static str),
@@ -150,6 +151,17 @@ fn evaluate_request(req: &ParsedRequest, expected_token: &str) -> BridgeDecision
     match (req.method.as_str(), req.path.as_str()) {
         ("OPTIONS", _) => BridgeDecision::Options,
         ("GET", "/api/health") => BridgeDecision::Health,
+        ("POST", "/api/show") => {
+            let provided = req
+                .headers
+                .get("x-mediax-token")
+                .map(String::as_str)
+                .unwrap_or("");
+            if !constant_time_eq(provided, expected_token) {
+                return BridgeDecision::Unauthorized;
+            }
+            BridgeDecision::Show
+        }
         ("POST", "/api/download") => {
             let provided = req
                 .headers
@@ -221,10 +233,34 @@ fn read_request(stream: &mut TcpStream) -> Option<ParsedRequest> {
     parse_http_request(&raw)
 }
 
+/// Ask an already-running local MediaX instance to show/focus its window.
+/// Returns `true` when an existing instance acknowledged with `200 OK`.
+pub fn try_focus_existing_instance(port: u16, token: &str) -> bool {
+    let addr: std::net::SocketAddr = match format!("127.0.0.1:{port}").parse() {
+        Ok(a) => a,
+        Err(_) => return false,
+    };
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(300)) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
+    let req = format!(
+        "POST /api/show HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-MediaX-Token: {token}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    );
+    if stream.write_all(req.as_bytes()).is_err() {
+        return false;
+    }
+    let mut resp = [0u8; 64];
+    let n = stream.read(&mut resp).unwrap_or(0);
+    String::from_utf8_lossy(&resp[..n]).starts_with("HTTP/1.1 200")
+}
+
 /// Start the loopback bridge on `127.0.0.1:<port>`. Returns `true` if bound.
-pub fn spawn_bridge<F>(port: u16, token: String, on_url: F) -> bool
+pub fn spawn_bridge<F, S>(port: u16, token: String, on_url: F, on_show: S) -> bool
 where
     F: Fn(String) + Send + Sync + 'static,
+    S: Fn() + Send + Sync + 'static,
 {
     let addr = format!("127.0.0.1:{port}");
     let listener = match TcpListener::bind(&addr) {
@@ -235,6 +271,7 @@ where
         }
     };
     let on_url = Arc::new(on_url);
+    let on_show = Arc::new(on_show);
     std::thread::Builder::new()
         .name("mediax-bridge".into())
         .spawn(move || {
@@ -263,6 +300,16 @@ where
                             "200 OK",
                             "application/json",
                             r#"{"status":"ok","app":"MediaX"}"#,
+                            origin.as_deref(),
+                        );
+                    }
+                    BridgeDecision::Show => {
+                        on_show();
+                        write_response(
+                            &mut stream,
+                            "200 OK",
+                            "application/json",
+                            r#"{"ok":true}"#,
                             origin.as_deref(),
                         );
                     }
