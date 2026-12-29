@@ -1600,3 +1600,42 @@ footer {
   .dv-top { flex-direction: column; }
   .cl-head { align-items: flex-start; flex-direction: column; }
 }
+
+/* ============================== WINTER SEASONAL EFFECT ============================== */
+.winter-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+html.winter-on .winter-canvas {
+  opacity: 1;
+}
+html.winter-on .nav {
+  border-bottom-color: rgba(165, 224, 255, 0.22);
+}
+html.winter-on .aurora {
+  background:
+    radial-gradient(60% 42% at 18% 8%, rgba(125, 211, 252, 0.16), transparent 70%),
+    radial-gradient(50% 40% at 84% 12%, rgba(167, 139, 250, 0.18), transparent 70%),
+    radial-gradient(55% 45% at 52% 0%, rgba(186, 230, 253, 0.08), transparent 65%);
+}
+.winter-toggle[aria-pressed="true"] {
+  color: #7dd3fc;
+  border-color: rgba(125, 211, 252, 0.45);
+  background: rgba(56, 189, 248, 0.12);
+}
+html[data-theme="light"] .winter-toggle[aria-pressed="true"] {
+  color: #0284c7;
+  border-color: rgba(2, 132, 199, 0.4);
+  background: rgba(14, 165, 233, 0.1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .winter-canvas {
+    display: none !important;
+  }
+}

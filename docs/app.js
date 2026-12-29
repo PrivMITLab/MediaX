@@ -405,12 +405,146 @@
     paint("");
   }
 
+  function wireWinter() {
+    var canvas = document.getElementById("winter-canvas");
+    var toggle = document.querySelector("[data-winter-toggle]");
+    if (!canvas || !canvas.getContext) return;
+
+    var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var month = new Date().getMonth(); // 0 = Jan, 10 = Nov, 11 = Dec
+    var isWinterSeason = month === 10 || month === 11 || month === 0 || month === 1;
+    var saved = null;
+    try {
+      saved = window.localStorage.getItem("mediax-winter");
+    } catch (_) {}
+
+    var enabled = !reduced && (saved === null ? isWinterSeason : saved === "1");
+    var ctx = canvas.getContext("2d");
+    var flakes = [];
+    var rafId = 0;
+    var width = 0;
+    var height = 0;
+    var tick = 0;
+
+    function flakeCount() {
+      return Math.min(72, Math.max(28, Math.round(window.innerWidth / 22)));
+    }
+
+    function makeFlake(randomY) {
+      var depth = 0.35 + Math.random() * 0.65; // 0.35..1.0
+      return {
+        x: Math.random() * width,
+        y: randomY ? Math.random() * height : -12 - Math.random() * 30,
+        r: (0.9 + depth * 2.4) * (Math.random() > 0.88 ? 1.35 : 1),
+        vy: 0.38 + depth * 0.92,
+        drift: 0.25 + Math.random() * 0.55,
+        phase: Math.random() * Math.PI * 2,
+        alpha: 0.25 + depth * 0.55,
+      };
+    }
+
+    function resize() {
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      var target = flakeCount();
+      while (flakes.length < target) flakes.push(makeFlake(true));
+      if (flakes.length > target) flakes.length = target;
+    }
+
+    function step() {
+      if (!enabled || document.hidden) {
+        rafId = 0;
+        return;
+      }
+      tick += 0.008;
+      var breeze = Math.sin(tick) * 0.32;
+      var isLight = document.documentElement.getAttribute("data-theme") === "light";
+      ctx.clearRect(0, 0, width, height);
+
+      for (var i = 0; i < flakes.length; i++) {
+        var f = flakes[i];
+        f.y += f.vy;
+        f.x += Math.sin(tick * 1.4 + f.phase) * f.drift + breeze;
+
+        if (f.y > height + 10) {
+          flakes[i] = makeFlake(false);
+          f = flakes[i];
+        } else if (f.x > width + 10) {
+          f.x = -8;
+        } else if (f.x < -10) {
+          f.x = width + 8;
+        }
+
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        if (isLight) {
+          ctx.fillStyle = "rgba(56, 139, 204, " + (f.alpha * 0.55).toFixed(3) + ")";
+        } else {
+          ctx.fillStyle = "rgba(224, 242, 254, " + f.alpha.toFixed(3) + ")";
+        }
+        ctx.fill();
+      }
+      rafId = window.requestAnimationFrame(step);
+    }
+
+    function sync() {
+      document.documentElement.classList.toggle("winter-on", enabled);
+      if (toggle) {
+        toggle.setAttribute("aria-pressed", enabled ? "true" : "false");
+        toggle.title = enabled ? "Turn off winter snow" : "Turn on winter snow";
+      }
+      if (enabled && !document.hidden) {
+        if (!rafId) {
+          resize();
+          rafId = window.requestAnimationFrame(step);
+        }
+      } else {
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        ctx.clearRect(0, 0, width, height);
+      }
+    }
+
+    if (toggle) {
+      if (reduced) {
+        toggle.style.display = "none";
+      } else {
+        toggle.addEventListener("click", function () {
+          enabled = !enabled;
+          try {
+            window.localStorage.setItem("mediax-winter", enabled ? "1" : "0");
+          } catch (_) {}
+          sync();
+        });
+      }
+    }
+
+    window.addEventListener("resize", function () {
+      if (enabled) resize();
+    });
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden && enabled && !rafId) {
+        rafId = window.requestAnimationFrame(step);
+      }
+    });
+
+    resize();
+    sync();
+  }
+
   function init() {
     paintVersions();
     wireOS();
     renderChangelog();
     renderDocs();
     wireTheme();
+    wireWinter();
     wireNav();
     wireReveal();
     wireLightbox();
