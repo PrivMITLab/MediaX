@@ -1,5 +1,5 @@
-// DownloadService — foreground service that runs one download at a time,
-// posts progress notifications and survives the activity going away.
+// DownloadService — foreground service running downloads and updating
+// DownloadStore + system notifications with real yt-dlp JSON progress.
 package com.privmitlab.mediax
 
 import android.app.Notification
@@ -14,25 +14,38 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 class DownloadService : Service() {
 
-    private var running = false
+    private val cancelledIds = ConcurrentHashMap.newKeySet<Int>()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        DownloadStore.load(this)
         when (intent?.action) {
             ACTION_CANCEL -> {
-                running = false
+                val id = intent.getIntExtra(EXTRA_ID, -1)
+                if (id > 0) {
+                    cancelledIds.add(id)
+                    DownloadStore.update(this, id, persist = true) {
+                        it.state = "Cancelled"
+                        it.speed = ""
+                        it.eta = ""
+                    }
+                }
                 return START_NOT_STICKY
             }
             ACTION_START -> {
                 val url = intent.getStringExtra(EXTRA_URL) ?: return START_NOT_STICKY
-                val format = intent.getStringExtra(EXTRA_FORMAT)
+                val format = intent.getStringExtra(EXTRA_FORMAT) ?: ""
+                val formatLabel = intent.getStringExtra(EXTRA_FORMAT_LABEL) ?: "Best available"
+                val id = intent.getIntExtra(EXTRA_ID, -1)
+                val rec = DownloadStore.find(id) ?: DownloadStore.add(this, url, format, formatLabel)
                 startForeground(NOTIFY_ID, buildNotification("Starting…", 0))
                 Thread {
-                    runDownload(url, format)
+                    runDownload(rec.id, rec.url, rec.format)
                     stopSelf()
                 }.start()
             }
@@ -40,18 +53,16 @@ class DownloadService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun runDownload(url: String, requestedFormat: String?) {
-        running = true
+    private fun runDownload(id: Int, url: String, requestedFormat: String) {
         val dir = File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
             "MediaX"
         ).apply { mkdirs() }
 
         val ffmpegPath = bundledFfmpegPath()
-        val chosenFormat = requestedFormat?.takeIf { it.isNotBlank() } ?: if (ffmpegPath != null) {
+        val chosenFormat = requestedFormat.takeIf { it.isNotBlank() } ?: if (ffmpegPath != null) {
             "bestvideo*+bestaudio/best"
         } else {
-            // Without bundled ffmpeg on Android, pick a single muxed stream so yt-dlp never fails.
             "best[ext=mp4]/best"
         }
 
@@ -67,41 +78,111 @@ class DownloadService : Service() {
             options["ffmpeg_location"] = ffmpegPath
         }
 
+        DownloadStore.update(this, id, persist = false) {
+            it.state = "Downloading"
+            it.percent = 0
+            it.error = ""
+        }
+
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        var lastError = ""
+        var lastFilename = ""
+
         try {
             val code = PythonBridge.download(this, url, options) { line ->
-                if (!running) return@download
-                val progress = parseProgress(line)
+                if (cancelledIds.contains(id)) return@download
+                val trimmed = line.trim()
+                if (trimmed.startsWith("ERROR:")) {
+                    lastError = trimmed.removePrefix("ERROR:").trim().take(200)
+                }
+                val progress = parseProgress(trimmed)
                 if (progress != null) {
-                    nm.notify(
-                        NOTIFY_ID,
-                        buildNotification(
-                            progress.optString("filename", "Downloading…"),
-                            percentOf(progress)
-                        )
-                    )
+                    val pct = percentOf(progress)
+                    val file = progress.optString("filename", "")
+                    if (file.isNotBlank()) {
+                        lastFilename = file
+                    }
+                    val title = if (file.isNotBlank()) File(file).name else url
+                    val speedStr = formatSpeed(progress.optDouble("speed", Double.NaN))
+                    val etaStr = formatEta(progress.optDouble("eta", Double.NaN))
+                    DownloadStore.update(this, id, persist = false) {
+                        it.state = "Downloading"
+                        it.title = title
+                        it.percent = pct
+                        it.speed = speedStr
+                        it.eta = etaStr
+                        if (file.isNotBlank()) it.outputPath = file
+                    }
+                    nm.notify(NOTIFY_ID, buildNotification(title, pct))
                 }
             }
+
+            if (cancelledIds.remove(id)) {
+                nm.notify(NOTIFY_ID, buildNotification("Download cancelled", 0))
+                return
+            }
+
             if (code == 0) {
+                DownloadStore.update(this, id, persist = true) {
+                    it.state = "Completed"
+                    it.percent = 100
+                    it.speed = ""
+                    it.eta = ""
+                    if (lastFilename.isNotBlank()) {
+                        it.outputPath = lastFilename
+                        it.title = File(lastFilename).name
+                    }
+                }
                 nm.notify(NOTIFY_ID, buildNotification("Download finished", 100))
             } else {
-                nm.notify(NOTIFY_ID, buildNotification("Download failed (code $code)", 0))
+                val msg = if (lastError.isNotBlank()) lastError else "yt-dlp exited with code $code"
+                DownloadStore.update(this, id, persist = true) {
+                    it.state = "Failed"
+                    it.speed = ""
+                    it.eta = ""
+                    it.error = msg
+                }
+                nm.notify(NOTIFY_ID, buildNotification("Failed: $msg", 0))
             }
         } catch (e: Throwable) {
-            nm.notify(NOTIFY_ID, buildNotification("Failed: ${e.message}", 0))
+            val msg = e.message?.take(200) ?: e.javaClass.simpleName
+            DownloadStore.update(this, id, persist = true) {
+                it.state = "Failed"
+                it.speed = ""
+                it.eta = ""
+                it.error = msg
+            }
+            nm.notify(NOTIFY_ID, buildNotification("Failed: $msg", 0))
         }
     }
 
     private fun parseProgress(line: String): JSONObject? = try {
-        if (line.trimStart().startsWith("{")) JSONObject(line) else null
-    } catch (e: Throwable) {
+        if (line.startsWith("{")) JSONObject(line) else null
+    } catch (_: Throwable) {
         null
     }
 
     private fun percentOf(o: JSONObject): Int {
         val dl = o.optLong("downloaded_bytes", 0)
         val total = o.optLong("total_bytes", o.optLong("total_bytes_estimate", 0))
-        return if (total > 0) ((dl * 100) / total).toInt() else 0
+        return if (total > 0) ((dl * 100) / total).toInt().coerceIn(0, 100) else 0
+    }
+
+    private fun formatSpeed(bps: Double): String {
+        if (bps.isNaN() || bps <= 0.0) return ""
+        return when {
+            bps >= 1024.0 * 1024.0 -> String.format("%.1f MB/s", bps / (1024.0 * 1024.0))
+            bps >= 1024.0 -> String.format("%.0f KB/s", bps / 1024.0)
+            else -> String.format("%.0f B/s", bps)
+        }
+    }
+
+    private fun formatEta(secs: Double): String {
+        if (secs.isNaN() || secs < 0.0) return ""
+        val s = secs.toInt()
+        val m = s / 60
+        val rem = s % 60
+        return if (m > 0) String.format("ETA %d:%02d", m, rem) else String.format("ETA %ds", rem)
     }
 
     /** Path of the per-ABI static ffmpeg binary bundled in jniLibs, or null if absent. */
@@ -141,20 +222,28 @@ class DownloadService : Service() {
         const val NOTIFY_ID = 42
         const val ACTION_START = "com.privmitlab.mediax.START"
         const val ACTION_CANCEL = "com.privmitlab.mediax.CANCEL"
+        const val EXTRA_ID = "id"
         const val EXTRA_URL = "url"
         const val EXTRA_FORMAT = "format"
+        const val EXTRA_FORMAT_LABEL = "format_label"
 
-        fun start(context: Context, url: String, format: String? = null) {
+        fun enqueue(context: Context, url: String, format: String, formatLabel: String): DownloadRecord {
+            val rec = DownloadStore.add(context, url, format, formatLabel)
             val i = Intent(context, DownloadService::class.java)
                 .setAction(ACTION_START)
+                .putExtra(EXTRA_ID, rec.id)
                 .putExtra(EXTRA_URL, url)
                 .putExtra(EXTRA_FORMAT, format)
+                .putExtra(EXTRA_FORMAT_LABEL, formatLabel)
             context.startForegroundService(i)
+            return rec
         }
 
-        fun cancel(context: Context) {
+        fun cancel(context: Context, id: Int) {
             context.startService(
-                Intent(context, DownloadService::class.java).setAction(ACTION_CANCEL)
+                Intent(context, DownloadService::class.java)
+                    .setAction(ACTION_CANCEL)
+                    .putExtra(EXTRA_ID, id)
             )
         }
     }
