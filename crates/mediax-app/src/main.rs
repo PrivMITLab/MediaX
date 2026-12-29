@@ -204,16 +204,32 @@ fn display_title_of(req: &DownloadRequest) -> String {
     }
 }
 
-/// Play a media file directly: prefer VLC when installed (better codec
-/// support, instant open), otherwise the system default player.
+/// Play a media file or stream URL directly: prefer `mpv` with JSON IPC when
+/// installed, then VLC, otherwise the system default player.
 fn play_file(path: &str) {
+    let extra_dirs = APP_CTX
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|c| c.engine_dirs()))
+        .unwrap_or_default();
+    if try_launch_mpv(path, &extra_dirs) {
+        return;
+    }
     if let Some(vlc) = mediax_core::platform::find_vlc() {
-        match std::process::Command::new(vlc).arg(path).spawn() {
-            Ok(_) => return,
-            Err(_) => { /* fall through to the default handler */ }
+        if std::process::Command::new(vlc).arg(path).spawn().is_ok() {
+            return;
         }
     }
     let _ = open::that(path);
+}
+
+fn try_launch_mpv(target: &str, extra_dirs: &[PathBuf]) -> bool {
+    let Some(mpv) = mediax_core::engines::mpv::find_mpv(extra_dirs) else {
+        return false;
+    };
+    let ipc = mediax_core::engines::mpv::mpv_ipc_endpoint(std::process::id());
+    let args = mediax_core::engines::mpv::mpv_launch_args(&ipc, target, false);
+    std::process::Command::new(mpv).args(args).spawn().is_ok()
 }
 
 /// Strip filesystem-invalid characters for a user-provided output name.
@@ -990,10 +1006,14 @@ fn main() {
     // Default to including prereleases while running on alpha/beta/rc builds.
     ui.set_app_include_prerelease(env!("MEDIAX_CHANNEL") != "stable");
     // Preferred playback backend shown in Diagnostics.
+    let initial_engine_dirs = vec![data_dir.join("bin")];
     ui.set_diag_player(
-        match mediax_core::platform::find_vlc() {
-            Some(vlc) => format!("VLC ({})", vlc.display()),
-            None => "system default player".to_string(),
+        if let Some(mpv) = mediax_core::engines::mpv::find_mpv(&initial_engine_dirs) {
+            format!("MPV ({})", mpv.display())
+        } else if let Some(vlc) = mediax_core::platform::find_vlc() {
+            format!("VLC ({})", vlc.display())
+        } else {
+            "system default player".to_string()
         }
         .into(),
     );
@@ -3680,6 +3700,14 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
                     },
                     None => None,
                 };
+                if let Some(ref direct) = stream_url {
+                    if try_launch_mpv(direct, &ctx3.engine_dirs()) {
+                        ui_set(ctx3.ui.clone(), |ui| {
+                            toast(ui, "Opened stream in MPV (JSON IPC enabled).");
+                        });
+                        return;
+                    }
+                }
                 let req = player::PlayRequest {
                     title,
                     page_url,
@@ -4368,13 +4396,16 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             push_log(&ctx, "CMD", "console", &format!("> {}", line));
             if head == "mediax" {
                 let info = format!(
-                    "version={} channel={} commit={} os={} arch={} data_dir={} vlc={}",
+                    "version={} channel={} commit={} os={} arch={} data_dir={} mpv={} vlc={}",
                     APP_VERSION,
                     env!("MEDIAX_CHANNEL"),
                     env!("MEDIAX_GIT_SHA"),
                     std::env::consts::OS,
                     std::env::consts::ARCH,
                     ctx.data_dir.display(),
+                    mediax_core::engines::mpv::find_mpv(&ctx.engine_dirs())
+                        .map(|p| p.to_string_lossy().to_string())
+                        .unwrap_or_else(|| "not found".into()),
                     mediax_core::platform::find_vlc()
                         .map(|p| p.to_string_lossy().to_string())
                         .unwrap_or_else(|| "not found".into())
