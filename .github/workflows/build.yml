@@ -75,11 +75,43 @@ jobs:
           Remove-Item dist/MediaX-Portable.exe -Force
 
       - name: Upload artifact
+        id: upload-artifact
         uses: actions/upload-artifact@v7
         with:
           name: mediax-${{ matrix.os }}
           path: dist/*
           if-no-files-found: error
+
+      - name: Check SignPath secrets
+        id: signpath-check
+        if: runner.os == 'Windows' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'PrivMITLab/MediaX'
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORG_ID: ${{ secrets.SIGNPATH_ORG_ID }}
+        shell: pwsh
+        run: |
+          $ok = (![string]::IsNullOrWhiteSpace($env:SIGNPATH_API_TOKEN)) -and (![string]::IsNullOrWhiteSpace($env:SIGNPATH_ORG_ID))
+          "enabled=$($ok.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Sign Windows artifacts (SignPath OSS, optional)
+        if: steps.signpath-check.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORG_ID }}
+          project-slug: mediax
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.upload-artifact.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist-signed
+
+      - name: Upload signed Windows artifact
+        if: steps.signpath-check.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: mediax-windows-signed
+          path: dist-signed/*
+          if-no-files-found: warn
 
   release:
     name: GitHub release
