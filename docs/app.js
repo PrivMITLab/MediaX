@@ -447,18 +447,32 @@
     }
 
     function makeItem(randomY) {
-      var depth = 0.35 + Math.random() * 0.65;
+      var depth = 0.3 + Math.random() * 0.7;
       var falling = season !== "summer";
+      // Winter mixes real 6-point crystalline flakes (~45%) with soft bokeh discs.
+      var kind = season === "winter" ? (Math.random() < 0.45 ? "crystal" : "bokeh") : season;
+      var baseR =
+        season === "winter"
+          ? kind === "crystal"
+            ? 3.8 + depth * 6.8
+            : 1.1 + depth * 3.4
+          : 2.2 + depth * 4.0;
       return {
         x: Math.random() * width,
-        y: randomY ? Math.random() * height : (falling ? -16 - Math.random() * 30 : height + 10 + Math.random() * 30),
-        r: (season === "winter" ? (0.9 + depth * 2.4) : (2.2 + depth * 3.8)) * (Math.random() > 0.88 ? 1.3 : 1),
-        vy: falling ? (0.38 + depth * 0.92) : -(0.18 + depth * 0.36),
-        drift: 0.25 + Math.random() * 0.6,
+        y: randomY
+          ? Math.random() * height
+          : falling
+            ? -22 - Math.random() * 40
+            : height + 14 + Math.random() * 30,
+        r: baseR,
+        depth: depth,
+        kind: kind,
+        vy: falling ? 0.32 + depth * 0.95 : -(0.18 + depth * 0.36),
+        drift: 0.25 + Math.random() * 0.65,
         phase: Math.random() * Math.PI * 2,
         rot: Math.random() * Math.PI * 2,
-        vrot: (Math.random() - 0.5) * 0.03,
-        alpha: 0.25 + depth * 0.55,
+        vrot: (Math.random() - 0.5) * (kind === "crystal" ? 0.014 : 0.03),
+        alpha: kind === "crystal" ? 0.32 + depth * 0.52 : 0.16 + depth * 0.46,
       };
     }
 
@@ -474,14 +488,52 @@
       if (items.length > target) items.length = target;
     }
 
+    function drawCrystal(x, y, r, rot, color, alpha) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = alpha;
+      ctx.lineCap = "round";
+      ctx.lineWidth = Math.max(0.75, r * 0.11);
+      var arm = r;
+      var branch = r * 0.36;
+      for (var i = 0; i < 6; i++) {
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, -arm);
+        // Side barbs for authentic crystalline look
+        ctx.moveTo(0, -arm * 0.62);
+        ctx.lineTo(-branch * 0.65, -arm * 0.82);
+        ctx.moveTo(0, -arm * 0.62);
+        ctx.lineTo(branch * 0.65, -arm * 0.82);
+        ctx.stroke();
+        ctx.rotate(Math.PI / 3);
+      }
+      ctx.restore();
+    }
+
     function drawItem(f, isLight) {
       if (season === "winter") {
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fillStyle = isLight
-          ? "rgba(56, 139, 204, " + (f.alpha * 0.55).toFixed(3) + ")"
-          : "rgba(224, 242, 254, " + f.alpha.toFixed(3) + ")";
-        ctx.fill();
+        if (f.kind === "crystal") {
+          var cColor = isLight ? "#0284c7" : "#e0f2fe";
+          drawCrystal(f.x, f.y, f.r, f.rot, cColor, f.alpha);
+        } else {
+          // Soft depth-of-field bokeh snow orb using radial gradient (no costly CSS blur)
+          var g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r * 1.45);
+          if (isLight) {
+            g.addColorStop(0, "rgba(56, 139, 204, " + (f.alpha * 0.55).toFixed(3) + ")");
+            g.addColorStop(1, "rgba(56, 139, 204, 0)");
+          } else {
+            g.addColorStop(0, "rgba(224, 242, 254, " + f.alpha.toFixed(3) + ")");
+            g.addColorStop(0.55, "rgba(186, 230, 253, " + (f.alpha * 0.45).toFixed(3) + ")");
+            g.addColorStop(1, "rgba(186, 230, 253, 0)");
+          }
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r * 1.45, 0, Math.PI * 2);
+          ctx.fillStyle = g;
+          ctx.fill();
+        }
       } else if (season === "spring") {
         ctx.save();
         ctx.translate(f.x, f.y);
