@@ -30,6 +30,7 @@ export component PageDashboard inherits Rectangle {
     callback open-terminal;
     callback play-local;
     callback open-update(string);
+    callback quick-fetch(string);
 
     background: transparent;
 
@@ -131,7 +132,7 @@ export component PageDashboard inherits Rectangle {
             }
 
             Card {
-                height: 136px;
+                height: 184px;
                 VerticalLayout {
                     padding: 18px;
                     spacing: 10px;
@@ -140,11 +141,17 @@ export component PageDashboard inherits Rectangle {
                         Text { text: "⚡"; font-size: 16px; color: Theme.warning; vertical-alignment: center; }
                         Text { text: "Quick Download"; font-size: 16px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
                     }
-                    Text {
-                        text: "Paste a video or playlist URL on New Download to fetch metadata, preview with VLC, choose quality/format, and manage subtitles.";
-                        font-size: 12px;
-                        color: Theme.text-dim;
-                        wrap: word-wrap;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        dash-url := LineEdit {
+                            horizontal-stretch: 1;
+                            placeholder-text: "Paste any YouTube, Instagram, Pinterest or GitHub .zip/.exe URL...";
+                            accepted(u) => { root.quick-fetch(u); }
+                        }
+                        AccentButton {
+                            label: "Fetch";
+                            clicked => { root.quick-fetch(dash-url.text); }
+                        }
                     }
                     HorizontalLayout {
                         spacing: 10px;
@@ -738,6 +745,8 @@ export component PageQueue inherits Rectangle {
     callback retry-download(int);
     callback clear-finished;
     callback retry-all-failed;
+    callback pause-all;
+    callback resume-all;
     callback open-logs;
     callback open-output(int);
     callback open-folder(int);
@@ -772,6 +781,8 @@ export component PageQueue inherits Rectangle {
             HorizontalLayout {
                 spacing: 8px;
                 alignment: start;
+                Button { text: "Pause all"; clicked => { root.pause-all(); } }
+                Button { text: "Resume all"; clicked => { root.resume-all(); } }
                 Button { text: "Clear finished"; clicked => { root.clear-finished(); } }
                 Button { text: "Retry all failed"; clicked => { root.retry-all-failed(); } }
                 Button { text: "View logs"; clicked => { root.open-logs(); } }

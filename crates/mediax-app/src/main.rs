@@ -2598,6 +2598,63 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             }
         });
         let ctx2 = ctx.clone();
+        ui.on_queue_pause_all(move || {
+            let ids: Vec<u64> = {
+                let mut q = ctx2.queue.lock().unwrap();
+                let targets: Vec<u64> = q
+                    .items()
+                    .filter(|it| {
+                        matches!(
+                            it.state,
+                            DownloadState::Downloading
+                                | DownloadState::Extracting
+                                | DownloadState::Queued
+                        )
+                    })
+                    .map(|it| it.id)
+                    .collect();
+                for &id in &targets {
+                    q.pause(id);
+                }
+                targets
+            };
+            let cancels = ctx2.cancels.lock().unwrap();
+            for id in &ids {
+                if let Some(n) = cancels.get(id) {
+                    n.notify_one();
+                }
+            }
+            drop(cancels);
+            let count = ids.len();
+            let ctx = ctx2.clone();
+            ui_set(ctx.ui.clone(), move |ui| {
+                let c = ui_ctx(ui);
+                sync_queue_model(ui, &c);
+                toast(ui, &format!("Paused {} download(s).", count));
+            });
+        });
+        let ctx2 = ctx.clone();
+        ui.on_queue_resume_all(move || {
+            let count: usize = {
+                let mut q = ctx2.queue.lock().unwrap();
+                let ids: Vec<u64> = q
+                    .items()
+                    .filter(|it| it.state == DownloadState::Paused)
+                    .map(|it| it.id)
+                    .collect();
+                for &id in &ids {
+                    q.resume(id);
+                }
+                ids.len()
+            };
+            let ctx = ctx2.clone();
+            ui_set(ctx.ui.clone(), move |ui| {
+                let c = ui_ctx(ui);
+                sync_queue_model(ui, &c);
+                toast(ui, &format!("Resumed {} download(s).", count));
+            });
+        });
+        let ctx2 = ctx.clone();
         ui.on_queue_clear_finished(move || {
             ctx2.queue.lock().unwrap().clear_finished();
             let ctx = ctx2.clone();
