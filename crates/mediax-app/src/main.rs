@@ -38,6 +38,8 @@ use tokio::io::BufReader;
 
 slint::include_modules!();
 
+mod bridge;
+
 mod notifier;
 mod player;
 
@@ -1066,6 +1068,29 @@ fn main() {
     // Restore unfinished queue items safely as Paused from SQLite.
     restore_pending_queue(&ctx);
     start_queue_runner(&ctx);
+
+    // Local loopback browser-extension bridge (127.0.0.1:41923 + token).
+    let bridge_token = bridge::load_or_create_token(&ctx.data_dir);
+    ui.set_bridge_token(bridge_token.clone().into());
+    {
+        let ctx_bridge = ctx.clone();
+        bridge::spawn_bridge(bridge::DEFAULT_BRIDGE_PORT, bridge_token, move |url| {
+            let ctx = ctx_bridge.clone();
+            ui_set(ctx.ui.clone(), move |ui| {
+                let c = ui_ctx(ui);
+                let mut req = base_request(&c, &url, &url);
+                req.kind = DownloadKind::Video;
+                req.format_selector = fs::best_video_audio(None);
+                req.output_template =
+                    organized_template_for(&c, &url, None, None, None, MediaCategory::Video, None);
+                req.embed_thumbnail = ui.get_embed_thumb();
+                req.embed_metadata = ui.get_embed_meta();
+                req.sponsorblock_remove = ui.get_sponsorblock();
+                push_request(&c, req, Priority::Normal, "Queued from browser extension");
+                toast(ui, "Queued URL from browser extension.");
+            });
+        });
+    }
 
     // Optional initial page for automated screenshot capture (CI only).
     if let Ok(raw) = std::env::var("MEDIAX_START_PAGE") {
@@ -3373,6 +3398,21 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             ui.on_preview_folders(move || {
                 if let Some(ui) = w.upgrade() {
                     sync_folder_preview_from_ui(&ui);
+                }
+            });
+        }
+        {
+            let w = weak_ui.clone();
+            ui.on_copy_bridge_token(move || {
+                if let Some(ui) = w.upgrade() {
+                    let token = ui.get_bridge_token().to_string();
+                    #[cfg(feature = "desktop")]
+                    if let Ok(mut cb) = arboard::Clipboard::new() {
+                        let _ = cb.set_text(token);
+                        toast(&ui, "Browser bridge token copied.");
+                        return;
+                    }
+                    toast(&ui, "Clipboard unavailable — copy token manually.");
                 }
             });
         }

@@ -154,6 +154,7 @@ export component AppWindow inherits Window {
     in-out property <int> http-connections;
     in-out property <bool> use-aria2;
     in-out property <bool> minimize-to-tray;
+    in-out property <string> bridge-token;
     in-out property <string> folder-preview;
 
     // ----- advanced --------------------------------------------------------
@@ -284,6 +285,7 @@ export component AppWindow inherits Window {
     callback choose-download-dir();
     callback apply-theme(bool);
     callback preview-folders();
+    callback copy-bridge-token();
     callback preview-command();
     callback check-dependencies();
     callback update-engines();
@@ -810,12 +812,14 @@ export component AppWindow inherits Window {
                         http-connections <=> http-connections;
                         use-aria2 <=> use-aria2;
                         minimize-to-tray <=> minimize-to-tray;
+                        bridge-token: bridge-token;
                         reduced-motion <=> Theme.reduced-motion;
                         folder-preview: folder-preview;
                         save-settings => { save-settings(); }
                         choose-dir => { choose-download-dir(); }
                         toggle-theme(v) => { apply-theme(v); }
                         preview-folders => { preview-folders(); }
+                        copy-bridge-token => { copy-bridge-token(); }
                     }
                     if current-page == 13 : PageAdvanced {
                         extractor-args <=> extractor-args;

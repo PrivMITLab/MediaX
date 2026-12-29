@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "MediaX Browser Bridge",
+  "version": "1.0.0",
+  "description": "Send links, videos, audio, and images directly to your local MediaX desktop app.",
+  "permissions": [
+    "contextMenus",
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:41923/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "scripts": ["background.js"]
+  },
+  "action": {
+    "default_title": "MediaX Bridge",
+    "default_popup": "popup.html"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "mediax-bridge@privmitlab.github.io",
+      "strict_min_version": "109.0"
+    }
+  }
+}
