@@ -8,6 +8,19 @@ including prerelease identifiers (`-alpha.N`, `-beta.N`, `-rc.N`).
 
 See [VERSIONING.md](docs/guides/VERSIONING.md) and [RELEASE_PROCESS.md](docs/guides/RELEASE_PROCESS.md) for the release lifecycle.
 
+## [0.5.0](https://github.com/PrivMITLab/MediaX/compare/v0.4.0...v0.5.0) (2026-12-29)
+
+
+### Features
+
+* **android:** ✨ add live Download Queue UI, progress bars & Retry/Cancel ([#76](https://github.com/PrivMITLab/MediaX/issues/76)) ([a6e6a90](https://github.com/PrivMITLab/MediaX/commit/a6e6a902c18c6435336e535fca0cdc36f8d5ca14))
+* **docs:** ✨ upgrade winter effect to rotating 6-point crystals & bokeh orbs ([#75](https://github.com/PrivMITLab/MediaX/issues/75)) ([b41d464](https://github.com/PrivMITLab/MediaX/commit/b41d4644108133bc53dd8ee712387029b95a67a5))
+
+
+### Bug Fixes
+
+* **ui:** 🐛 make TOTAL SPEED ticker live, Limit pill clickable & polish extension queue ([#77](https://github.com/PrivMITLab/MediaX/issues/77)) ([da18bdf](https://github.com/PrivMITLab/MediaX/commit/da18bdfbde4989c50de87df9501b75cc667bf16d))
+
 ## [0.4.0](https://github.com/PrivMITLab/MediaX/compare/v0.3.0...v0.4.0) (2026-12-29)
 
 
