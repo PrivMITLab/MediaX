@@ -1565,12 +1565,14 @@ export component PageSettings inherits Rectangle {
     in-out property <int> http-connections;
     in-out property <bool> use-aria2;
     in-out property <bool> minimize-to-tray;
+    in property <string> bridge-token;
     in property <string> folder-preview;
 
     callback save-settings;
     callback choose-dir;
     callback toggle-theme(bool);
     callback preview-folders;
+    callback copy-bridge-token;
 
     background: transparent;
 
@@ -1707,6 +1709,26 @@ export component PageSettings inherits Rectangle {
                     Switch { text: "Reduced-motion mode (lighter animations for older PCs)"; checked <=> root.reduced-motion; }
                     Switch { text: "Show notifications when downloads finish"; checked <=> root.notifications; }
                     Switch { text: "Minimize to system tray when closing (while downloads run)"; checked <=> root.minimize-to-tray; }
+                }
+            }
+
+            Card {
+                height: 122px;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 8px;
+                    Text { text: "Browser integration (127.0.0.1:41923)"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                    Text {
+                        text: "Load extensions/mediax-browser/ unpacked in Chrome, Edge, Brave, or Firefox, then paste this token into the popup.";
+                        font-size: 11px;
+                        color: Theme.text-dim;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        LineEdit { text: root.bridge-token; read-only: true; horizontal-stretch: 1; }
+                        Button { text: "Copy token"; clicked => { root.copy-bridge-token(); } }
+                    }
                 }
             }
 

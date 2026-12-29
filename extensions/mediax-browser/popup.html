@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>MediaX Bridge</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f1320;
+      --card: #171c2e;
+      --border: #28314f;
+      --text: #eef1ff;
+      --muted: #98a2c3;
+      --accent: #6c63ff;
+      --ok: #38d39f;
+      --err: #ff6b81;
+    }
+    body {
+      margin: 0;
+      padding: 14px;
+      width: 280px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      font-size: 13px;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .title {
+      font-weight: 700;
+      font-size: 15px;
+    }
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .dot.ok { background: var(--ok); }
+    .dot.err { background: var(--err); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+    label {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 7px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: monospace;
+      font-size: 11px;
+      margin-bottom: 8px;
+    }
+    button {
+      width: 100%;
+      padding: 8px 10px;
+      border: 0;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      color: white;
+      background: var(--accent);
+    }
+    button.secondary {
+      background: #232a44;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    #msg {
+      min-height: 16px;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="row">
+    <span class="title">MediaX</span>
+    <span class="status"><span id="dot" class="dot"></span><span id="statusText">Checking…</span></span>
+  </div>
+
+  <div class="card">
+    <button id="sendBtn" type="button">Send current tab to MediaX</button>
+    <div id="msg"></div>
+  </div>
+
+  <div class="card">
+    <label for="tokenInput">Bridge token (Settings → Browser Integration)</label>
+    <input id="tokenInput" type="password" placeholder="Paste 32-char token from MediaX" />
+    <button id="saveBtn" type="button" class="secondary">Save token</button>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
