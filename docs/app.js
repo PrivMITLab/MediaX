@@ -596,6 +596,31 @@
     sync();
   }
 
+  function wirePlatformTabs() {
+    var tabs = Array.prototype.slice.call(document.querySelectorAll("[data-platform-tab]"));
+    var panels = Array.prototype.slice.call(document.querySelectorAll("[data-platform-panel]"));
+    if (!tabs.length || !panels.length) return;
+
+    function activate(platform) {
+      tabs.forEach(function (tab) {
+        var on = tab.getAttribute("data-platform-tab") === platform;
+        tab.classList.toggle("active", on);
+        tab.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      panels.forEach(function (panel) {
+        var on = panel.getAttribute("data-platform-panel") === platform;
+        if (on) panel.removeAttribute("hidden");
+        else panel.setAttribute("hidden", "");
+      });
+    }
+
+    tabs.forEach(function (tab) {
+      tab.addEventListener("click", function () {
+        activate(tab.getAttribute("data-platform-tab"));
+      });
+    });
+  }
+
   function init() {
     paintVersions();
     wireOS();
@@ -603,6 +628,7 @@
     renderDocs();
     wireTheme();
     wireWinter();
+    wirePlatformTabs();
     wireNav();
     wireReveal();
     wireLightbox();

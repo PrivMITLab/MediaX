@@ -26,7 +26,7 @@
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <link rel="manifest" href="site.webmanifest" />
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body>
   <div class="aurora" aria-hidden="true"></div>
@@ -226,7 +226,14 @@
           <p class="sec-link"><a href="https://github.com/PrivMITLab/MediaX/actions/workflows/screenshots.yml" target="_blank" rel="noopener">See the Screenshots workflow ↗</a></p>
         </div>
 
-        <div class="shots-grid">
+        <div class="platform-tabs" role="tablist" aria-label="Platform screenshots">
+          <button class="platform-tab active" type="button" role="tab" aria-selected="true" data-platform-tab="windows">Windows <span>16</span></button>
+          <button class="platform-tab" type="button" role="tab" aria-selected="false" data-platform-tab="linux">Linux <span>Xvfb</span></button>
+          <button class="platform-tab" type="button" role="tab" aria-selected="false" data-platform-tab="android">Android <span>Emulator</span></button>
+          <button class="platform-tab" type="button" role="tab" aria-selected="false" data-platform-tab="macos">macOS <span>Info</span></button>
+        </div>
+
+        <div class="shots-grid" data-platform-panel="windows">
           <figure class="shot-card shot-feature reveal">
             <span class="num">01</span>
             <button class="shot-btn" type="button" data-shot="screenshots/01-dashboard.png" data-title="Dashboard" data-caption="Engine health, queue counters and quick actions at a glance." aria-label="Open Dashboard screenshot">
@@ -339,6 +346,53 @@
             </button>
             <figcaption><b>Terminal &amp; Logs</b><span>Structured logs with filters, search, export, copy and a command runner.</span></figcaption>
           </figure>
+        </div>
+
+        <div class="shots-grid" data-platform-panel="linux" hidden>
+          <figure class="shot-card">
+            <span class="num">L1</span>
+            <button class="shot-btn" type="button" data-shot="screenshots/linux/01-dashboard.png" data-title="Linux — Dashboard" data-caption="Captured on ubuntu-latest via Xvfb + software renderer." aria-label="Open Linux Dashboard screenshot">
+              <img src="screenshots/linux/01-dashboard.png" width="1280" height="820" alt="MediaX Linux Dashboard" loading="lazy" decoding="async" onerror="this.parentElement.outerHTML='&lt;div class=&quot;shot-ph&quot;&gt;Linux capture coming on next release&lt;/div&gt;'" />
+            </button>
+            <figcaption><b>Dashboard (Linux)</b><span>Native Slint desktop UI on X11/Wayland.</span></figcaption>
+          </figure>
+          <figure class="shot-card">
+            <span class="num">L2</span>
+            <button class="shot-btn" type="button" data-shot="screenshots/linux/02-new-download.png" data-title="Linux — New Download" data-caption="Captured on ubuntu-latest via Xvfb + software renderer." aria-label="Open Linux New Download screenshot">
+              <img src="screenshots/linux/02-new-download.png" width="1280" height="820" alt="MediaX Linux New Download" loading="lazy" decoding="async" onerror="this.parentElement.outerHTML='&lt;div class=&quot;shot-ph&quot;&gt;Linux capture coming on next release&lt;/div&gt;'" />
+            </button>
+            <figcaption><b>New Download (Linux)</b><span>Fast metadata fetch, format selector and preview.</span></figcaption>
+          </figure>
+          <figure class="shot-card">
+            <span class="num">L3</span>
+            <button class="shot-btn" type="button" data-shot="screenshots/linux/04-queue.png" data-title="Linux — Download Queue" data-caption="Captured on ubuntu-latest via Xvfb + software renderer." aria-label="Open Linux Queue screenshot">
+              <img src="screenshots/linux/04-queue.png" width="1280" height="820" alt="MediaX Linux Download Queue" loading="lazy" decoding="async" onerror="this.parentElement.outerHTML='&lt;div class=&quot;shot-ph&quot;&gt;Linux capture coming on next release&lt;/div&gt;'" />
+            </button>
+            <figcaption><b>Download Queue (Linux)</b><span>Persistent queue with live progress and pause/resume.</span></figcaption>
+          </figure>
+          <figure class="shot-card">
+            <span class="num">L4</span>
+            <button class="shot-btn" type="button" data-shot="screenshots/linux/10-settings.png" data-title="Linux — Settings" data-caption="Captured on ubuntu-latest via Xvfb + software renderer." aria-label="Open Linux Settings screenshot">
+              <img src="screenshots/linux/10-settings.png" width="1280" height="820" alt="MediaX Linux Settings" loading="lazy" decoding="async" onerror="this.parentElement.outerHTML='&lt;div class=&quot;shot-ph&quot;&gt;Linux capture coming on next release&lt;/div&gt;'" />
+            </button>
+            <figcaption><b>Settings (Linux)</b><span>Auto-saved toggles, smart folders, system tray and bridge token.</span></figcaption>
+          </figure>
+        </div>
+
+        <div class="shots-grid" data-platform-panel="android" hidden>
+          <figure class="shot-card shot-android">
+            <span class="num">A1</span>
+            <button class="shot-btn" type="button" data-shot="screenshots/android/01-main.png" data-title="Android — Main Screen" data-caption="Real Android emulator capture (Chaquopy Python + yt-dlp)." aria-label="Open Android screenshot">
+              <img src="screenshots/android/01-main.png" width="412" height="915" alt="MediaX Android main screen" loading="lazy" decoding="async" onerror="this.parentElement.outerHTML='&lt;div class=&quot;shot-ph&quot;&gt;Android emulator capture coming on next release&lt;/div&gt;'" />
+            </button>
+            <figcaption><b>MediaX Android</b><span>Native dark UI with Chaquopy Python + yt-dlp status, URL input, format picker and diagnostics.</span></figcaption>
+          </figure>
+        </div>
+
+        <div class="platform-note" data-platform-panel="macos" hidden>
+          <h3>macOS (Apple Silicon) — Same Slint UI</h3>
+          <p>MediaX on macOS uses the exact same native <b>Rust + Slint</b> interface as Windows and Linux. Automated headless screenshots on GitHub-hosted <code>macos-latest</code> runners are intentionally skipped because macOS <b>TCC Screen Recording permissions</b> block unattended native window capture and return blank frames without interactive user approval.</p>
+          <p>Switch back to the <b>Windows</b> or <b>Linux</b> tab to inspect every screen.</p>
         </div>
       </div>
     </section>
@@ -858,6 +912,6 @@ cargo test  -p mediax-core            # unit tests</code></pre>
   <script src="version.js"></script>
   <script src="changelog-data.js"></script>
   <script src="docs-data.js"></script>
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

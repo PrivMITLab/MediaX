@@ -1671,3 +1671,69 @@ html[data-theme="light"] .winter-toggle[aria-pressed="true"] {
     display: none !important;
   }
 }
+
+/* ============================== PLATFORM SCREENSHOT TABS ============================== */
+.platform-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 22px;
+}
+.platform-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.platform-tab span {
+  font-size: 11px;
+  opacity: 0.72;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+}
+.platform-tab:hover {
+  border-color: rgba(124, 58, 237, 0.5);
+  color: var(--text);
+}
+.platform-tab.active {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.28), rgba(6, 182, 212, 0.2));
+  border-color: rgba(124, 58, 237, 0.65);
+  color: var(--text);
+}
+.shots-grid[hidden],
+.platform-note[hidden] {
+  display: none !important;
+}
+.shot-android {
+  max-width: 340px;
+}
+.shot-android img {
+  aspect-ratio: 9 / 19.5;
+  object-fit: contain;
+}
+.platform-note {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  padding: 20px;
+  color: var(--text-2);
+  line-height: 1.65;
+}
+.platform-note h3 {
+  margin: 0 0 8px;
+  color: var(--text);
+  font-size: 16px;
+}
+.platform-note p {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+}

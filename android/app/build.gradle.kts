@@ -26,8 +26,11 @@ android {
         versionName = mediaxVersion
 
         ndk {
-            // ARM64 primary; ARMv7 built too (see splits below).
+            // ARM64 primary; ARMv7 built too. Optional x86_64 for CI emulator screenshots.
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            if (project.findProperty("includeX86_64") == "true") {
+                abiFilters += "x86_64"
+            }
         }
     }
 
