@@ -334,7 +334,9 @@ MediaX stands on the shoulders of these open-source projects and people. Please 
 | --- | --- | --- | --- |
 | **yt-dlp** | Extraction &amp; download engine | Unlicense | [github.com/yt-dlp/yt-dlp](https://github.com/yt-dlp/yt-dlp) |
 | **FFmpeg / ffprobe** | Merge, convert, inspect | LGPL/GPL | [ffmpeg.org](https://ffmpeg.org) |
-| **VLC** | Optional direct-stream preview &amp; local playback | GPL/LGPL | [videolan.org/vlc](https://www.videolan.org/vlc/) |
+| **MPV** | Optional primary playback engine (JSON IPC) | GPL / LGPL | [github.com/mpv-player/mpv](https://github.com/mpv-player/mpv) |
+| **VLC** | Optional fallback preview &amp; local playback | GPL/LGPL | [videolan.org/vlc](https://www.videolan.org/vlc/) |
+| **aria2** | Optional opt-in multi-connection downloader (default off) | GPL-2.0+ | [github.com/aria2/aria2](https://github.com/aria2/aria2) |
 | **Python** | Runtime bundled on Android | PSF | [python.org](https://www.python.org) |
 | **Rust** | Language &amp; toolchain | MIT / Apache-2.0 | [rust-lang.org](https://www.rust-lang.org) |
 | **Slint** | Native UI toolkit | GPL-3.0 / Royalty-free commercial | [slint.dev](https://slint.dev) |

@@ -41,6 +41,21 @@ pub fn validate_url(url: &str) -> Result<()> {
     Ok(())
 }
 
+/// Fast pre-flight check for URLs that `yt-dlp` cannot download (e.g. `.git`
+/// clone URLs), so the UI returns an instant clear hint instead of hanging
+/// while `yt-dlp` falls back to its generic extractor.
+pub fn unsupported_url_hint(url: &str) -> Option<&'static str> {
+    let lower = url.trim().to_ascii_lowercase();
+    let no_query = lower.split_once('?').map(|(p, _)| p).unwrap_or(&lower);
+    let path_only = no_query.split_once('#').map(|(p, _)| p).unwrap_or(no_query);
+    if path_only.ends_with(".git") {
+        return Some(
+            "Git repository URL (.git) detected — MediaX downloads videos, audio, images, and direct files (like GitHub Release .zip/.exe), not git clone URLs.",
+        );
+    }
+    None
+}
+
 /// Heuristic: does this URL likely point at a playlist?
 /// yt-dlp itself decides, but this drives the "Playlist Manager" workflow.
 pub fn looks_like_playlist(url: &str) -> bool {
@@ -99,5 +114,16 @@ mod tests {
             "https://www.youtube.com/watch?v=1&list=PL123"
         ));
         assert!(!looks_like_playlist("https://www.youtube.com/watch?v=1"));
+    }
+
+    #[test]
+    fn flags_git_repository_urls_fast() {
+        assert!(unsupported_url_hint("https://github.com/user/repo.git").is_some());
+        assert!(unsupported_url_hint("https://github.com/user/repo.git?ref=main").is_some());
+        assert!(
+            unsupported_url_hint("https://github.com/user/repo/releases/download/v1/app.zip")
+                .is_none()
+        );
+        assert!(unsupported_url_hint("https://youtu.be/abc123").is_none());
     }
 }

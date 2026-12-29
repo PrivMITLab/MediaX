@@ -282,6 +282,7 @@ export component AppWindow inherits Window {
     callback delete-history-entry(int);
     callback clear-history-all();
     callback save-settings();
+    callback auto-save-settings();
     callback choose-download-dir();
     callback apply-theme(bool);
     callback preview-folders();
@@ -816,6 +817,7 @@ export component AppWindow inherits Window {
                         reduced-motion <=> Theme.reduced-motion;
                         folder-preview: folder-preview;
                         save-settings => { save-settings(); }
+                        auto-save-settings => { auto-save-settings(); }
                         choose-dir => { choose-download-dir(); }
                         toggle-theme(v) => { apply-theme(v); }
                         preview-folders => { preview-folders(); }

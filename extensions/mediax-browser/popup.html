@@ -15,15 +15,17 @@
       --accent-hover: #7c74ff;
       --ok: #38d39f;
       --err: #ff6b81;
+      --warn: #fbbf24;
     }
+    * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: 14px;
-      width: 300px;
+      padding: 12px;
+      width: 336px;
       background: var(--bg);
       color: var(--text);
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      font-size: 13px;
+      font-size: 12.5px;
     }
     .row {
       display: flex;
@@ -46,8 +48,8 @@
     .status {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      font-size: 12px;
+      gap: 5px;
+      font-size: 11.5px;
       color: var(--muted);
     }
     .dot {
@@ -58,56 +60,66 @@
     }
     .dot.ok { background: var(--ok); }
     .dot.err { background: var(--err); }
-    .icon-btn {
-      width: auto;
-      padding: 3px 7px;
-      font-size: 11px;
-      background: #232a44;
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      cursor: pointer;
-    }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 10px;
-      margin-bottom: 10px;
+      margin-bottom: 9px;
     }
     label {
       display: block;
       font-size: 11px;
       color: var(--muted);
-      margin-bottom: 6px;
+      margin-bottom: 5px;
+    }
+    .mode-pills {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .pill {
+      padding: 6px 4px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #121728;
+      color: var(--muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .pill.active {
+      color: #fff;
+      background: var(--accent);
+      border-color: var(--accent);
     }
     .input-row {
       display: flex;
       gap: 6px;
       margin-bottom: 8px;
     }
-    input {
+    input, select {
       width: 100%;
-      box-sizing: border-box;
       padding: 7px 9px;
       border-radius: 7px;
       border: 1px solid var(--border);
       background: var(--bg);
       color: var(--text);
       font-size: 12px;
+      outline: none;
     }
-    input.mono {
-      font-family: monospace;
-      font-size: 11px;
-    }
+    input:focus, select:focus { border-color: var(--accent); }
+    input.mono { font-family: monospace; font-size: 11px; }
     button {
       width: 100%;
       padding: 8px 10px;
       border: 0;
       border-radius: 8px;
       font-weight: 600;
+      font-size: 12.5px;
       cursor: pointer;
-      color: white;
+      color: #fff;
       background: var(--accent);
       transition: background 0.15s ease;
     }
@@ -116,17 +128,83 @@
       background: #232a44;
       color: var(--text);
       border: 1px solid var(--border);
-      margin-top: 6px;
+      padding: 6px 10px;
+      font-size: 11.5px;
+    }
+    .icon-btn {
+      width: auto;
+      padding: 3px 7px;
+      font-size: 11px;
+      background: #232a44;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
     }
     #msg {
-      min-height: 16px;
+      min-height: 15px;
       font-size: 11px;
       color: var(--muted);
-      margin-top: 7px;
-      line-height: 1.35;
+      margin-top: 6px;
     }
     #msg.ok { color: var(--ok); }
     #msg.err { color: var(--err); }
+    .queue-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .q-item {
+      padding: 6px 0;
+      border-top: 1px solid rgba(40, 49, 79, 0.7);
+    }
+    .q-item:first-child { border-top: 0; padding-top: 0; }
+    .q-top {
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11.5px;
+      margin-bottom: 4px;
+    }
+    .q-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+    }
+    .q-state { font-size: 10.5px; color: var(--ok); flex-shrink: 0; }
+    .q-state.err { color: var(--err); }
+    .q-state.wait { color: var(--warn); }
+    .bar {
+      height: 5px;
+      border-radius: 99px;
+      background: #0b0e18;
+      overflow: hidden;
+      margin-bottom: 3px;
+    }
+    .bar > i {
+      display: block;
+      height: 100%;
+      background: linear-gradient(90deg, #6c63ff, #38bdf8);
+      border-radius: 99px;
+      transition: width 0.25s ease;
+    }
+    .q-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--muted);
+    }
+    details summary {
+      cursor: pointer;
+      font-size: 11px;
+      color: var(--muted);
+      user-select: none;
+    }
+    details[open] summary { margin-bottom: 8px; }
   </style>
 </head>
 <body>
@@ -139,23 +217,40 @@
   </div>
 
   <div class="card">
-    <button id="sendBtn" type="button">Send current tab to MediaX</button>
-    <div style="height:8px;"></div>
-    <label for="urlInput">Or paste any URL</label>
-    <div class="input-row">
-      <input id="urlInput" type="url" placeholder="https://..." />
-      <button id="sendUrlBtn" type="button" class="icon-btn" style="padding:0 10px;">Send</button>
+    <label for="urlInput">Detected / paste URL</label>
+    <input id="urlInput" type="url" placeholder="https://..." style="margin-bottom:8px;" />
+
+    <div class="mode-pills" role="tablist" aria-label="Download type">
+      <button type="button" class="pill active" data-mode="video">Video</button>
+      <button type="button" class="pill" data-mode="audio">Music</button>
+      <button type="button" class="pill" data-mode="image">Image</button>
     </div>
+
+    <div class="input-row">
+      <select id="qualitySelect" aria-label="Quality or format"></select>
+    </div>
+
+    <button id="sendBtn" type="button">Download with MediaX</button>
     <div id="msg"></div>
   </div>
 
   <div class="card">
-    <label for="tokenInput">Bridge token (Settings → Browser integration)</label>
-    <div class="input-row">
-      <input id="tokenInput" class="mono" type="password" placeholder="Paste 32-char token from MediaX" />
-      <button id="toggleTokenBtn" type="button" class="icon-btn" title="Show/hide token">Show</button>
+    <div class="queue-head">
+      <span>Live downloads</span>
+      <span id="queueCount">0 items</span>
     </div>
-    <button id="saveBtn" type="button" class="secondary">Save token</button>
+    <div id="queueList" style="font-size:11px;color:var(--muted);">No active downloads.</div>
+  </div>
+
+  <div class="card">
+    <details id="tokenDetails">
+      <summary>Bridge token (Settings → Browser integration)</summary>
+      <div class="input-row">
+        <input id="tokenInput" class="mono" type="password" placeholder="Paste 32-char token from MediaX" />
+        <button id="toggleTokenBtn" type="button" class="icon-btn">Show</button>
+      </div>
+      <button id="saveBtn" type="button" class="secondary">Save token</button>
+    </details>
   </div>
 
   <script src="popup.js"></script>

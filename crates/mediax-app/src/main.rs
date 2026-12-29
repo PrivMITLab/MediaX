@@ -384,7 +384,21 @@ fn restore_pending_queue(ctx: &Ctx) {
         return;
     }
     let mut q = ctx.queue.lock().unwrap();
-    for req in reqs {
+    for mut req in reqs {
+        if !Path::new(&req.output_template).is_absolute() {
+            let base = ctx.settings.lock().unwrap().download_dir.clone();
+            let dir = if base.trim().is_empty() {
+                mediax_core::platform::default_download_dir().unwrap_or_else(|_| PathBuf::from("."))
+            } else {
+                PathBuf::from(base)
+            };
+            let tpl = if req.output_template.trim().is_empty() {
+                "%(title)s [%(id)s].%(ext)s".to_string()
+            } else {
+                req.output_template.clone()
+            };
+            req.output_template = dir.join(tpl).to_string_lossy().to_string();
+        }
         if !req.url.trim().is_empty() {
             let id = q.push(req, Priority::Normal);
             // Restore safely as Paused so nothing auto-starts without consent.
@@ -842,6 +856,11 @@ fn sync_folder_preview_from_ui(ui: &AppWindow) {
 
 fn base_request(ctx: &Ctx, url: &str, title: &str) -> DownloadRequest {
     let s = ctx.settings.lock().unwrap().clone();
+    let dl_dir = if s.download_dir.trim().is_empty() {
+        mediax_core::platform::default_download_dir().unwrap_or_else(|_| PathBuf::from("."))
+    } else {
+        PathBuf::from(&s.download_dir)
+    };
     let mut req = DownloadRequest {
         url: url.to_string(),
         display_title: title.to_string(),
@@ -852,7 +871,12 @@ fn base_request(ctx: &Ctx, url: &str, title: &str) -> DownloadRequest {
         output_template: if Path::new(&s.output_template).is_absolute() {
             s.output_template.clone()
         } else {
-            format!("{}/{}", s.download_dir, s.output_template)
+            let tpl = if s.output_template.trim().is_empty() {
+                "%(title)s [%(id)s].%(ext)s"
+            } else {
+                s.output_template.as_str()
+            };
+            dl_dir.join(tpl).to_string_lossy().to_string()
         },
         ..Default::default()
     };
@@ -865,7 +889,15 @@ fn base_request(ctx: &Ctx, url: &str, title: &str) -> DownloadRequest {
     req.retries = Some(s.auto_retries);
     req.fragment_retries = Some(s.auto_retries);
     req.socket_timeout = Some(30);
-    if s.use_aria2 && mediax_core::engines::ytdlp::detect_aria2(&ctx.engine_dirs()).is_some() {
+    // YouTube (`googlevideo.com`) frequently rejects external `aria2c` with
+    // exit code 22 (HTTP 403/range mismatch). Keep `aria2c` strictly opt-in
+    // and skip it for YouTube URLs so yt-dlp's native downloader stays reliable.
+    let lower_url = url.to_ascii_lowercase();
+    let is_youtube = lower_url.contains("youtube.com") || lower_url.contains("youtu.be");
+    if s.use_aria2
+        && !is_youtube
+        && mediax_core::engines::ytdlp::detect_aria2(&ctx.engine_dirs()).is_some()
+    {
         req.extra_args
             .extend(mediax_core::engines::ytdlp::build_aria2_args(
                 s.http_connections,
@@ -958,6 +990,16 @@ fn main() {
     let data_dir = mediax_core::platform::ensure_app_dirs()
         .map(|(d, _, _)| d)
         .unwrap_or_else(|_| std::env::temp_dir().join("MediaX"));
+
+    // Single-instance guard: if MediaX is already running (e.g. minimized to
+    // the system tray), bring its window back instead of opening a second copy
+    // and duplicate tray icon.
+    let bridge_token = bridge::load_or_create_token(&data_dir);
+    if std::env::var_os("MEDIAX_START_PAGE").is_none()
+        && bridge::try_focus_existing_instance(bridge::DEFAULT_BRIDGE_PORT, &bridge_token)
+    {
+        return;
+    }
 
     // File + stdout logging.
     let logs = data_dir.join("logs");
@@ -1090,26 +1132,144 @@ fn main() {
     start_queue_runner(&ctx);
 
     // Local loopback browser-extension bridge (127.0.0.1:41923 + token).
-    let bridge_token = bridge::load_or_create_token(&ctx.data_dir);
     ui.set_bridge_token(bridge_token.clone().into());
     {
         let ctx_bridge = ctx.clone();
-        bridge::spawn_bridge(bridge::DEFAULT_BRIDGE_PORT, bridge_token, move |url| {
-            let ctx = ctx_bridge.clone();
-            ui_set(ctx.ui.clone(), move |ui| {
-                let c = ui_ctx(ui);
-                let mut req = base_request(&c, &url, &url);
-                req.kind = DownloadKind::Video;
-                req.format_selector = fs::best_video_audio(None);
-                req.output_template =
-                    organized_template_for(&c, &url, None, None, None, MediaCategory::Video, None);
-                req.embed_thumbnail = ui.get_embed_thumb();
-                req.embed_metadata = ui.get_embed_meta();
-                req.sponsorblock_remove = ui.get_sponsorblock();
-                push_request(&c, req, Priority::Normal, "Queued from browser extension");
-                toast(ui, "Queued URL from browser extension.");
-            });
-        });
+        let ui_show = ctx.ui.clone();
+        let ctx_queue = ctx.clone();
+        bridge::spawn_bridge(
+            bridge::DEFAULT_BRIDGE_PORT,
+            bridge_token,
+            move |dl| {
+                let ctx = ctx_bridge.clone();
+                if dl.mode == "image" {
+                    let url = dl.url.clone();
+                    let ctx_img = ctx.clone();
+                    ctx.rt.spawn(async move {
+                        let out = organized_dir_for(
+                            &ctx_img,
+                            &url,
+                            None,
+                            None,
+                            None,
+                            MediaCategory::Images,
+                        );
+                        let saved = tokio::task::spawn_blocking(move || {
+                            if mediax_core::core::image_downloader::validate_image_url(&url).is_ok()
+                            {
+                                let _ = std::fs::create_dir_all(&out);
+                                let mut cmd = std::process::Command::new("curl");
+                                cmd.args([
+                                    "-sSL",
+                                    "--fail",
+                                    "--max-time",
+                                    "25",
+                                    "--max-filesize",
+                                    &mediax_core::core::image_downloader::MAX_IMAGE_BYTES
+                                        .to_string(),
+                                    &url,
+                                ]);
+                                mediax_core::platform::hide_console_std(&mut cmd);
+                                if let Ok(output) = cmd.output() {
+                                    if output.status.success() {
+                                        if let Some(fmt) =
+                                            mediax_core::core::image_downloader::detect_image_format(
+                                                &output.stdout,
+                                            )
+                                        {
+                                            let dest =
+                                                mediax_core::core::image_downloader::unique_output_path(
+                                                    &out,
+                                                    "browser-image",
+                                                    fmt.ext(),
+                                                );
+                                            if std::fs::write(&dest, &output.stdout).is_ok() {
+                                                return Ok(dest);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Err("Could not save direct image from URL.".to_string())
+                        })
+                        .await;
+                        ui_set(ctx_img.ui.clone(), move |ui| match saved {
+                            Ok(Ok(path)) => toast(ui, &format!("Saved image: {}", path.display())),
+                            Ok(Err(e)) => toast(ui, &e),
+                            Err(e) => toast(ui, &format!("Image task failed: {e}")),
+                        });
+                    });
+                    return;
+                }
+                ui_set(ctx.ui.clone(), move |ui| {
+                    let c = ui_ctx(ui);
+                    let mut req = base_request(&c, &dl.url, &dl.url);
+                    if dl.mode == "audio" {
+                        req.kind = DownloadKind::Audio;
+                        req.audio_codec = Some(match dl.quality.as_str() {
+                            "m4a" | "aac" => AudioCodec::M4a,
+                            "flac" => AudioCodec::Flac,
+                            "wav" => AudioCodec::Wav,
+                            _ => AudioCodec::Mp3,
+                        });
+                        req.output_template = organized_template_for(
+                            &c,
+                            &dl.url,
+                            None,
+                            None,
+                            None,
+                            MediaCategory::Audio,
+                            None,
+                        );
+                    } else {
+                        req.kind = DownloadKind::Video;
+                        let height = dl.quality.parse::<u32>().ok();
+                        req.format_selector = fs::best_video_audio(height);
+                        req.output_template = organized_template_for(
+                            &c,
+                            &dl.url,
+                            None,
+                            None,
+                            None,
+                            MediaCategory::Video,
+                            None,
+                        );
+                    }
+                    req.embed_thumbnail = ui.get_embed_thumb();
+                    req.embed_metadata = ui.get_embed_meta();
+                    req.sponsorblock_remove = ui.get_sponsorblock();
+                    push_request(&c, req, Priority::Normal, "Queued from browser extension");
+                    toast(
+                        ui,
+                        &format!("Queued {} ({}) from browser.", dl.mode, dl.quality),
+                    );
+                });
+            },
+            move || {
+                ui_set(ui_show.clone(), |ui| {
+                    let _ = ui.window().show();
+                });
+            },
+            move || {
+                let q = ctx_queue.queue.lock().unwrap();
+                let items: Vec<serde_json::Value> = q
+                    .items()
+                    .take(6)
+                    .map(|it| {
+                        serde_json::json!({
+                            "id": it.id,
+                            "title": display_title_of(&it.request),
+                            "state": it.state.label(),
+                            "progress": it.progress.percent,
+                            "speed": it.progress.speed_label(),
+                            "eta": it.progress.eta_label(),
+                            "size": it.progress.size_label(),
+                        })
+                    })
+                    .collect();
+                serde_json::json!({ "items": items }).to_string()
+            },
+        );
     }
 
     // Optional initial page for automated screenshot capture (CI only).
@@ -1276,6 +1436,52 @@ fn apply_settings_to_ui(ui: &AppWindow, s: &AppSettings) {
     ui.global::<Theme>().set_reduced_motion(s.reduced_motion);
     sync_folder_preview_from_ui(ui);
     ui.set_socket_timeout(30);
+}
+
+fn persist_settings_from_ui(ui: &AppWindow, ctx: &Arc<Ctx>, show_toast: bool) {
+    let mut s = ctx.settings.lock().unwrap().clone();
+    s.download_dir = ui.get_download_dir().to_string();
+    s.max_concurrent = ui.get_max_concurrent().max(1) as u32;
+    s.fragment_concurrency = ui.get_fragment_concurrency().max(1) as u32;
+    s.auto_retries = ui.get_auto_retries().max(0) as u32;
+    s.rate_limit = ui.get_rate_limit().to_string();
+    s.schedule_time = ui.get_schedule_time().to_string();
+    s.use_download_archive = ui.get_use_archive();
+    s.dark_theme = ui.global::<Theme>().get_dark();
+    s.notifications = ui.get_notifications();
+    s.output_template = ui.get_output_template().to_string();
+    s.subtitle_languages = ui.get_subtitle_langs().to_string();
+    s.prefer_srt = ui.get_prefer_srt();
+    s.cleanup_temp = ui.get_cleanup_temp();
+    s.organize_by_platform = ui.get_organize_by_platform();
+    s.organize_by_type = ui.get_organize_by_type();
+    s.organize_by_playlist = ui.get_organize_by_playlist();
+    s.organize_by_channel = ui.get_organize_by_channel();
+    s.organize_by_date = ui.get_organize_by_date();
+    s.http_connections = ui.get_http_connections().clamp(1, 16) as u32;
+    s.use_aria2 = ui.get_use_aria2();
+    s.minimize_to_tray = ui.get_minimize_to_tray();
+    s.reduced_motion = ui.global::<Theme>().get_reduced_motion();
+    sync_folder_preview_from_ui(ui);
+    if !s.schedule_time.is_empty()
+        && scheduler::scheduled_time_to_unix_ms(&s.schedule_time, 0).is_err()
+    {
+        if show_toast {
+            toast(ui, "Schedule time must be HH:MM (e.g. 09:30). Not saved.");
+        }
+        return;
+    }
+    *ctx.settings.lock().unwrap() = s.clone();
+    mediax_core::core::settings::save(&ctx.db.lock().unwrap(), &s).ok();
+    ctx.queue
+        .lock()
+        .unwrap()
+        .set_max_concurrent(s.max_concurrent as usize);
+    let c = ui_ctx(ui);
+    sync_queue_model(ui, &c);
+    if show_toast {
+        toast(ui, "Settings saved.");
+    }
 }
 
 fn toast_timer(ui: Weak<AppWindow>) {
@@ -2012,6 +2218,10 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 toast(&ui, &e.to_string());
                 return;
             }
+            if let Some(hint) = mediax_core::core::metadata::unsupported_url_hint(&url) {
+                toast(&ui, hint);
+                return;
+            }
             // Route direct file URLs (GitHub .zip/.exe/.apk/.pdf/.tar.gz etc.)
             // straight to the safe resumable HTTP downloader instead of yt-dlp.
             if mediax_core::core::platform_detector::looks_like_direct_file(&url) {
@@ -2223,6 +2433,10 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             }
             let count = parsed.valid.len();
             for url in parsed.valid {
+                if let Some(hint) = mediax_core::core::metadata::unsupported_url_hint(&url) {
+                    toast(&ui, hint);
+                    continue;
+                }
                 let mut req = base_request(&ctx, &url, &url);
                 req.kind = DownloadKind::Video;
                 req.format_selector = fs::best_video_audio(None);
@@ -2435,6 +2649,10 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             let url = url.to_string();
             if let Err(e) = validate_url(&url) {
                 toast(&ui, &e.to_string());
+                return;
+            }
+            if let Some(hint) = mediax_core::core::metadata::unsupported_url_hint(&url) {
+                toast(&ui, hint);
                 return;
             }
             // Route direct file URLs (GitHub .zip/.exe/.apk/.pdf/.tar.gz etc.)
@@ -3372,46 +3590,14 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
         let w = weak_ui.clone();
         ui.on_save_settings(move || {
             let ui = w.upgrade().expect("ui handle dropped");
-            let ctx = &ctx2;
-            let mut s = ctx.settings.lock().unwrap().clone();
-            s.download_dir = ui.get_download_dir().to_string();
-            s.max_concurrent = ui.get_max_concurrent().max(1) as u32;
-            s.fragment_concurrency = ui.get_fragment_concurrency().max(1) as u32;
-            s.auto_retries = ui.get_auto_retries().max(0) as u32;
-            s.rate_limit = ui.get_rate_limit().to_string();
-            s.schedule_time = ui.get_schedule_time().to_string();
-            s.use_download_archive = ui.get_use_archive();
-            s.dark_theme = ui.global::<Theme>().get_dark();
-            s.notifications = ui.get_notifications();
-            s.output_template = ui.get_output_template().to_string();
-            s.subtitle_languages = ui.get_subtitle_langs().to_string();
-            s.prefer_srt = ui.get_prefer_srt();
-            s.cleanup_temp = ui.get_cleanup_temp();
-            s.organize_by_platform = ui.get_organize_by_platform();
-            s.organize_by_type = ui.get_organize_by_type();
-            s.organize_by_playlist = ui.get_organize_by_playlist();
-            s.organize_by_channel = ui.get_organize_by_channel();
-            s.organize_by_date = ui.get_organize_by_date();
-            s.http_connections = ui.get_http_connections().clamp(1, 16) as u32;
-            s.use_aria2 = ui.get_use_aria2();
-            s.minimize_to_tray = ui.get_minimize_to_tray();
-            s.reduced_motion = ui.global::<Theme>().get_reduced_motion();
-            sync_folder_preview_from_ui(&ui);
-            if !s.schedule_time.is_empty()
-                && scheduler::scheduled_time_to_unix_ms(&s.schedule_time, 0).is_err()
-            {
-                toast(&ui, "Schedule time must be HH:MM (e.g. 09:30). Not saved.");
-                return;
+            persist_settings_from_ui(&ui, &ctx2, true);
+        });
+        let ctx2 = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_auto_save_settings(move || {
+            if let Some(ui) = w.upgrade() {
+                persist_settings_from_ui(&ui, &ctx2, false);
             }
-            *ctx.settings.lock().unwrap() = s.clone();
-            mediax_core::core::settings::save(&ctx.db.lock().unwrap(), &s).ok();
-            ctx.queue
-                .lock()
-                .unwrap()
-                .set_max_concurrent(s.max_concurrent as usize);
-            let ctx = ui_ctx(&ui);
-            sync_queue_model(&ui, &ctx);
-            toast(&ui, "Settings saved.");
         });
         {
             let w = weak_ui.clone();

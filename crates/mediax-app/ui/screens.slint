@@ -1569,6 +1569,7 @@ export component PageSettings inherits Rectangle {
     in property <string> folder-preview;
 
     callback save-settings;
+    callback auto-save-settings;
     callback choose-dir;
     callback toggle-theme(bool);
     callback preview-folders;
@@ -1627,9 +1628,9 @@ export component PageSettings inherits Rectangle {
                     }
                     HorizontalLayout {
                         spacing: 24px;
-                        Switch { text: "Use aria2c accelerator (when installed)"; checked <=> root.use-aria2; }
+                        Switch { text: "Use aria2c accelerator (when installed)"; checked <=> root.use-aria2; toggled => { root.auto-save-settings(); } }
                     }
-                    Switch { text: "Keep a download archive (skip re-downloaded items)"; checked <=> root.use-archive; }
+                    Switch { text: "Keep a download archive (skip re-downloaded items)"; checked <=> root.use-archive; toggled => { root.auto-save-settings(); } }
                 }
             }
 
@@ -1651,8 +1652,8 @@ export component PageSettings inherits Rectangle {
                     }
                     HorizontalLayout {
                         spacing: 24px;
-                        Switch { text: "Convert subtitles to SRT"; checked <=> root.prefer-srt; }
-                        Switch { text: "Clean temp files at startup"; checked <=> root.cleanup-temp; }
+                        Switch { text: "Convert subtitles to SRT"; checked <=> root.prefer-srt; toggled => { root.auto-save-settings(); } }
+                        Switch { text: "Clean temp files at startup"; checked <=> root.cleanup-temp; toggled => { root.auto-save-settings(); } }
                     }
                 }
             }
@@ -1671,14 +1672,14 @@ export component PageSettings inherits Rectangle {
                     }
                     HorizontalLayout {
                         spacing: 24px;
-                        Switch { text: "Organize by site (YouTube, Instagram, Pinterest, ...)"; checked <=> root.organize-by-platform; toggled => { root.preview-folders(); } }
-                        Switch { text: "Organize by media type (Video, Audio, Images, ...)"; checked <=> root.organize-by-type; toggled => { root.preview-folders(); } }
+                        Switch { text: "Organize by site (YouTube, Instagram, Pinterest, ...)"; checked <=> root.organize-by-platform; toggled => { root.preview-folders(); root.auto-save-settings(); } }
+                        Switch { text: "Organize by media type (Video, Audio, Images, ...)"; checked <=> root.organize-by-type; toggled => { root.preview-folders(); root.auto-save-settings(); } }
                     }
                     HorizontalLayout {
                         spacing: 24px;
-                        Switch { text: "Subfolder per playlist"; checked <=> root.organize-by-playlist; toggled => { root.preview-folders(); } }
-                        Switch { text: "Subfolder per channel / uploader"; checked <=> root.organize-by-channel; toggled => { root.preview-folders(); } }
-                        Switch { text: "Subfolder by month (YYYY-MM)"; checked <=> root.organize-by-date; toggled => { root.preview-folders(); } }
+                        Switch { text: "Subfolder per playlist"; checked <=> root.organize-by-playlist; toggled => { root.preview-folders(); root.auto-save-settings(); } }
+                        Switch { text: "Subfolder per channel / uploader"; checked <=> root.organize-by-channel; toggled => { root.preview-folders(); root.auto-save-settings(); } }
+                        Switch { text: "Subfolder by month (YYYY-MM)"; checked <=> root.organize-by-date; toggled => { root.preview-folders(); root.auto-save-settings(); } }
                     }
                     Rectangle {
                         border-radius: Theme.radius-sm;
@@ -1705,10 +1706,10 @@ export component PageSettings inherits Rectangle {
                     padding: 14px;
                     spacing: 10px;
                     Text { text: "Appearance & notifications"; font-size: 15px; font-weight: 700; color: Theme.text; }
-                    Switch { text: "Dark theme"; checked <=> root.dark-theme; toggled => { root.toggle-theme(self.checked); } }
-                    Switch { text: "Reduced-motion mode (lighter animations for older PCs)"; checked <=> root.reduced-motion; }
-                    Switch { text: "Show notifications when downloads finish"; checked <=> root.notifications; }
-                    Switch { text: "Minimize to system tray when closing (while downloads run)"; checked <=> root.minimize-to-tray; }
+                    Switch { text: "Dark theme"; checked <=> root.dark-theme; toggled => { root.toggle-theme(self.checked); root.auto-save-settings(); } }
+                    Switch { text: "Reduced-motion mode (lighter animations for older PCs)"; checked <=> root.reduced-motion; toggled => { root.auto-save-settings(); } }
+                    Switch { text: "Show notifications when downloads finish"; checked <=> root.notifications; toggled => { root.auto-save-settings(); } }
+                    Switch { text: "Minimize to system tray when closing (while downloads run)"; checked <=> root.minimize-to-tray; toggled => { root.auto-save-settings(); } }
                 }
             }
 
@@ -1932,7 +1933,7 @@ export component PageDiagnostics inherits Rectangle {
 
         // Thanks / credits: every dependency links to its upstream project.
         Card {
-            height: 384px;
+            height: 416px;
             VerticalLayout {
                 padding: 14px;
                 spacing: 10px;
@@ -1942,7 +1943,13 @@ export component PageDiagnostics inherits Rectangle {
                     spacing: 8px;
                     LinkChip { label: "yt-dlp ↗"; clicked => { root.open-link("https://github.com/yt-dlp/yt-dlp"); } }
                     LinkChip { label: "FFmpeg / FFprobe ↗"; clicked => { root.open-link("https://ffmpeg.org"); } }
+                    LinkChip { label: "MPV ↗"; clicked => { root.open-link("https://github.com/mpv-player/mpv"); } }
                     LinkChip { label: "VLC ↗"; clicked => { root.open-link("https://www.videolan.org/vlc/"); } }
+                    LinkChip { label: "aria2 ↗"; clicked => { root.open-link("https://github.com/aria2/aria2"); } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    LinkChip { label: "SignPath OSS ↗"; clicked => { root.open-link("https://signpath.io/"); } }
                     LinkChip { label: "Python / Chaquopy ↗"; clicked => { root.open-link("https://github.com/chaquo/chaquopy"); } }
                     LinkChip { label: "Rust ↗"; clicked => { root.open-link("https://www.rust-lang.org"); } }
                 }
