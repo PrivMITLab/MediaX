@@ -326,7 +326,53 @@ fn sync_queue_model(ui: &AppWindow, ctx: &Ctx) {
         "—".into()
     });
     ui.set_speed_samples(ModelRc::new(VecModel::from(samples)));
+    persist_pending_queue(ctx);
     refresh_stats(ui, ctx);
+}
+
+const PENDING_QUEUE_KEY: &str = "pending_queue";
+
+fn persist_pending_queue(ctx: &Ctx) {
+    let pending: Vec<DownloadRequest> = {
+        let q = ctx.queue.lock().unwrap();
+        q.items()
+            .filter(|it| {
+                !matches!(
+                    it.state,
+                    DownloadState::Completed | DownloadState::Cancelled
+                )
+            })
+            .map(|it| it.request.clone())
+            .collect()
+    };
+    if let Ok(json) = serde_json::to_string(&pending) {
+        let _ = ctx.db.lock().unwrap().set_setting(PENDING_QUEUE_KEY, &json);
+    }
+}
+
+fn restore_pending_queue(ctx: &Ctx) {
+    let raw = ctx
+        .db
+        .lock()
+        .unwrap()
+        .get_setting(PENDING_QUEUE_KEY)
+        .ok()
+        .flatten();
+    let Some(json) = raw else { return };
+    let Ok(reqs) = serde_json::from_str::<Vec<DownloadRequest>>(&json) else {
+        return;
+    };
+    if reqs.is_empty() {
+        return;
+    }
+    let mut q = ctx.queue.lock().unwrap();
+    for req in reqs {
+        if !req.url.trim().is_empty() {
+            let id = q.push(req, Priority::Normal);
+            // Restore safely as Paused so nothing auto-starts without consent.
+            q.pause(id);
+        }
+    }
 }
 
 fn refresh_stats(ui: &AppWindow, ctx: &Ctx) {
@@ -1017,6 +1063,8 @@ fn main() {
     // Background pollers.
     clipboard_poller(ctx.clone());
     toast_timer(ui.as_weak());
+    // Restore unfinished queue items safely as Paused from SQLite.
+    restore_pending_queue(&ctx);
     start_queue_runner(&ctx);
 
     // Optional initial page for automated screenshot capture (CI only).
@@ -2589,6 +2637,33 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
                     toast(ui, "No failed downloads to retry.");
                 }
             });
+        });
+        let ctx2 = ctx.clone();
+        ui.on_queue_open_folder(move |id| {
+            let path = ctx2
+                .queue
+                .lock()
+                .unwrap()
+                .item(id as u64)
+                .and_then(|i| i.output_path.clone());
+            if let Some(p) = path {
+                let target = PathBuf::from(&p);
+                let dir = if target.is_dir() {
+                    target
+                } else {
+                    target
+                        .parent()
+                        .map(|d| d.to_path_buf())
+                        .unwrap_or_else(|| PathBuf::from("."))
+                };
+                if dir.exists() {
+                    let _ = open::that(&dir);
+                } else {
+                    ui_set(ctx2.ui.clone(), |ui| {
+                        toast(ui, "Folder no longer exists on disk.");
+                    });
+                }
+            }
         });
         let ctx2 = ctx.clone();
         ui.on_queue_open_output(move |id| {
