@@ -91,7 +91,11 @@ async function refreshQueue() {
     if (!resp.ok) return;
     const data = await resp.json();
     const items = Array.isArray(data.items) ? data.items : [];
-    queueCountEl.textContent = `${items.length} item${items.length === 1 ? "" : "s"}`;
+    const totalSpeed = String(data.total_speed_label || "0 B/s");
+    queueCountEl.textContent =
+      totalSpeed !== "0 B/s"
+        ? `${totalSpeed} · ${items.length} item${items.length === 1 ? "" : "s"}`
+        : `${items.length} item${items.length === 1 ? "" : "s"}`;
     if (!items.length) {
       queueListEl.textContent = "No active downloads.";
       return;
@@ -106,6 +110,15 @@ async function refreshQueue() {
             : st === "Queued" || st === "Paused"
               ? "wait"
               : "";
+        const rawEta = String(it.eta || "").replace(/^ETA\s+/i, "").trim();
+        const showEta = rawEta && rawEta !== "--:--" && rawEta !== "--" && st !== "Completed";
+        const speedText = String(it.speed || "").trim();
+        const rightMeta = [
+          speedText && speedText !== "--" ? escapeHtml(speedText) : "",
+          showEta ? "ETA " + escapeHtml(rawEta) : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
         return `
           <div class="q-item">
             <div class="q-top">
@@ -114,8 +127,8 @@ async function refreshQueue() {
             </div>
             <div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div>
             <div class="q-meta">
-              <span>${pct.toFixed(0)}% · ${escapeHtml(it.size || "")}</span>
-              <span>${escapeHtml(it.speed || "")} ${it.eta ? "· ETA " + escapeHtml(it.eta) : ""}</span>
+              <span>${pct.toFixed(0)}%${it.size ? " · " + escapeHtml(it.size) : ""}</span>
+              <span>${rightMeta}</span>
             </div>
           </div>`;
       })

@@ -449,10 +449,22 @@ export component AppWindow inherits Window {
                                 color: Theme.text-dim;
                                 horizontal-stretch: 1;
                             }
-                            Text {
-                                text: rate-limit == "" ? "Limit Off" : "Limit " + rate-limit;
-                                font-size: 9px;
-                                color: Theme.text-dim;
+                            Rectangle {
+                                width: limit-txt.preferred-width + 10px;
+                                height: 16px;
+                                border-radius: 4px;
+                                background: rate-limit == "" ? transparent : Theme.accent-dim;
+                                limit-txt := Text {
+                                    text: rate-limit == "" ? "Limit Off" : "Limit " + rate-limit;
+                                    font-size: 9px;
+                                    color: rate-limit == "" ? Theme.text-dim : Theme.accent;
+                                    vertical-alignment: center;
+                                    horizontal-alignment: center;
+                                }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { current-page = 12; }
+                                }
                             }
                         }
                         HorizontalLayout {
@@ -460,7 +472,7 @@ export component AppWindow inherits Window {
                                 text: total-speed-label;
                                 font-size: 16px;
                                 font-weight: 800;
-                                color: Theme.text;
+                                color: total-speed-label == "0 B/s" ? Theme.text : Theme.accent;
                                 horizontal-stretch: 1;
                             }
                             Text {
