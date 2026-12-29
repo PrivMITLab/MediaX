@@ -801,9 +801,7 @@ fn base_request(ctx: &Ctx, url: &str, title: &str) -> DownloadRequest {
     req.retries = Some(s.auto_retries);
     req.fragment_retries = Some(s.auto_retries);
     req.socket_timeout = Some(30);
-    if s.use_aria2
-        && mediax_core::engines::ytdlp::detect_aria2(&ctx.engine_dirs()).is_some()
-    {
+    if s.use_aria2 && mediax_core::engines::ytdlp::detect_aria2(&ctx.engine_dirs()).is_some() {
         req.extra_args
             .extend(mediax_core::engines::ytdlp::build_aria2_args(
                 s.http_connections,
@@ -1527,9 +1525,9 @@ fn spawn_worker(ctx: &Arc<Ctx>, id: u64) {
         let task = {
             let rt = ctx.rt.clone();
             if is_direct {
-                rt.spawn(async move {
-                    run_direct_file_download(&req_ref, http_conns, tx, cancel).await
-                })
+                rt.spawn(
+                    async move { run_direct_file_download(&req_ref, http_conns, tx, cancel).await },
+                )
             } else {
                 let engine_ref = engine.expect("checked above");
                 rt.spawn(async move { run_download(&engine_ref, &req_ref, tx, cancel).await })
