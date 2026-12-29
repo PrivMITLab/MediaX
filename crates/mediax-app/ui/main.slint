@@ -153,6 +153,7 @@ export component AppWindow inherits Window {
     in-out property <bool> organize-by-date;
     in-out property <int> http-connections;
     in-out property <bool> use-aria2;
+    in-out property <bool> minimize-to-tray;
     in-out property <string> folder-preview;
 
     // ----- advanced --------------------------------------------------------
@@ -808,6 +809,7 @@ export component AppWindow inherits Window {
                         organize-by-date <=> organize-by-date;
                         http-connections <=> http-connections;
                         use-aria2 <=> use-aria2;
+                        minimize-to-tray <=> minimize-to-tray;
                         reduced-motion <=> Theme.reduced-motion;
                         folder-preview: folder-preview;
                         save-settings => { save-settings(); }
@@ -1009,6 +1011,38 @@ export component AppWindow inherits Window {
         TouchArea {
             mouse-cursor: pointer;
             clicked => { toast-visible = false; }
+        }
+    }
+}
+
+export component MediaXTray inherits SystemTrayIcon {
+    icon: @image-url("app_icon.png");
+    tooltip: "MediaX — Download. Convert. Manage.";
+    visible: true;
+
+    callback show-window();
+    callback pause-all();
+    callback resume-all();
+    callback quit-app();
+
+    clicked => { root.show-window(); }
+
+    Menu {
+        MenuItem {
+            title: "Show MediaX";
+            activated => { root.show-window(); }
+        }
+        MenuItem {
+            title: "Pause all";
+            activated => { root.pause-all(); }
+        }
+        MenuItem {
+            title: "Resume all";
+            activated => { root.resume-all(); }
+        }
+        MenuItem {
+            title: "Quit";
+            activated => { root.quit-app(); }
         }
     }
 }

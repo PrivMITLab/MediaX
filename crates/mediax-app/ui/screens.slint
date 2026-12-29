@@ -1564,6 +1564,7 @@ export component PageSettings inherits Rectangle {
     in-out property <bool> reduced-motion;
     in-out property <int> http-connections;
     in-out property <bool> use-aria2;
+    in-out property <bool> minimize-to-tray;
     in property <string> folder-preview;
 
     callback save-settings;
@@ -1697,7 +1698,7 @@ export component PageSettings inherits Rectangle {
             }
 
             Card {
-                height: 162px;
+                height: 196px;
                 VerticalLayout {
                     padding: 14px;
                     spacing: 10px;
@@ -1705,6 +1706,7 @@ export component PageSettings inherits Rectangle {
                     Switch { text: "Dark theme"; checked <=> root.dark-theme; toggled => { root.toggle-theme(self.checked); } }
                     Switch { text: "Reduced-motion mode (lighter animations for older PCs)"; checked <=> root.reduced-motion; }
                     Switch { text: "Show notifications when downloads finish"; checked <=> root.notifications; }
+                    Switch { text: "Minimize to system tray when closing (while downloads run)"; checked <=> root.minimize-to-tray; }
                 }
             }
 

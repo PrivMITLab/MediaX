@@ -1074,7 +1074,137 @@ fn main() {
         }
     }
 
+    // System tray + close-to-tray (uses Slint's built-in SystemTrayIcon).
+    let force_quit = Arc::new(AtomicBool::new(false));
+    let _tray = setup_system_tray(&ui, &ctx, force_quit.clone());
+    let tray_ready = _tray.is_some();
+    {
+        let ctx_close = ctx.clone();
+        let force_quit_close = force_quit.clone();
+        let weak_close = ui.as_weak();
+        ui.window().on_close_requested(move || {
+            if force_quit_close.load(Ordering::SeqCst) {
+                return slint::CloseRequestResponse::HideWindow;
+            }
+            let min_to_tray = ctx_close.settings.lock().unwrap().minimize_to_tray;
+            let active_or_queued = ctx_close
+                .queue
+                .lock()
+                .unwrap()
+                .items()
+                .filter(|it| {
+                    matches!(
+                        it.state,
+                        DownloadState::Downloading
+                            | DownloadState::Extracting
+                            | DownloadState::Queued
+                    )
+                })
+                .count();
+            if tray_ready && min_to_tray && active_or_queued > 0 {
+                if let Some(u) = weak_close.upgrade() {
+                    let _ = u.window().hide();
+                }
+                return slint::CloseRequestResponse::KeepWindowShown;
+            }
+            slint::CloseRequestResponse::HideWindow
+        });
+    }
+
     ui.run().expect("Slint event loop");
+}
+
+fn pause_all_downloads(ctx: &Arc<Ctx>) -> usize {
+    let ids: Vec<u64> = {
+        let mut q = ctx.queue.lock().unwrap();
+        let targets: Vec<u64> = q
+            .items()
+            .filter(|it| {
+                matches!(
+                    it.state,
+                    DownloadState::Downloading | DownloadState::Extracting | DownloadState::Queued
+                )
+            })
+            .map(|it| it.id)
+            .collect();
+        for &id in &targets {
+            q.pause(id);
+        }
+        targets
+    };
+    let cancels = ctx.cancels.lock().unwrap();
+    for id in &ids {
+        if let Some(n) = cancels.get(id) {
+            n.notify_one();
+        }
+    }
+    ids.len()
+}
+
+fn resume_all_downloads(ctx: &Arc<Ctx>) -> usize {
+    let mut q = ctx.queue.lock().unwrap();
+    let ids: Vec<u64> = q
+        .items()
+        .filter(|it| it.state == DownloadState::Paused)
+        .map(|it| it.id)
+        .collect();
+    for &id in &ids {
+        q.resume(id);
+    }
+    ids.len()
+}
+
+fn setup_system_tray(
+    ui: &AppWindow,
+    ctx: &Arc<Ctx>,
+    force_quit: Arc<AtomicBool>,
+) -> Option<MediaXTray> {
+    let tray = match MediaXTray::new() {
+        Ok(t) => t,
+        Err(e) => {
+            tracing::debug!("System tray unavailable: {e}");
+            return None;
+        }
+    };
+    {
+        let weak = ui.as_weak();
+        tray.on_show_window(move || {
+            if let Some(u) = weak.upgrade() {
+                let _ = u.window().show();
+            }
+        });
+    }
+    {
+        let ctx_p = ctx.clone();
+        tray.on_pause_all(move || {
+            let count = pause_all_downloads(&ctx_p);
+            let ctx = ctx_p.clone();
+            ui_set(ctx.ui.clone(), move |ui| {
+                let c = ui_ctx(ui);
+                sync_queue_model(ui, &c);
+                toast(ui, &format!("Paused {} download(s).", count));
+            });
+        });
+    }
+    {
+        let ctx_r = ctx.clone();
+        tray.on_resume_all(move || {
+            let count = resume_all_downloads(&ctx_r);
+            let ctx = ctx_r.clone();
+            ui_set(ctx.ui.clone(), move |ui| {
+                let c = ui_ctx(ui);
+                sync_queue_model(ui, &c);
+                toast(ui, &format!("Resumed {} download(s).", count));
+            });
+        });
+    }
+    {
+        tray.on_quit_app(move || {
+            force_quit.store(true, Ordering::SeqCst);
+            let _ = slint::quit_event_loop();
+        });
+    }
+    Some(tray)
 }
 
 fn apply_settings_to_ui(ui: &AppWindow, s: &AppSettings) {
@@ -1097,6 +1227,7 @@ fn apply_settings_to_ui(ui: &AppWindow, s: &AppSettings) {
     ui.set_organize_by_date(s.organize_by_date);
     ui.set_http_connections(s.http_connections.clamp(1, 16) as i32);
     ui.set_use_aria2(s.use_aria2);
+    ui.set_minimize_to_tray(s.minimize_to_tray);
     ui.global::<Theme>().set_reduced_motion(s.reduced_motion);
     sync_folder_preview_from_ui(ui);
     ui.set_socket_timeout(30);
@@ -1125,7 +1256,7 @@ fn toast_timer(ui: Weak<AppWindow>) {
     std::mem::forget(t);
 }
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 static TOAST_TICKS: AtomicU32 = AtomicU32::new(0);
 
 fn clipboard_poller(ctx: Arc<Ctx>) {
@@ -2599,33 +2730,7 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
         });
         let ctx2 = ctx.clone();
         ui.on_queue_pause_all(move || {
-            let ids: Vec<u64> = {
-                let mut q = ctx2.queue.lock().unwrap();
-                let targets: Vec<u64> = q
-                    .items()
-                    .filter(|it| {
-                        matches!(
-                            it.state,
-                            DownloadState::Downloading
-                                | DownloadState::Extracting
-                                | DownloadState::Queued
-                        )
-                    })
-                    .map(|it| it.id)
-                    .collect();
-                for &id in &targets {
-                    q.pause(id);
-                }
-                targets
-            };
-            let cancels = ctx2.cancels.lock().unwrap();
-            for id in &ids {
-                if let Some(n) = cancels.get(id) {
-                    n.notify_one();
-                }
-            }
-            drop(cancels);
-            let count = ids.len();
+            let count = pause_all_downloads(&ctx2);
             let ctx = ctx2.clone();
             ui_set(ctx.ui.clone(), move |ui| {
                 let c = ui_ctx(ui);
@@ -2635,18 +2740,7 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
         });
         let ctx2 = ctx.clone();
         ui.on_queue_resume_all(move || {
-            let count: usize = {
-                let mut q = ctx2.queue.lock().unwrap();
-                let ids: Vec<u64> = q
-                    .items()
-                    .filter(|it| it.state == DownloadState::Paused)
-                    .map(|it| it.id)
-                    .collect();
-                for &id in &ids {
-                    q.resume(id);
-                }
-                ids.len()
-            };
+            let count = resume_all_downloads(&ctx2);
             let ctx = ctx2.clone();
             ui_set(ctx.ui.clone(), move |ui| {
                 let c = ui_ctx(ui);
@@ -3255,6 +3349,7 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             s.organize_by_date = ui.get_organize_by_date();
             s.http_connections = ui.get_http_connections().clamp(1, 16) as u32;
             s.use_aria2 = ui.get_use_aria2();
+            s.minimize_to_tray = ui.get_minimize_to_tray();
             s.reduced_motion = ui.global::<Theme>().get_reduced_motion();
             sync_folder_preview_from_ui(&ui);
             if !s.schedule_time.is_empty()
