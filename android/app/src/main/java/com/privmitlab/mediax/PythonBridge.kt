@@ -3,49 +3,67 @@
 // yt-dlp.exe binary never runs here; instead yt-dlp is pip-installed
 // into the APK at build time (see app/build.gradle.kts) and executed as
 // a Python module.
-//
-// Design notes:
-// - Every call runs on a background thread owned by DownloadService.
-// - Progress is reported as newline-delimited JSON produced by
-//   `--progress-template "download:%(progress)j"`, exactly the same
-//   structured protocol the Rust core uses on desktop, parsed in
-//   DownloadService.
-// - Cancellation kills the interpreter thread by calling the hook
-//   registered here (Chaquopy runs Python on a JVM thread; thread
-//   interruption + Python-level sys.exit via the callback is the
-//   practical mechanism).
 package com.privmitlab.mediax
 
+import android.content.Context
 import com.chaquo.python.PyObject
 import com.chaquo.python.Python
+import com.chaquo.python.android.AndroidPlatform
+
+data class EngineHealth(
+    val ok: Boolean,
+    val ytDlpVersion: String?,
+    val detail: String,
+)
 
 object PythonBridge {
 
-    /** True when the Chaquopy runtime and yt-dlp are importable. */
-    fun healthy(): Boolean = try {
-        val py = Python.getInstance()
-        val ytdlp = py.getModule("yt_dlp")
-        ytdlp.callAttr("version", "__version__") != null
-    } catch (e: Throwable) {
-        false
+    /** Start the Chaquopy runtime once per process. */
+    fun ensureStarted(context: Context) {
+        if (!Python.isStarted()) {
+            Python.start(AndroidPlatform(context.applicationContext))
+        }
     }
+
+    /** Check whether Chaquopy and `yt_dlp` are available and return exact diagnostics. */
+    fun checkHealth(context: Context): EngineHealth = try {
+        ensureStarted(context)
+        val py = Python.getInstance()
+        val versionMod = py.getModule("yt_dlp.version")
+        val version = versionMod.get("__version__")?.toString()?.trim()
+        if (!version.isNullOrEmpty()) {
+            EngineHealth(true, version, "Ready — yt-dlp $version (Chaquopy Python)")
+        } else {
+            EngineHealth(false, null, "yt_dlp imported, but __version__ was empty.")
+        }
+    } catch (e: Throwable) {
+        val msg = e.message?.take(180) ?: e.javaClass.simpleName
+        EngineHealth(false, null, "Engine error: $msg")
+    }
+
+    /** Backwards-compatible boolean health check. */
+    fun healthy(context: Context): Boolean = checkHealth(context).ok
 
     /**
      * Extract metadata (single video or flat playlist) and return the raw
      * JSON string, mirroring `yt-dlp --dump-single-json`.
      */
-    fun metadata(url: String, flatPlaylist: Boolean): String {
+    fun metadata(context: Context, url: String, flatPlaylist: Boolean): String {
+        ensureStarted(context)
         val py = Python.getInstance()
         val ytdlp = py.getModule("yt_dlp")
-        val opts = PyObject.fromJava(mapOf(
-            "quiet" to true,
-            "no_warnings" to true,
-            "dump_single_json" to true,
-            "flat_playlist" to flatPlaylist,
-        ))
+        val jsonMod = py.getModule("json")
+        val opts = PyObject.fromJava(
+            mapOf(
+                "quiet" to true,
+                "no_warnings" to true,
+                "dump_single_json" to true,
+                "flat_playlist" to flatPlaylist,
+            )
+        )
         val info = ytdlp.callAttr("YoutubeDL", opts)
             .callAttr("extract_info", url, !flatPlaylist)
-        return ytdlp.callAttr("json.dumps", info).toString()
+        return jsonMod.callAttr("dumps", info).toString()
     }
 
     /**
@@ -54,11 +72,19 @@ object PythonBridge {
      *
      * Returns yt-dlp's exit code (0 = success).
      */
-    fun download(url: String, options: Map<String, Any?>, onLine: (String) -> Unit): Int {
+    fun download(
+        context: Context,
+        url: String,
+        options: Map<String, Any?>,
+        onLine: (String) -> Unit,
+    ): Int {
+        ensureStarted(context)
         val py = Python.getInstance()
-        val ytdlp = py.getModule("mediax_runner") // bundled in assets/python
-        return ytdlp.callAttr(
-            "run_download", url, PyObject.fromJava(options),
+        val runner = py.getModule("mediax_runner") // bundled in assets/python
+        return runner.callAttr(
+            "run_download",
+            url,
+            PyObject.fromJava(options),
             PyObject.fromJava { line: String -> onLine(line) },
         ).toInt()
     }

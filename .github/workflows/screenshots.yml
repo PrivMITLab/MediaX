@@ -1,13 +1,12 @@
 name: Screenshots
 
-# Builds the Windows desktop app on a real Windows runner, captures all UI
-# screens into docs/screenshots/, uploads them as an artifact, and commits
-# updated PNGs back to main with [skip ci] so README.md and the showcase
-# website automatically stay up to date.
+# Captures real UI screenshots for Windows, Linux (Xvfb), and Android (KVM
+# emulator) on release tags or manual dispatch. macOS is intentionally skipped
+# because GitHub-hosted macOS runners block headless native screenshots via TCC.
+# All captured PNGs are published to the `screenshots` branch (never directly
+# pushed to protected `main`), and `pages.yml` deploys them to the showcase.
 on:
   workflow_dispatch:
-  # Every published release (manual tag or Release Please) gets screenshots
-  # captured from the exact tag that was shipped.
   release:
     types: [published]
   push:
@@ -22,7 +21,7 @@ permissions:
   actions: write
 
 jobs:
-  capture:
+  capture-windows:
     name: Capture Windows screenshots
     if: github.repository == 'PrivMITLab/MediaX'
     runs-on: windows-latest
@@ -34,8 +33,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
-      # Reuse the downloaded yt-dlp/FFmpeg engine binaries between runs so the
-      # app's first-run setup is instant after the first capture.
       - name: Cache engine binaries
         uses: actions/cache@v6
         with:
@@ -49,11 +46,11 @@ jobs:
         shell: pwsh
         run: ./scripts/capture-screenshots.ps1 -Exe "target/release/MediaX.exe" -OutDir "docs/screenshots"
 
-      - name: Upload screenshots artifact
+      - name: Upload Windows screenshots artifact
         uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: mediax-screenshots
+          name: mediax-screenshots-windows
           path: docs/screenshots/*.png
           if-no-files-found: warn
 
@@ -65,37 +62,151 @@ jobs:
           path: C:\Users\runneradmin\AppData\Roaming\MediaX\logs\*
           if-no-files-found: ignore
 
-      - name: Publish captured screenshots to the screenshots branch
+  capture-linux:
+    name: Capture Linux screenshots (Xvfb)
+    if: github.repository == 'PrivMITLab/MediaX'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || github.ref_name }}
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install Slint + Xvfb + ImageMagick dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libxkbcommon-dev libwayland-dev libxkbcommon-x11-dev \
+            libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libfontconfig1-dev xvfb imagemagick
+
+      - name: Build desktop app (release)
+        run: cargo build --release -p mediax-app
+
+      - name: Capture Linux screens
+        run: bash scripts/capture-screenshots-linux.sh target/release/MediaX docs/screenshots/linux
+
+      - name: Upload Linux screenshots artifact
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mediax-screenshots-linux
+          path: docs/screenshots/linux/*.png
+          if-no-files-found: warn
+
+  capture-android:
+    name: Capture Android screenshots (emulator)
+    if: github.repository == 'PrivMITLab/MediaX'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || github.ref_name }}
+
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build debug APK (with x86_64 for emulator capture)
+        working-directory: android
+        run: ./gradlew assembleDebug -PincludeX86_64=true --no-daemon
+
+      - name: Boot emulator and capture Android screenshot
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash scripts/capture-screenshots-android.sh android/app/build/outputs/apk/debug/app-debug.apk docs/screenshots/android
+
+      - name: Upload Android screenshots artifact
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mediax-screenshots-android
+          path: docs/screenshots/android/*.png
+          if-no-files-found: warn
+
+  publish:
+    name: Publish screenshots & redeploy showcase
+    if: always() && github.repository == 'PrivMITLab/MediaX'
+    needs: [capture-windows, capture-linux, capture-android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Download all captured artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: captured
+          merge-multiple: false
+
+      - name: Publish captured PNGs to screenshots branch
         id: publish
-        shell: bash
         run: |
           set -euo pipefail
-          if [ -z "$(ls -A docs/screenshots/*.png 2>/dev/null || true)" ]; then
+          SHOT_TMP="$(mktemp -d)"
+          mkdir -p "$SHOT_TMP/linux" "$SHOT_TMP/android"
+          COUNT=0
+
+          if [ -d captured/mediax-screenshots-windows ]; then
+            cp captured/mediax-screenshots-windows/*.png "$SHOT_TMP/" 2>/dev/null || true
+            COUNT=$((COUNT + $(find "$SHOT_TMP" -maxdepth 1 -name '*.png' | wc -l)))
+          fi
+          if [ -d captured/mediax-screenshots-linux ]; then
+            cp captured/mediax-screenshots-linux/*.png "$SHOT_TMP/linux/" 2>/dev/null || true
+            COUNT=$((COUNT + $(find "$SHOT_TMP/linux" -name '*.png' | wc -l)))
+          fi
+          if [ -d captured/mediax-screenshots-android ]; then
+            cp captured/mediax-screenshots-android/*.png "$SHOT_TMP/android/" 2>/dev/null || true
+            COUNT=$((COUNT + $(find "$SHOT_TMP/android" -name '*.png' | wc -l)))
+          fi
+
+          if [ "$COUNT" -eq 0 ]; then
             echo "No PNG screenshots captured; skipping."
             exit 0
           fi
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           BRANCH="screenshots"
-          # Release runs check out the tag; rebuild the branch from main and
-          # overlay the freshly captured PNGs. No PR/merge is needed, so the
-          # protected main branch is never touched by the bot.
-          SHOT_TMP="$(mktemp -d)"
-          cp docs/screenshots/*.png "$SHOT_TMP/"
           git fetch origin main
           git checkout -B "$BRANCH" origin/main
-          cp "$SHOT_TMP"/*.png docs/screenshots/
-          git add docs/screenshots/*.png
+          mkdir -p docs/screenshots/linux docs/screenshots/android
+          cp "$SHOT_TMP"/*.png docs/screenshots/ 2>/dev/null || true
+          cp "$SHOT_TMP"/linux/*.png docs/screenshots/linux/ 2>/dev/null || true
+          cp "$SHOT_TMP"/android/*.png docs/screenshots/android/ 2>/dev/null || true
+          git add docs/screenshots
           if git diff --cached --quiet; then
             echo "Screenshots unchanged; branch already current."
             exit 0
           fi
-          git commit -m "docs(ui): 📚 capture release screenshots [skip ci]"
+          git commit -m "docs(ui): 📚 capture multi-platform release screenshots [skip ci]"
           git push --force origin "HEAD:$BRANCH"
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
-      # Redeploy the showcase with the captured screenshots. pages.yml reads
-      # PNGs from the screenshots branch, so main never needs a bot commit.
       - name: Redeploy showcase with captured screenshots
         if: steps.publish.outputs.changed == 'true'
         env:
