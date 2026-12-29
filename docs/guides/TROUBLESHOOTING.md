@@ -79,3 +79,15 @@ Almost every engine problem is visible on the **Diagnostics** page: it shows yt-
 
 - Delete the database (history/settings) — after closing the app: `<data-dir>/mediax.sqlite`.
 - Downloads themselves are never stored in the app directory and are not affected.
+
+## Browser Extension (MV3) shows "Offline" or `!` badge
+
+- Make sure the **MediaX** desktop app is running (the loopback bridge listens on `127.0.0.1:41923` only while MediaX is open).
+- Open **MediaX → Settings → Browser integration**, click **Copy token**, open the extension popup, paste the token, and click **Save token**.
+- After updating extension files, click **Reload (↻)** on the extension card in `chrome://extensions` / `brave://extensions`.
+
+## MPV player is not used automatically
+
+- MediaX checks `mpv` in `<data-dir>/bin`, `PATH`, and `C:\Program Files\mpv\mpv.exe`.
+- Check **Diagnostics** or run `mediax info` in **Terminal & Logs** to see the detected `mpv=` and `vlc=` paths.
+- If `mpv` is missing, MediaX automatically falls back to **VLC**, then **WebView2** (Windows), then your system default player.

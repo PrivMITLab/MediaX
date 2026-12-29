@@ -12,13 +12,14 @@
       --text: #eef1ff;
       --muted: #98a2c3;
       --accent: #6c63ff;
+      --accent-hover: #7c74ff;
       --ok: #38d39f;
       --err: #ff6b81;
     }
     body {
       margin: 0;
       padding: 14px;
-      width: 280px;
+      width: 300px;
       background: var(--bg);
       color: var(--text);
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
@@ -31,8 +32,16 @@
       margin-bottom: 10px;
     }
     .title {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
       font-weight: 700;
       font-size: 15px;
+    }
+    .status-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
     }
     .status {
       display: inline-flex;
@@ -49,6 +58,16 @@
     }
     .dot.ok { background: var(--ok); }
     .dot.err { background: var(--err); }
+    .icon-btn {
+      width: auto;
+      padding: 3px 7px;
+      font-size: 11px;
+      background: #232a44;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      cursor: pointer;
+    }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -62,6 +81,11 @@
       color: var(--muted);
       margin-bottom: 6px;
     }
+    .input-row {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
     input {
       width: 100%;
       box-sizing: border-box;
@@ -70,9 +94,11 @@
       border: 1px solid var(--border);
       background: var(--bg);
       color: var(--text);
+      font-size: 12px;
+    }
+    input.mono {
       font-family: monospace;
       font-size: 11px;
-      margin-bottom: 8px;
     }
     button {
       width: 100%;
@@ -83,34 +109,52 @@
       cursor: pointer;
       color: white;
       background: var(--accent);
+      transition: background 0.15s ease;
     }
+    button:hover { background: var(--accent-hover); }
     button.secondary {
       background: #232a44;
       color: var(--text);
       border: 1px solid var(--border);
+      margin-top: 6px;
     }
     #msg {
       min-height: 16px;
       font-size: 11px;
       color: var(--muted);
-      margin-top: 6px;
+      margin-top: 7px;
+      line-height: 1.35;
     }
+    #msg.ok { color: var(--ok); }
+    #msg.err { color: var(--err); }
   </style>
 </head>
 <body>
   <div class="row">
-    <span class="title" style="display:inline-flex;align-items:center;gap:8px;"><img src="icons/icon-32.png" width="20" height="20" alt="MediaX" style="border-radius:5px;" />MediaX</span>
-    <span class="status"><span id="dot" class="dot"></span><span id="statusText">Checking…</span></span>
+    <span class="title"><img src="icons/icon-32.png" width="20" height="20" alt="MediaX" style="border-radius:5px;" />MediaX</span>
+    <span class="status-wrap">
+      <span class="status"><span id="dot" class="dot"></span><span id="statusText">Checking…</span></span>
+      <button id="refreshBtn" type="button" class="icon-btn" title="Refresh connection">↻</button>
+    </span>
   </div>
 
   <div class="card">
     <button id="sendBtn" type="button">Send current tab to MediaX</button>
+    <div style="height:8px;"></div>
+    <label for="urlInput">Or paste any URL</label>
+    <div class="input-row">
+      <input id="urlInput" type="url" placeholder="https://..." />
+      <button id="sendUrlBtn" type="button" class="icon-btn" style="padding:0 10px;">Send</button>
+    </div>
     <div id="msg"></div>
   </div>
 
   <div class="card">
-    <label for="tokenInput">Bridge token (Settings → Browser Integration)</label>
-    <input id="tokenInput" type="password" placeholder="Paste 32-char token from MediaX" />
+    <label for="tokenInput">Bridge token (Settings → Browser integration)</label>
+    <div class="input-row">
+      <input id="tokenInput" class="mono" type="password" placeholder="Paste 32-char token from MediaX" />
+      <button id="toggleTokenBtn" type="button" class="icon-btn" title="Show/hide token">Show</button>
+    </div>
     <button id="saveBtn" type="button" class="secondary">Save token</button>
   </div>
 

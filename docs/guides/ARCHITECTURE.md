@@ -16,15 +16,19 @@ mediax-core/src/
 │   ├── download.rs      # DownloadRequest, DownloadState, ProgressEvent
 │   └── settings.rs      # AppSettings
 ├── engines/         # external process engines
-│   ├── ytdlp.rs         # binary discovery, arg builders, metadata/playlist/thumbnail, stream_url
+│   ├── ytdlp.rs         # binary discovery, arg builders, metadata/playlist/thumbnail, stream_url, aria2c
 │   ├── ffmpeg.rs        # remux/transcode/thumbnail/subtitle-embed arg builders
-│   └── ffprobe.rs       # JSON probe parsing (MediaInfo/StreamInfo)
+│   ├── ffprobe.rs       # JSON probe parsing (MediaInfo/StreamInfo)
+│   └── mpv.rs           # MPV discovery, IPC endpoint, JSON IPC commands & safe launch args
 ├── core/            # orchestration (pure logic + async runner)
 │   ├── downloader.rs    # run_download(): spawns yt-dlp, streams ProgressEvents,
 │   │                    # cancellation via tokio::sync::Notify, ProcessManager
+│   ├── organizer.rs     # smart per-site & media-type folder tree builder
+│   ├── batch.rs         # multi-URL batch parser & deduplicator
+│   ├── checksum.rs      # streaming SHA-256 verifier & duplicate scanner
 │   ├── progress.rs      # JSON progress line parser (ignored for non-JSON lines)
 │   ├── format_selector.rs # yt-dlp selector strings + resolution ladder
-│   ├── playlist.rs      # selection plan -> --playlist-items argument
+│   ├── playlist.rs      # selection plan -> per-video queue / --playlist-items argument
 │   ├── metadata.rs      # URL validation, playlist heuristics
 │   ├── queue.rs         # DownloadQueue: priorities, slots, retry policy
 │   ├── scheduler.rs     # HH:MM schedule -> unix-ms marker consumed by the queue
@@ -32,7 +36,7 @@ mediax-core/src/
 │   └── settings.rs      # AppSettings <-> SQLite persistence
 ├── storage/
 │   ├── database.rs      # rusqlite (bundled SQLite): history, playlist history,
-│   │                    # settings, VACUUM-INTO backups, RFC-3339 timestamps
+│   │                    # settings (incl. pending_queue), VACUUM-INTO backups, RFC-3339 timestamps
 │   └── filesystem.rs    # filename sanitization, traversal guards, temp cleanup
 ├── platform/        # per-OS adapters (data dirs, download dirs, logs)
 │   ├── desktop.rs       # cross-platform dispatch
@@ -44,11 +48,18 @@ mediax-core/src/
 
 mediax-app/
 ├── build.rs             # injects MEDIAX_VERSION from ../../VERSION; Windows resources
-├── src/main.rs          # wiring: models → Slint callbacks, queue workers, watch handler
+├── src/main.rs          # wiring: models → Slint callbacks, queue workers, MPV/VLC launch, tray
+├── src/bridge.rs        # pure std::net loopback HTTP bridge (127.0.0.1:41923 + X-MediaX-Token)
 ├── src/player.rs        # preview player (WebView2 on Windows, browser elsewhere)
 ├── src/notifier.rs      # native OS notifications (Windows toast, macOS, Linux)
-└── ui/                  # theme.slint (globals, cards) / screens.slint (16 screens)
-                         # / main.slint (shell, navigation, toast)
+└── ui/                  # theme.slint (globals, cards, sparkline, skeletons)
+                         # / screens.slint (16 screens) / main.slint (shell, nav, MediaXTray, toast)
+
+extensions/mediax-browser/
+├── manifest.json        # MV3 extension manifest (Chrome/Edge/Brave)
+├── background.js        # right-click context menu + badge feedback
+├── popup.html / .js     # status indicator, current tab/URL send, token show/hide
+└── icons/               # 16, 32, 48, 128px MediaX icons
 ```
 
 Versioning: repository-root `VERSION` → `build.rs` → `MEDIAX_VERSION` constant; `scripts/version.py` checks/syncs every pinned surface; Android Gradle reads `../VERSION` at configure time.
