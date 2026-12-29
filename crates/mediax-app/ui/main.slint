@@ -260,6 +260,7 @@ export component AppWindow inherits Window {
     callback queue-retry-all-failed();
     callback queue-filter-changed(string, string);
     callback queue-open-output(int);
+    callback queue-open-folder(int);
     callback pick-conv-input();
     callback pick-conv-output();
     callback run-conversion();
@@ -698,6 +699,7 @@ export component AppWindow inherits Window {
                         retry-all-failed => { queue-retry-all-failed(); }
                         open-logs => { current-page = 15; }
                         open-output(id) => { queue-open-output(id); }
+                        open-folder(id) => { queue-open-folder(id); }
                     }
                     if current-page == 7 : PagePlaylist {
                         pl-title: pl-title;
