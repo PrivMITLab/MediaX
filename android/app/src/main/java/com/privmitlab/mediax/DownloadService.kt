@@ -1,10 +1,5 @@
 // DownloadService — foreground service that runs one download at a time,
 // posts progress notifications and survives the activity going away.
-//
-// Status: Phase 8 scaffold. The core execution path (PythonBridge ->
-// yt-dlp) and the notification channel are implemented; queue
-// persistence across restarts and SAF batch export are tracked in
-// ANDROID.md.
 package com.privmitlab.mediax
 
 import android.app.Notification
@@ -34,9 +29,10 @@ class DownloadService : Service() {
             }
             ACTION_START -> {
                 val url = intent.getStringExtra(EXTRA_URL) ?: return START_NOT_STICKY
+                val format = intent.getStringExtra(EXTRA_FORMAT)
                 startForeground(NOTIFY_ID, buildNotification("Starting…", 0))
                 Thread {
-                    runDownload(url)
+                    runDownload(url, format)
                     stopSelf()
                 }.start()
             }
@@ -44,36 +40,53 @@ class DownloadService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun runDownload(url: String) {
+    private fun runDownload(url: String, requestedFormat: String?) {
         running = true
         val dir = File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
             "MediaX"
         ).apply { mkdirs() }
 
-        val options = mapOf(
+        val ffmpegPath = bundledFfmpegPath()
+        val chosenFormat = requestedFormat?.takeIf { it.isNotBlank() } ?: if (ffmpegPath != null) {
+            "bestvideo*+bestaudio/best"
+        } else {
+            // Without bundled ffmpeg on Android, pick a single muxed stream so yt-dlp never fails.
+            "best[ext=mp4]/best"
+        }
+
+        val options = mutableMapOf<String, Any?>(
             "outtmpl" to File(dir, "%(title)s [%(id)s].%(ext)s").absolutePath,
-            "format" to "bestvideo*+bestaudio/best",
+            "format" to chosenFormat,
             "progress" to true,
             "newline" to true,
             "noprogress" to false,
-            // Structured JSON progress, same protocol as desktop.
             "progress_template" to mapOf("download" to "%(progress)j"),
-            "ffmpeg_location" to bundledFfmpegPath(),
         )
+        if (ffmpegPath != null) {
+            options["ffmpeg_location"] = ffmpegPath
+        }
 
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         try {
-            PythonBridge.download(url, options) { line ->
+            val code = PythonBridge.download(this, url, options) { line ->
                 if (!running) return@download
                 val progress = parseProgress(line)
                 if (progress != null) {
-                    nm.notify(NOTIFY_ID, buildNotification(
-                        progress.optString("filename", "Downloading…"),
-                        percentOf(progress)))
+                    nm.notify(
+                        NOTIFY_ID,
+                        buildNotification(
+                            progress.optString("filename", "Downloading…"),
+                            percentOf(progress)
+                        )
+                    )
                 }
             }
-            nm.notify(NOTIFY_ID, buildNotification("Download finished", 100))
+            if (code == 0) {
+                nm.notify(NOTIFY_ID, buildNotification("Download finished", 100))
+            } else {
+                nm.notify(NOTIFY_ID, buildNotification("Download failed (code $code)", 0))
+            }
         } catch (e: Throwable) {
             nm.notify(NOTIFY_ID, buildNotification("Failed: ${e.message}", 0))
         }
@@ -81,7 +94,9 @@ class DownloadService : Service() {
 
     private fun parseProgress(line: String): JSONObject? = try {
         if (line.trimStart().startsWith("{")) JSONObject(line) else null
-    } catch (e: Throwable) { null }
+    } catch (e: Throwable) {
+        null
+    }
 
     private fun percentOf(o: JSONObject): Int {
         val dl = o.optLong("downloaded_bytes", 0)
@@ -89,11 +104,14 @@ class DownloadService : Service() {
         return if (total > 0) ((dl * 100) / total).toInt() else 0
     }
 
-    /** Path of the per-ABI static ffmpeg binary bundled in jniLibs. */
-    private fun bundledFfmpegPath(): String {
+    /** Path of the per-ABI static ffmpeg binary bundled in jniLibs, or null if absent. */
+    private fun bundledFfmpegPath(): String? {
         val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"
-        return applicationInfo.nativeLibraryDir + "/libffmpeg.so"
-            .let { if (File(it).exists()) it else "$applicationInfo.nativeLibraryDir/libffmpeg-$abi.so" }
+        val libDir = applicationInfo.nativeLibraryDir ?: return null
+        val plain = File(libDir, "libffmpeg.so")
+        if (plain.exists()) return plain.absolutePath
+        val byAbi = File(libDir, "libffmpeg-$abi.so")
+        return if (byAbi.exists()) byAbi.absolutePath else null
     }
 
     private fun buildNotification(text: String, percent: Int): Notification {
@@ -124,10 +142,13 @@ class DownloadService : Service() {
         const val ACTION_START = "com.privmitlab.mediax.START"
         const val ACTION_CANCEL = "com.privmitlab.mediax.CANCEL"
         const val EXTRA_URL = "url"
+        const val EXTRA_FORMAT = "format"
 
-        fun start(context: Context, url: String) {
+        fun start(context: Context, url: String, format: String? = null) {
             val i = Intent(context, DownloadService::class.java)
-                .setAction(ACTION_START).putExtra(EXTRA_URL, url)
+                .setAction(ACTION_START)
+                .putExtra(EXTRA_URL, url)
+                .putExtra(EXTRA_FORMAT, format)
             context.startForegroundService(i)
         }
 
