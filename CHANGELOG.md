@@ -8,6 +8,26 @@ including prerelease identifiers (`-alpha.N`, `-beta.N`, `-rc.N`).
 
 See [VERSIONING.md](docs/guides/VERSIONING.md) and [RELEASE_PROCESS.md](docs/guides/RELEASE_PROCESS.md) for the release lifecycle.
 
+## [0.4.0](https://github.com/PrivMITLab/MediaX/compare/v0.3.0...v0.4.0) (2026-12-29)
+
+
+### Features
+
+* **downloader:** ✨ add MV3 browser extension and 127.0.0.1 token bridge ([#64](https://github.com/PrivMITLab/MediaX/issues/64)) ([13c3896](https://github.com/PrivMITLab/MediaX/commit/13c38964c16ff137b793b095e4d72427aeacdaf1))
+* **downloader:** ✨ parallel multi-connection HTTP engine & optional aria2c boost ([#60](https://github.com/PrivMITLab/MediaX/issues/60)) ([4246336](https://github.com/PrivMITLab/MediaX/commit/42463362155481fd15f03b6b6c443d1361b35aab))
+* **downloader:** ✨ queue playlist videos individually & download direct files safely ([#56](https://github.com/PrivMITLab/MediaX/issues/56)) ([c415dde](https://github.com/PrivMITLab/MediaX/commit/c415dde55e950d84f991fae4eebd89bed4dd36cb))
+* **player:** ✨ wire MPV JSON IPC ahead of VLC fallback ([#65](https://github.com/PrivMITLab/MediaX/issues/65)) ([f6f51af](https://github.com/PrivMITLab/MediaX/commit/f6f51af56679a9737f60116879557a63ed6175ed))
+* **queue:** ✨ persist unfinished queue across restarts & add Folder button ([#61](https://github.com/PrivMITLab/MediaX/issues/61)) ([7cb283f](https://github.com/PrivMITLab/MediaX/commit/7cb283f4a1f275768189e9e1fb6a07c0c86e7592))
+* **ui:** ✨ add Dashboard quick URL bar & Queue Pause all / Resume all ([#62](https://github.com/PrivMITLab/MediaX/issues/62)) ([b65d641](https://github.com/PrivMITLab/MediaX/commit/b65d641c2836f7668047bdcc6168cf03ba876492))
+* **ui:** ✨ add system tray icon and close-to-tray support ([#63](https://github.com/PrivMITLab/MediaX/issues/63)) ([9a47ac5](https://github.com/PrivMITLab/MediaX/commit/9a47ac53e10bc2324321210366a0e60c348d2b98))
+* **ui:** ✨ live speed sparkline, Queue count pills & Make smaller presets ([#54](https://github.com/PrivMITLab/MediaX/issues/54)) ([b9c1a45](https://github.com/PrivMITLab/MediaX/commit/b9c1a455a3de50d91158df931133631946a6ff2e))
+
+
+### Bug Fixes
+
+* **downloader:** 🐛 fix MV3 manifest warning and add MediaX icons ([#67](https://github.com/PrivMITLab/MediaX/issues/67)) ([f67c751](https://github.com/PrivMITLab/MediaX/commit/f67c7517dbc222c7db5286c4d0c3969391f1b623))
+* **security:** 🔒 document transitive zbus 5.19 RUSTSEC-2026-0724 exception ([#59](https://github.com/PrivMITLab/MediaX/issues/59)) ([b062e64](https://github.com/PrivMITLab/MediaX/commit/b062e6423cced9623623ee0a2b6cb219840f45b4))
+
 ## [0.3.0](https://github.com/PrivMITLab/MediaX/compare/v0.2.0...v0.3.0) (2026-12-25)
 
 
