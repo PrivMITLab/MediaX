@@ -135,7 +135,9 @@ impl YtDlp {
             "--no-warnings".into(),
             "--no-check-certificates".into(),
             "--socket-timeout".into(),
-            "15".into(),
+            "10".into(),
+            "--extractor-retries".into(),
+            "1".into(),
         ];
         if flat {
             args.push("--flat-playlist".into());

@@ -1278,6 +1278,52 @@ fn apply_settings_to_ui(ui: &AppWindow, s: &AppSettings) {
     ui.set_socket_timeout(30);
 }
 
+fn persist_settings_from_ui(ui: &AppWindow, ctx: &Arc<Ctx>, show_toast: bool) {
+    let mut s = ctx.settings.lock().unwrap().clone();
+    s.download_dir = ui.get_download_dir().to_string();
+    s.max_concurrent = ui.get_max_concurrent().max(1) as u32;
+    s.fragment_concurrency = ui.get_fragment_concurrency().max(1) as u32;
+    s.auto_retries = ui.get_auto_retries().max(0) as u32;
+    s.rate_limit = ui.get_rate_limit().to_string();
+    s.schedule_time = ui.get_schedule_time().to_string();
+    s.use_download_archive = ui.get_use_archive();
+    s.dark_theme = ui.global::<Theme>().get_dark();
+    s.notifications = ui.get_notifications();
+    s.output_template = ui.get_output_template().to_string();
+    s.subtitle_languages = ui.get_subtitle_langs().to_string();
+    s.prefer_srt = ui.get_prefer_srt();
+    s.cleanup_temp = ui.get_cleanup_temp();
+    s.organize_by_platform = ui.get_organize_by_platform();
+    s.organize_by_type = ui.get_organize_by_type();
+    s.organize_by_playlist = ui.get_organize_by_playlist();
+    s.organize_by_channel = ui.get_organize_by_channel();
+    s.organize_by_date = ui.get_organize_by_date();
+    s.http_connections = ui.get_http_connections().clamp(1, 16) as u32;
+    s.use_aria2 = ui.get_use_aria2();
+    s.minimize_to_tray = ui.get_minimize_to_tray();
+    s.reduced_motion = ui.global::<Theme>().get_reduced_motion();
+    sync_folder_preview_from_ui(ui);
+    if !s.schedule_time.is_empty()
+        && scheduler::scheduled_time_to_unix_ms(&s.schedule_time, 0).is_err()
+    {
+        if show_toast {
+            toast(ui, "Schedule time must be HH:MM (e.g. 09:30). Not saved.");
+        }
+        return;
+    }
+    *ctx.settings.lock().unwrap() = s.clone();
+    mediax_core::core::settings::save(&ctx.db.lock().unwrap(), &s).ok();
+    ctx.queue
+        .lock()
+        .unwrap()
+        .set_max_concurrent(s.max_concurrent as usize);
+    let c = ui_ctx(ui);
+    sync_queue_model(ui, &c);
+    if show_toast {
+        toast(ui, "Settings saved.");
+    }
+}
+
 fn toast_timer(ui: Weak<AppWindow>) {
     let weak = ui.clone();
     let t = slint::Timer::default();
@@ -2012,6 +2058,10 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 toast(&ui, &e.to_string());
                 return;
             }
+            if let Some(hint) = mediax_core::core::metadata::unsupported_url_hint(&url) {
+                toast(&ui, hint);
+                return;
+            }
             // Route direct file URLs (GitHub .zip/.exe/.apk/.pdf/.tar.gz etc.)
             // straight to the safe resumable HTTP downloader instead of yt-dlp.
             if mediax_core::core::platform_detector::looks_like_direct_file(&url) {
@@ -2223,6 +2273,10 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             }
             let count = parsed.valid.len();
             for url in parsed.valid {
+                if let Some(hint) = mediax_core::core::metadata::unsupported_url_hint(&url) {
+                    toast(&ui, hint);
+                    continue;
+                }
                 let mut req = base_request(&ctx, &url, &url);
                 req.kind = DownloadKind::Video;
                 req.format_selector = fs::best_video_audio(None);
@@ -2435,6 +2489,10 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             let url = url.to_string();
             if let Err(e) = validate_url(&url) {
                 toast(&ui, &e.to_string());
+                return;
+            }
+            if let Some(hint) = mediax_core::core::metadata::unsupported_url_hint(&url) {
+                toast(&ui, hint);
                 return;
             }
             // Route direct file URLs (GitHub .zip/.exe/.apk/.pdf/.tar.gz etc.)
@@ -3370,48 +3428,18 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
     {
         let ctx2 = ctx.clone();
         let w = weak_ui.clone();
+        let ctx2 = ctx.clone();
+        let w = weak_ui.clone();
         ui.on_save_settings(move || {
             let ui = w.upgrade().expect("ui handle dropped");
-            let ctx = &ctx2;
-            let mut s = ctx.settings.lock().unwrap().clone();
-            s.download_dir = ui.get_download_dir().to_string();
-            s.max_concurrent = ui.get_max_concurrent().max(1) as u32;
-            s.fragment_concurrency = ui.get_fragment_concurrency().max(1) as u32;
-            s.auto_retries = ui.get_auto_retries().max(0) as u32;
-            s.rate_limit = ui.get_rate_limit().to_string();
-            s.schedule_time = ui.get_schedule_time().to_string();
-            s.use_download_archive = ui.get_use_archive();
-            s.dark_theme = ui.global::<Theme>().get_dark();
-            s.notifications = ui.get_notifications();
-            s.output_template = ui.get_output_template().to_string();
-            s.subtitle_languages = ui.get_subtitle_langs().to_string();
-            s.prefer_srt = ui.get_prefer_srt();
-            s.cleanup_temp = ui.get_cleanup_temp();
-            s.organize_by_platform = ui.get_organize_by_platform();
-            s.organize_by_type = ui.get_organize_by_type();
-            s.organize_by_playlist = ui.get_organize_by_playlist();
-            s.organize_by_channel = ui.get_organize_by_channel();
-            s.organize_by_date = ui.get_organize_by_date();
-            s.http_connections = ui.get_http_connections().clamp(1, 16) as u32;
-            s.use_aria2 = ui.get_use_aria2();
-            s.minimize_to_tray = ui.get_minimize_to_tray();
-            s.reduced_motion = ui.global::<Theme>().get_reduced_motion();
-            sync_folder_preview_from_ui(&ui);
-            if !s.schedule_time.is_empty()
-                && scheduler::scheduled_time_to_unix_ms(&s.schedule_time, 0).is_err()
-            {
-                toast(&ui, "Schedule time must be HH:MM (e.g. 09:30). Not saved.");
-                return;
+            persist_settings_from_ui(&ui, &ctx2, true);
+        });
+        let ctx2 = ctx.clone();
+        let w = weak_ui.clone();
+        ui.on_auto_save_settings(move || {
+            if let Some(ui) = w.upgrade() {
+                persist_settings_from_ui(&ui, &ctx2, false);
             }
-            *ctx.settings.lock().unwrap() = s.clone();
-            mediax_core::core::settings::save(&ctx.db.lock().unwrap(), &s).ok();
-            ctx.queue
-                .lock()
-                .unwrap()
-                .set_max_concurrent(s.max_concurrent as usize);
-            let ctx = ui_ctx(&ui);
-            sync_queue_model(&ui, &ctx);
-            toast(&ui, "Settings saved.");
         });
         {
             let w = weak_ui.clone();
