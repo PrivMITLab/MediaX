@@ -3588,8 +3588,6 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
     {
         let ctx2 = ctx.clone();
         let w = weak_ui.clone();
-        let ctx2 = ctx.clone();
-        let w = weak_ui.clone();
         ui.on_save_settings(move || {
             let ui = w.upgrade().expect("ui handle dropped");
             persist_settings_from_ui(&ui, &ctx2, true);
