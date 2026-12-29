@@ -304,6 +304,42 @@ impl YtDlp {
     }
 }
 
+/// Detect optional `aria2c` binary on managed dirs or PATH.
+pub fn detect_aria2(extra_dirs: &[PathBuf]) -> Option<PathBuf> {
+    let names: [&str; 2] = if cfg!(windows) {
+        ["aria2c.exe", "aria2c"]
+    } else {
+        ["aria2c", "aria2c"]
+    };
+    let mut dirs: Vec<PathBuf> = extra_dirs.to_vec();
+    if let Ok(path) = std::env::var("PATH") {
+        dirs.extend(std::env::split_paths(&path));
+    }
+    for dir in dirs {
+        for name in names {
+            let candidate = dir.join(name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+/// Safe argument array telling yt-dlp to use `aria2c` with `N` parallel connections.
+pub fn build_aria2_args(connections: u32) -> Vec<String> {
+    let n = connections.clamp(1, 16);
+    vec![
+        "--external-downloader".into(),
+        "aria2c".into(),
+        "--external-downloader-args".into(),
+        format!(
+            "aria2c:-x {} -s {} -k 1M --file-allocation=none --summary-interval=1",
+            n, n
+        ),
+    ]
+}
+
 /// Validate a clip timestamp (`HH:MM:SS`, `MM:SS`, or seconds).
 pub fn is_valid_timestamp(s: &str) -> bool {
     let t = s.trim();
@@ -452,6 +488,16 @@ mod tests {
         assert!(args.contains(&"--sponsorblock-remove".to_string()));
         assert!(args.contains(&"sponsor".to_string()));
         assert!(args.contains(&"--split-chapters".to_string()));
+    }
+
+    #[test]
+    fn builds_safe_aria2_args() {
+        let args = build_aria2_args(12);
+        assert_eq!(args[0], "--external-downloader");
+        assert_eq!(args[1], "aria2c");
+        assert!(args[3].contains("-x 12 -s 12 -k 1M"));
+        let clamped = build_aria2_args(99);
+        assert!(clamped[3].contains("-x 16 -s 16"));
     }
 
     #[test]

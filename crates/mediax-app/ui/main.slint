@@ -151,6 +151,8 @@ export component AppWindow inherits Window {
     in-out property <bool> organize-by-playlist;
     in-out property <bool> organize-by-channel;
     in-out property <bool> organize-by-date;
+    in-out property <int> http-connections;
+    in-out property <bool> use-aria2;
     in-out property <string> folder-preview;
 
     // ----- advanced --------------------------------------------------------
@@ -793,6 +795,8 @@ export component AppWindow inherits Window {
                         organize-by-playlist <=> organize-by-playlist;
                         organize-by-channel <=> organize-by-channel;
                         organize-by-date <=> organize-by-date;
+                        http-connections <=> http-connections;
+                        use-aria2 <=> use-aria2;
                         reduced-motion <=> Theme.reduced-motion;
                         folder-preview: folder-preview;
                         save-settings => { save-settings(); }

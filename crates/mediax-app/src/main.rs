@@ -801,6 +801,12 @@ fn base_request(ctx: &Ctx, url: &str, title: &str) -> DownloadRequest {
     req.retries = Some(s.auto_retries);
     req.fragment_retries = Some(s.auto_retries);
     req.socket_timeout = Some(30);
+    if s.use_aria2 && mediax_core::engines::ytdlp::detect_aria2(&ctx.engine_dirs()).is_some() {
+        req.extra_args
+            .extend(mediax_core::engines::ytdlp::build_aria2_args(
+                s.http_connections,
+            ));
+    }
     if s.use_download_archive {
         req.extra_args.push("--download-archive".into());
         req.extra_args
@@ -1041,6 +1047,8 @@ fn apply_settings_to_ui(ui: &AppWindow, s: &AppSettings) {
     ui.set_organize_by_playlist(s.organize_by_playlist);
     ui.set_organize_by_channel(s.organize_by_channel);
     ui.set_organize_by_date(s.organize_by_date);
+    ui.set_http_connections(s.http_connections.clamp(1, 16) as i32);
+    ui.set_use_aria2(s.use_aria2);
     ui.global::<Theme>().set_reduced_motion(s.reduced_motion);
     sync_folder_preview_from_ui(ui);
     ui.set_socket_timeout(30);
@@ -1201,8 +1209,27 @@ fn direct_file_category(url: &str) -> MediaCategory {
     }
 }
 
+async fn probe_http_ranges(url: &str) -> (Option<u64>, bool) {
+    let mut cmd = tokio::process::Command::new("curl");
+    cmd.args(["-sIL", "--max-time", "10", url])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true);
+    mediax_core::platform::hide_console_tokio(&mut cmd);
+    let Ok(out) = cmd.output().await else {
+        return (None, false);
+    };
+    if !out.status.success() {
+        return (None, false);
+    }
+    let headers = String::from_utf8_lossy(&out.stdout);
+    mediax_core::core::downloader::parse_content_length_and_ranges(&headers)
+}
+
 async fn run_direct_file_download(
     request: &DownloadRequest,
+    connections: u32,
     tx: tokio::sync::mpsc::Sender<mediax_core::models::ProgressEvent>,
     cancel: Arc<tokio::sync::Notify>,
 ) -> mediax_core::error::Result<DownloadOutcome> {
@@ -1215,6 +1242,175 @@ async fn run_direct_file_download(
     if let Some(parent) = dest.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
+
+    let conns = connections.clamp(1, 16);
+    let (total_opt, accepts_ranges) = probe_http_ranges(&request.url).await;
+    const MIN_PARALLEL_BYTES: u64 = 4 * 1024 * 1024;
+
+    if accepts_ranges && conns >= 2 {
+        if let Some(total_bytes) = total_opt.filter(|&sz| sz >= MIN_PARALLEL_BYTES) {
+            let ranges = mediax_core::core::downloader::plan_byte_ranges(total_bytes, conns);
+            let part_paths: Vec<PathBuf> = (0..ranges.len())
+                .map(|i| PathBuf::from(format!("{}.mxpart.{}", dest.display(), i)))
+                .collect();
+
+            let _ = tx
+                .send(mediax_core::models::ProgressEvent {
+                    state: DownloadState::Downloading,
+                    total_bytes: Some(total_bytes),
+                    filename: dest.to_string_lossy().to_string(),
+                    message: Some(format!("Turbo download ({} connections)...", ranges.len())),
+                    ..Default::default()
+                })
+                .await;
+
+            let stop_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let tx_prog = tx.clone();
+            let parts_prog = part_paths.clone();
+            let dest_prog = dest.to_string_lossy().to_string();
+            let stop_prog = stop_flag.clone();
+            let prog_task = tokio::spawn(async move {
+                let start_time = std::time::Instant::now();
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+                    if stop_prog.load(std::sync::atomic::Ordering::Relaxed) {
+                        break;
+                    }
+                    let done: u64 = parts_prog
+                        .iter()
+                        .map(|p| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0))
+                        .sum();
+                    let elapsed = start_time.elapsed().as_secs_f64().max(0.1);
+                    let speed = done as f64 / elapsed;
+                    let pct = ((done as f64 / total_bytes as f64) * 100.0).clamp(0.0, 99.9);
+                    let eta = if speed > 1.0 && total_bytes > done {
+                        Some(((total_bytes - done) as f64 / speed) as u64)
+                    } else {
+                        None
+                    };
+                    let _ = tx_prog
+                        .send(mediax_core::models::ProgressEvent {
+                            state: DownloadState::Downloading,
+                            percent: pct,
+                            downloaded_bytes: done,
+                            total_bytes: Some(total_bytes),
+                            speed: Some(speed),
+                            eta,
+                            filename: dest_prog.clone(),
+                            ..Default::default()
+                        })
+                        .await;
+                }
+            });
+
+            let mut handles = Vec::with_capacity(ranges.len());
+            for (i, (r_start, r_end)) in ranges.into_iter().enumerate() {
+                let url = request.url.clone();
+                let ppath = part_paths[i].clone();
+                let c_tok = cancel.clone();
+                handles.push(tokio::spawn(async move {
+                    let range_arg = format!("{}-{}", r_start, r_end);
+                    let mut cmd = tokio::process::Command::new("curl");
+                    cmd.args([
+                        "-fSL",
+                        "--retry",
+                        "2",
+                        "--connect-timeout",
+                        "15",
+                        "-r",
+                        &range_arg,
+                        "-o",
+                    ]);
+                    cmd.arg(&ppath);
+                    cmd.arg(&url);
+                    cmd.stdin(std::process::Stdio::null())
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null())
+                        .kill_on_drop(true);
+                    mediax_core::platform::hide_console_tokio(&mut cmd);
+                    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+                    tokio::select! {
+                        _ = c_tok.notified() => {
+                            let _ = child.kill().await;
+                            let _ = child.wait().await;
+                            Err("cancelled".to_string())
+                        }
+                        st = child.wait() => match st {
+                            Ok(s) if s.success() => Ok(()),
+                            Ok(s) => Err(format!("chunk {} exit {}", i, s.code().unwrap_or(-1))),
+                            Err(e) => Err(e.to_string()),
+                        }
+                    }
+                }));
+            }
+
+            let mut all_ok = true;
+            let mut err_msg = String::new();
+            for h in handles {
+                match h.await {
+                    Ok(Ok(())) => {}
+                    Ok(Err(e)) => {
+                        all_ok = false;
+                        if err_msg.is_empty() {
+                            err_msg = e;
+                        }
+                    }
+                    Err(e) => {
+                        all_ok = false;
+                        if err_msg.is_empty() {
+                            err_msg = e.to_string();
+                        }
+                    }
+                }
+            }
+            stop_flag.store(true, std::sync::atomic::Ordering::Relaxed);
+            let _ = prog_task.await;
+
+            if all_ok {
+                let dest_merge = dest.clone();
+                let parts_merge = part_paths.clone();
+                let merge_res = tokio::task::spawn_blocking(move || -> std::io::Result<u64> {
+                    let mut out = std::fs::File::create(&dest_merge)?;
+                    let mut total = 0u64;
+                    for p in &parts_merge {
+                        let mut f = std::fs::File::open(p)?;
+                        total += std::io::copy(&mut f, &mut out)?;
+                    }
+                    for p in &parts_merge {
+                        let _ = std::fs::remove_file(p);
+                    }
+                    Ok(total)
+                })
+                .await;
+                if let Ok(Ok(sz)) = merge_res {
+                    let path = dest.to_string_lossy().to_string();
+                    let _ = tx
+                        .send(mediax_core::models::ProgressEvent {
+                            state: DownloadState::Completed,
+                            percent: 100.0,
+                            downloaded_bytes: sz,
+                            total_bytes: Some(sz),
+                            filename: path.clone(),
+                            ..Default::default()
+                        })
+                        .await;
+                    return Ok(DownloadOutcome::Completed {
+                        output_path: Some(path),
+                    });
+                }
+            }
+            for p in &part_paths {
+                let _ = std::fs::remove_file(p);
+            }
+            if err_msg == "cancelled" {
+                return Ok(DownloadOutcome::Failed {
+                    message: "cancelled".into(),
+                });
+            }
+            // Fall through to single-stream resumable curl if parallel failed.
+        }
+    }
+
     let _ = tx
         .send(mediax_core::models::ProgressEvent {
             state: DownloadState::Downloading,
@@ -1325,10 +1521,13 @@ fn spawn_worker(ctx: &Arc<Ctx>, id: u64) {
         ctx.cancels.lock().unwrap().insert(id, cancel.clone());
 
         let req_ref = request.clone();
+        let http_conns = ctx.settings.lock().unwrap().http_connections;
         let task = {
             let rt = ctx.rt.clone();
             if is_direct {
-                rt.spawn(async move { run_direct_file_download(&req_ref, tx, cancel).await })
+                rt.spawn(
+                    async move { run_direct_file_download(&req_ref, http_conns, tx, cancel).await },
+                )
             } else {
                 let engine_ref = engine.expect("checked above");
                 rt.spawn(async move { run_download(&engine_ref, &req_ref, tx, cancel).await })
@@ -2922,6 +3121,8 @@ fn wire_callbacks(ui: &AppWindow, ctx: &Arc<Ctx>) {
             s.organize_by_playlist = ui.get_organize_by_playlist();
             s.organize_by_channel = ui.get_organize_by_channel();
             s.organize_by_date = ui.get_organize_by_date();
+            s.http_connections = ui.get_http_connections().clamp(1, 16) as u32;
+            s.use_aria2 = ui.get_use_aria2();
             s.reduced_motion = ui.global::<Theme>().get_reduced_motion();
             sync_folder_preview_from_ui(&ui);
             if !s.schedule_time.is_empty()

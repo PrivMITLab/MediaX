@@ -6,6 +6,10 @@ fn default_true() -> bool {
     true
 }
 
+fn default_http_connections() -> u32 {
+    8
+}
+
 /// User-configurable application settings.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
@@ -55,6 +59,12 @@ pub struct AppSettings {
     /// Disable shimmer/transition animations for low-resource or accessibility mode.
     #[serde(default)]
     pub reduced_motion: bool,
+    /// Parallel byte-range connections for direct HTTP/HTTPS downloads (1..=16).
+    #[serde(default = "default_http_connections")]
+    pub http_connections: u32,
+    /// Use `aria2c` as yt-dlp external multi-connection downloader when installed.
+    #[serde(default = "default_true")]
+    pub use_aria2: bool,
 }
 
 impl Default for AppSettings {
@@ -80,6 +90,8 @@ impl Default for AppSettings {
             organize_by_channel: false,
             organize_by_date: false,
             reduced_motion: false,
+            http_connections: default_http_connections(),
+            use_aria2: true,
         }
     }
 }
