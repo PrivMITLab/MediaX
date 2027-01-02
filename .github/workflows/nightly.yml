@@ -166,7 +166,7 @@ jobs:
             echo "- Stable releases & Release Please remain untouched."
           } > release-notes.md
       - name: Publish rolling pre-release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.channel }}
           name: MediaX ${{ inputs.channel }} (pre-release)
